@@ -11,7 +11,9 @@ import { buildWebsiteLeadPayload, type LandingBookingLeadData } from './services
 import { trackGtmGenerateLead } from './services/googleTagManager';
 import { captureMarketingAttribution, getMarketingAttribution } from './services/marketingAttribution';
 import { getMetaLeadTrackingData, trackMetaEvent, trackWhatsAppContact } from './services/metaPixel';
+import { getTurnstileSiteKey } from './services/turnstile';
 import { submitWebsiteLeadToCrm } from './services/websiteLeadService';
+import TurnstileWidget, { type TurnstileHandle } from './TurnstileWidget';
 import { applyPageSeo } from './seo';
 import {
   bookingProgramOptions,
@@ -656,6 +658,8 @@ function BookingSection({ activeBookingType, onBookingTypeChange, requestedProgr
   const [submittedLead, setSubmittedLead] = useState<BookingLeadData | null>(null);
   const [formResetKey, setFormResetKey] = useState(0);
   const [submitError, setSubmitError] = useState('');
+  const turnstileRef = useRef<TurnstileHandle>(null);
+  const turnstileSiteKey = getTurnstileSiteKey();
 
   const isTraining = activeBookingType === 'training';
   const heading = isTraining ? t('booking.titleTraining') : t('booking.titleTrial');
@@ -782,12 +786,17 @@ function BookingSection({ activeBookingType, onBookingTypeChange, requestedProgr
 
     const metaLeadTrackingData = isTraining ? null : getMetaLeadTrackingData();
     const marketingAttribution = getMarketingAttribution();
+    // Bot-check fields go to the CRM function only; the Google Sheet backup keeps its existing payload.
+    const turnstileToken = await turnstileRef.current?.getToken();
+    const honeypot = getFormValue(formData, 'company_website');
 
     const [crmResult, sheetResult] = await Promise.allSettled([
       submitWebsiteLeadToCrm({
         ...buildWebsiteLeadPayload(leadData, isTraining),
         ...marketingAttribution,
         ...(metaLeadTrackingData || {}),
+        ...(turnstileToken ? { turnstile_token: turnstileToken } : {}),
+        ...(honeypot ? { company_website: honeypot } : {}),
       }),
       fetch(GOOGLE_SCRIPT_URL, {
         method: 'POST',
@@ -810,6 +819,8 @@ function BookingSection({ activeBookingType, onBookingTypeChange, requestedProgr
     if (crmResult.status === 'rejected' && sheetResult.status === 'rejected') {
       setSubmitError(t('booking.validation.submitError'));
       setIsSubmitting(false);
+      // The token was spent by this attempt; the next attempt needs a fresh one.
+      turnstileRef.current?.reset();
       return;
     }
 
@@ -969,6 +980,13 @@ function BookingSection({ activeBookingType, onBookingTypeChange, requestedProgr
                   <textarea name="message" maxLength={300} placeholder={t('booking.placeholders.message')} />
                 </label>
               </div>
+              <div className="booking-form__hp" aria-hidden="true">
+                <label>
+                  Company website
+                  <input type="text" name="company_website" tabIndex={-1} autoComplete="off" />
+                </label>
+              </div>
+              <TurnstileWidget ref={turnstileRef} siteKey={turnstileSiteKey} className="booking-form__turnstile" />
               {submitError && <div className="booking-form__error">{submitError}</div>}
               <button className="btn btn-primary booking-form__button" type="submit" disabled={isSubmitting}>
                 <Icon name="send" />

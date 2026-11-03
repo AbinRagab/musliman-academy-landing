@@ -626,6 +626,143 @@ describe('bot check modes', () => {
   });
 });
 
+// A Siteverify double that behaves like Cloudflare: each issued token verifies once, then reports
+// timeout-or-duplicate; expired tokens report timeout-or-duplicate; unknown tokens are invalid.
+function siteverifyDouble(options: { hostname?: string; action?: string | null; testingKey?: boolean } = {}) {
+  const used = new Set<string>();
+  return async (fetchCall: FetchCall) => {
+    const token = (fetchCall.init?.body as URLSearchParams).get('response') || '';
+    if (token.startsWith('expired-') || used.has(token)) {
+      return turnstileReply({ success: false, 'error-codes': ['timeout-or-duplicate'] });
+    }
+    if (!token.startsWith('issued-')) {
+      return turnstileReply({ success: false, 'error-codes': ['invalid-input-response'] });
+    }
+    used.add(token);
+    return turnstileReply({
+      success: true,
+      hostname: options.hostname ?? SITE,
+      ...(options.action === null ? {} : { action: options.action ?? 'submit_lead' }),
+      ...(options.testingKey ? { metadata: { result_with_testing_key: true } } : {}),
+    });
+  };
+}
+
+const PRODUCTION_HOSTS = 'muslimanacademy.com,www.muslimanacademy.com,musliman-academy-landing.vercel.app,musliman-academy-public.vercel.app';
+
+describe('P2 Turnstile verification', () => {
+  const enforce = { LEAD_BOT_CHECK: 'enforce', TURNSTILE_SECRET_KEY: 'test-secret' };
+
+  it.each([
+    ['valid', 'issued-1', 200, 'pass'],
+    ['expired', 'expired-1', 403, 'rejected'],
+    ['invalid', 'forged-token', 403, 'rejected'],
+  ])('enforce: a %s token gives %i', async (_label, token, status, verdict) => {
+    const t = setup({ env: enforce, siteverify: siteverifyDouble() });
+    const result = await call(t.handle, post(freeTrial({}, { turnstile_token: token })));
+    expect(result.status).toBe(status);
+    expect(t.store.leads).toHaveLength(status === 200 ? 1 : 0);
+    expect(t.logged('submit_lead.bot_check')[0].turnstile).toBe(verdict);
+  });
+
+  it('enforce: reports the Cloudflare error code for expired and invalid tokens', async () => {
+    const t = setup({ env: enforce, siteverify: siteverifyDouble() });
+    await call(t.handle, post(freeTrial({}, { turnstile_token: 'expired-1' })));
+    await call(t.handle, post(freeTrial({}, { turnstile_token: 'forged' })));
+    expect(t.logged('submit_lead.bot_check').map((entry) => entry.error_codes)).toEqual([['timeout-or-duplicate'], ['invalid-input-response']]);
+  });
+
+  it('enforce: a missing token is refused without calling Siteverify', async () => {
+    const t = setup({ env: enforce, siteverify: siteverifyDouble() });
+    expect((await call(t.handle, post(freeTrial()))).status).toBe(403);
+    expect(t.siteverifyCalls).toHaveLength(0);
+  });
+
+  it('enforce: a token reused for a different submission is refused', async () => {
+    const t = setup({ env: enforce, siteverify: siteverifyDouble() });
+    expect((await call(t.handle, post(freeTrial({ age: '7' }, { turnstile_token: 'issued-1' })))).status).toBe(200);
+    const reused = await call(t.handle, post(freeTrial({ age: '10' }, { turnstile_token: 'issued-1' })));
+    expect(reused.status).toBe(403);
+    expect(t.store.leads).toHaveLength(1);
+    expect(t.logged('submit_lead.bot_check')[1]).toMatchObject({ turnstile: 'rejected', error_codes: ['timeout-or-duplicate'] });
+  });
+
+  it('enforce: an exact replay of a successful submission is answered before the (spent) token is checked again', async () => {
+    const t = setup({ env: enforce, siteverify: siteverifyDouble() });
+    const payload = freeTrial({}, { turnstile_token: 'issued-1' });
+    expect((await call(t.handle, post(payload))).status).toBe(200);
+    const replay = await call(t.handle, post(payload));
+    expect(replay).toMatchObject({ status: 200, body: { success: true } });
+    expect(t.siteverifyCalls).toHaveLength(1);
+    expect(t.store.leads).toHaveLength(1);
+    expect(t.metaCalls).toHaveLength(1);
+  });
+
+  it('monitor: expired, invalid, reused and missing tokens are logged and every lead is kept', async () => {
+    const t = setup({ env: { LEAD_BOT_CHECK: 'monitor', TURNSTILE_SECRET_KEY: 'test-secret' }, siteverify: siteverifyDouble() });
+    for (const [age, token] of [['5', 'issued-1'], ['6', 'issued-1'], ['7', 'expired-1'], ['8', 'forged'], ['9', undefined]] as const) {
+      const result = await call(t.handle, post(freeTrial({ age }, token ? { turnstile_token: token } : {})));
+      expect(result.status).toBe(200);
+    }
+    expect(t.store.leads).toHaveLength(5);
+    expect(t.logged('submit_lead.bot_check').map((entry) => entry.turnstile)).toEqual(['pass', 'rejected', 'rejected', 'rejected', 'missing_token']);
+  });
+
+  it.each(PRODUCTION_HOSTS.split(','))('enforce: accepts a token solved on the production host %s', async (hostname) => {
+    const t = setup({ env: { ...enforce, LEAD_ALLOWED_HOSTS: PRODUCTION_HOSTS }, siteverify: siteverifyDouble({ hostname }) });
+    expect((await call(t.handle, post(freeTrial({}, { turnstile_token: 'issued-1', event_source_url: `https://${hostname}/en` })))).status).toBe(200);
+  });
+
+  it.each([
+    'musliman-academy-landing-git-preview-abinragab.vercel.app',
+    'staging.muslimanacademy.com',
+    'muslimanacademy.com.evil.example',
+    'example.com',
+  ])('enforce: refuses a token solved on %s and logs the hostname', async (hostname) => {
+    const t = setup({ env: { ...enforce, LEAD_ALLOWED_HOSTS: PRODUCTION_HOSTS }, siteverify: siteverifyDouble({ hostname }) });
+    expect((await call(t.handle, post(freeTrial({}, { turnstile_token: 'issued-1' })))).status).toBe(403);
+    expect(t.logged('submit_lead.bot_check')[0]).toMatchObject({ turnstile: 'hostname_mismatch', turnstile_hostname: hostname });
+  });
+
+  it('enforce: refuses a token issued for another action and logs it', async () => {
+    const t = setup({ env: enforce, siteverify: siteverifyDouble({ action: 'login' }) });
+    expect((await call(t.handle, post(freeTrial({}, { turnstile_token: 'issued-1' })))).status).toBe(403);
+    expect(t.logged('submit_lead.bot_check')[0]).toMatchObject({ turnstile: 'action_mismatch', turnstile_action: 'login' });
+  });
+
+  it('refuses results from Cloudflare testing secrets unless explicitly allowed', async () => {
+    const testing = siteverifyDouble({ hostname: 'example.com', action: null, testingKey: true });
+    const t = setup({ env: { ...enforce, LEAD_ALLOWED_HOSTS: `example.com,${SITE}` }, siteverify: testing });
+    expect((await call(t.handle, post(freeTrial({}, { turnstile_token: 'issued-1' })))).status).toBe(403);
+    expect(t.logged('submit_lead.bot_check')[0].turnstile).toBe('testing_key_rejected');
+  });
+
+  it('accepts testing-secret results, without an action, only when allowed and only for listed hosts', async () => {
+    const env = { ...enforce, LEAD_TURNSTILE_ALLOW_TESTING_KEYS: 'true' };
+    const allowed = setup({ env: { ...env, LEAD_ALLOWED_HOSTS: `example.com,${SITE}` }, siteverify: siteverifyDouble({ hostname: 'example.com', action: null, testingKey: true }) });
+    expect((await call(allowed.handle, post(freeTrial({}, { turnstile_token: 'issued-1' })))).status).toBe(200);
+    const unlisted = setup({ env: { ...env, LEAD_ALLOWED_HOSTS: SITE }, siteverify: siteverifyDouble({ hostname: 'example.com', action: null, testingKey: true }) });
+    expect((await call(unlisted.handle, post(freeTrial({}, { turnstile_token: 'issued-1' })))).status).toBe(403);
+  });
+
+  it('keeps Meta deduplication and attribution intact when a token is sent', async () => {
+    const t = setup({ env: enforce, siteverify: siteverifyDouble() });
+    const payload = freeTrial({}, { turnstile_token: 'issued-1' });
+    await call(t.handle, post(payload));
+    expect(JSON.parse(String(t.metaCalls[0].init?.body)).data[0].event_id).toBe(payload.meta_event_id);
+    expect(t.store.leads[0]).toMatchObject({ utm_source: 'facebook', utm_campaign: 'quran-reading-nov', fbclid: 'IwAR0abc' });
+    expect(JSON.stringify(t.store.leads[0])).not.toContain('issued-1');
+    expect(t.logText()).not.toContain('issued-1');
+  });
+
+  it('teacher training is verified the same way', async () => {
+    const t = setup({ env: enforce, siteverify: siteverifyDouble() });
+    expect((await call(t.handle, post(training({ turnstile_token: 'issued-1' })))).status).toBe(200);
+    expect((await call(t.handle, post(training()))).status).toBe(403);
+    expect(t.store.leads).toHaveLength(1);
+  });
+});
+
 describe('logs carry no personal data', () => {
   it('never logs names, phone numbers or messages across success, duplicate and failure paths', async () => {
     const t = setup({ env: { LEAD_BOT_CHECK: 'monitor' } });

@@ -124,9 +124,19 @@ function botMode(deps: HandlerDeps): BotMode {
   return 'off';
 }
 
-type TurnstileVerdict = 'pass' | 'missing_token' | 'not_configured' | 'rejected' | 'hostname_mismatch' | 'action_mismatch' | 'unavailable';
+type TurnstileVerdict =
+  | 'pass'
+  | 'missing_token'
+  | 'not_configured'
+  | 'rejected'
+  | 'hostname_mismatch'
+  | 'action_mismatch'
+  | 'testing_key_rejected'
+  | 'unavailable';
 
-async function verifyTurnstile(deps: HandlerDeps, token: string | undefined, allowedHosts: string[], requestId: string): Promise<{ verdict: TurnstileVerdict; errorCodes?: string[] }> {
+type TurnstileResult = { verdict: TurnstileVerdict; errorCodes?: string[]; hostname?: string; action?: string };
+
+async function verifyTurnstile(deps: HandlerDeps, token: string | undefined, allowedHosts: string[], requestId: string): Promise<TurnstileResult> {
   const secret = deps.env('TURNSTILE_SECRET_KEY');
   if (!secret || allowedHosts.length === 0) return { verdict: 'not_configured' };
   if (!token) return { verdict: 'missing_token' };
@@ -137,11 +147,27 @@ async function verifyTurnstile(deps: HandlerDeps, token: string | undefined, all
     const body = new URLSearchParams({ secret, response: token, idempotency_key: requestId });
     const response = await deps.fetch(SITEVERIFY_URL, { method: 'POST', body, signal: controller.signal });
     if (!response.ok) return { verdict: 'unavailable' };
-    const result = await response.json() as { success?: boolean; hostname?: string; action?: string; 'error-codes'?: string[] };
+    const result = await response.json() as {
+      success?: boolean;
+      hostname?: string;
+      action?: string;
+      'error-codes'?: string[];
+      metadata?: { result_with_testing_key?: boolean };
+    };
     if (result.success !== true) return { verdict: 'rejected', errorCodes: result['error-codes'] };
-    if (!result.hostname || !allowedHosts.includes(result.hostname.toLowerCase())) return { verdict: 'hostname_mismatch' };
+
+    // Cloudflare's testing secrets accept any token, report hostname "example.com" and carry no action.
+    // They are accepted only where explicitly allowed (local tests), never by default.
+    const testingKey = result.metadata?.result_with_testing_key === true;
+    if (testingKey && deps.env('LEAD_TURNSTILE_ALLOW_TESTING_KEYS') !== 'true') {
+      return { verdict: 'testing_key_rejected' };
+    }
+
+    // Hostnames and actions are site configuration, not personal data, so they are logged on mismatch.
+    const hostname = (result.hostname || '').toLowerCase();
+    if (!hostname || !allowedHosts.includes(hostname)) return { verdict: 'hostname_mismatch', hostname };
     const expectedAction = deps.env('LEAD_TURNSTILE_ACTION') || 'submit_lead';
-    if (result.action !== expectedAction) return { verdict: 'action_mismatch' };
+    if (!testingKey && result.action !== expectedAction) return { verdict: 'action_mismatch', action: result.action };
     return { verdict: 'pass' };
   } catch {
     return { verdict: 'unavailable' };
@@ -419,6 +445,21 @@ export function createSubmitLeadHandler(deps: HandlerDeps) {
     }
     const submission = validation.value;
 
+    const idempotencyKey = submission.submissionId
+      ? `submission:${submission.submissionId}`
+      : submission.meta.eventId ? `meta:${submission.lead.formType}:${submission.meta.eventId}` : undefined;
+
+    // An exact replay of a submission that already succeeded gets the same answer before the bot check:
+    // its Turnstile token is single-use and already spent, and nothing new would be stored anyway.
+    const previous = idempotencyKey ? deps.idempotency.get(idempotencyKey, deps.now()) : undefined;
+    if (previous) {
+      const outcome = await previous;
+      if (outcome.status === 200) {
+        deps.logger.info('submit_lead.replay', { request_id: requestId, form_type: submission.lead.formType });
+        return respond(outcome);
+      }
+    }
+
     // Bot check. off: nothing. monitor: verify and log, never block. enforce: block on anything but a pass.
     const mode = botMode(deps);
     if (mode !== 'off') {
@@ -428,6 +469,8 @@ export function createSubmitLeadHandler(deps: HandlerDeps) {
         mode,
         turnstile: turnstile.verdict,
         error_codes: turnstile.errorCodes,
+        turnstile_hostname: turnstile.hostname,
+        turnstile_action: turnstile.action,
         honeypot_filled: submission.honeypotFilled,
         ...(await trafficSignals(req, deps)),
       });
@@ -448,17 +491,14 @@ export function createSubmitLeadHandler(deps: HandlerDeps) {
       return respond(failure(500, 'Could not submit the request. Please try again.', requestId));
     }
 
-    const idempotencyKey = submission.submissionId
-      ? `submission:${submission.submissionId}`
-      : submission.meta.eventId ? `meta:${submission.lead.formType}:${submission.meta.eventId}` : undefined;
-
     if (!idempotencyKey) {
       return respond(await createLead(req, store, submission, deps, requestId));
     }
 
-    const previous = deps.idempotency.get(idempotencyKey, deps.now());
-    if (previous) {
-      const outcome = await previous;
+    // A concurrent copy may have started after the check above; wait for it rather than insert twice.
+    const concurrent = deps.idempotency.get(idempotencyKey, deps.now());
+    if (concurrent) {
+      const outcome = await concurrent;
       if (outcome.status === 200) {
         deps.logger.info('submit_lead.replay', { request_id: requestId, form_type: submission.lead.formType });
         return respond(outcome);
