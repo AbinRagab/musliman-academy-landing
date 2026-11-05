@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildWebsiteLeadPayload, type LandingBookingLeadData } from '../../../src/landing/services/leadPayload';
-import { createSubmitLeadHandler, IdempotencyCache, type LeadRow, type LeadStore, type RecentLead } from './handler.ts';
+import { createRelayRuntime } from '../../../integrations/google-apps-script/lead-sheet-relay/appsScriptHarness';
+import type { OutboxStore } from '../_shared/leadSheetRelay.ts';
+import { createSubmitLeadHandler, IdempotencyCache, type LeadRow, type LeadStore, type RecentLead, type SubmitLeadInput } from './handler.ts';
 
 const PROGRAM_ID = '11111111-2222-4333-8444-555555555555';
 const SITE = 'www.muslimanacademy.test';
@@ -39,27 +41,55 @@ class FakeStore implements LeadStore {
       .map(({ id, whatsapp, full_name, student_age, program_name }) => ({ id, whatsapp, full_name, student_age, program_name }));
   }
 
-  async insertLead(row: LeadRow) {
+  outboxRows: Array<{ id: number; lead_id: string; request_id: string; submission_key: string; payload: Record<string, unknown>; attempts: number; status: string }> = [];
+
+  // Mirrors public.submit_website_lead(): lead, activity and outbox row together, or nothing; a known
+  // submission key returns the first lead as a replay.
+  async submitLead(input: SubmitLeadInput) {
     if (this.insertDelayMs) await new Promise((resolve) => setTimeout(resolve, this.insertDelayMs));
+    const known = this.outboxRows.find((row) => row.submission_key === input.submissionKey);
+    if (known) return { leadId: known.lead_id, replayed: true };
     if (this.failInsert) {
-      throw { code: '23514', message: 'new row violates check constraint', details: `Failing row contains (${row.full_name}, ${row.whatsapp})` };
+      throw { code: '23514', message: 'new row violates check constraint', details: `Failing row contains (${input.row.full_name}, ${input.row.whatsapp})` };
     }
+    if (this.failActivity) throw { code: 'XX000', message: 'activity unavailable' };
     this.sequence += 1;
     const id = `00000000-0000-4000-8000-${String(this.sequence).padStart(12, '0')}`;
-    this.leads.push({ ...row, id, created_at: new Date(this.clock()).toISOString() });
-    return { id };
+    this.leads.push({ ...input.row, id, created_at: new Date(this.clock()).toISOString() });
+    this.activities.push({ lead_id: id, action_type: 'created', description: input.activityDescription, new_value: 'new' });
+    this.outboxRows.push({
+      id: this.outboxRows.length + 1,
+      lead_id: id,
+      request_id: input.requestId,
+      submission_key: input.submissionKey,
+      payload: { ...input.sheetPayload, lead_id: id, request_id: input.requestId },
+      attempts: 0,
+      status: 'pending',
+    });
+    return { leadId: id, replayed: false };
   }
 
-  async insertActivity(row: { lead_id: string; action_type: string; description: string; new_value: string }) {
-    if (this.failActivity) throw { code: 'XX000', message: 'activity unavailable' };
-    this.activities.push(row);
+  outbox(): OutboxStore {
+    return {
+      claim: async (_worker, limit) => {
+        const due = this.outboxRows.filter((row) => row.status === 'pending').slice(0, limit);
+        due.forEach((row) => { row.status = 'processing'; row.attempts += 1; });
+        return due.map((row) => ({ ...row }));
+      },
+      complete: async (id) => { this.outboxRows[id - 1].status = 'delivered'; return true; },
+      fail: async (id, _worker, _error, permanent) => { this.outboxRows[id - 1].status = permanent ? 'failed' : 'pending'; return this.outboxRows[id - 1].status; },
+    };
   }
 }
 
 type FetchCall = { url: string; init?: RequestInit };
 
-function setup(options: { env?: Record<string, string>; meta?: (call: FetchCall) => Promise<Response>; siteverify?: (call: FetchCall) => Promise<Response>; noStore?: boolean } = {}) {
-  let now = Date.parse('2026-11-03T18:00:00Z');
+const RELAY_URL = 'https://relay.local.test/exec';
+const RELAY_SECRET = 'local-test-relay-secret-0123456789abcdef0123456789abcdef';
+
+function setup(options: { env?: Record<string, string>; meta?: (call: FetchCall) => Promise<Response>; siteverify?: (call: FetchCall) => Promise<Response>; noStore?: boolean; relay?: boolean } = {}) {
+  // Relay tests start at the real time, because Code.gs checks signatures against the real clock.
+  let now = options.relay ? Date.now() : Date.parse('2026-11-03T18:00:00Z');
   const clock = () => now;
   const store = new FakeStore(clock);
   const env: Record<string, string> = {
@@ -68,12 +98,21 @@ function setup(options: { env?: Record<string, string>; meta?: (call: FetchCall)
     META_PIXEL_ID: '1234567890',
     META_CAPI_ACCESS_TOKEN: 'test-meta-token',
     LEAD_ALLOWED_HOSTS: SITE,
+    ...(options.relay ? { SHEET_RELAY_URL: RELAY_URL, SHEET_RELAY_SECRET: RELAY_SECRET } : {}),
     ...options.env,
   };
+  // The real Code.gs, so the relay's signature check sees what production would. The relay checks
+  // timestamps against the real clock, so these tests sign with Date.now() (see `now` below).
+  const sheet = createRelayRuntime({ RELAY_SECRET, SHEET_ID: 'local-sheet', ADMIN_EMAIL: 'admissions@example.test' });
   const metaCalls: FetchCall[] = [];
   const siteverifyCalls: FetchCall[] = [];
+  const background: Promise<unknown>[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const call = { url: String(input), init };
+    if (call.url.startsWith(`${RELAY_URL}?`)) {
+      const query = Object.fromEntries(new URL(call.url).searchParams.entries());
+      return new Response(JSON.stringify(sheet.doPost(query, String(init?.body))), { status: 200 });
+    }
     if (call.url.startsWith('https://graph.facebook.com/')) {
       metaCalls.push(call);
       return options.meta ? options.meta(call) : new Response(JSON.stringify({ events_received: 1 }), { status: 200 });
@@ -96,17 +135,21 @@ function setup(options: { env?: Record<string, string>; meta?: (call: FetchCall)
     env: (name) => env[name],
     fetch: fetchMock as unknown as typeof fetch,
     now: clock,
-    requestId: () => `req-${++requestCounter}`,
+    // Production request ids are UUIDs, which the relay requires; the other tests keep short ids.
+    requestId: () => (options.relay ? `00000000-0000-4000-9000-${String(++requestCounter).padStart(12, '0')}` : `req-${++requestCounter}`),
     logger,
     idempotency: new IdempotencyCache(),
+    background: (work) => { background.push(work); },
   });
   return {
     store,
     env,
+    sheet,
     metaCalls,
     siteverifyCalls,
     logs,
     handle,
+    settle: () => Promise.all(background.splice(0)),
     advance: (ms: number) => { now += ms; },
     logText: () => JSON.stringify(logs),
     logged: (event: string) => logs.filter((entry) => entry.args[0] === event).map((entry) => entry.args[1] as Record<string, unknown>),
@@ -340,13 +383,35 @@ describe('families and duplicates', () => {
     expect(t.metaCalls).toHaveLength(1);
   });
 
-  it('forgets retry keys after ten minutes', async () => {
+  it('still recognizes an exact retry after the in-memory key expires, through the database', async () => {
     const t = setup();
     const payload = freeTrial();
     await call(t.handle, post(payload));
     t.advance(10 * 60 * 1000 + 1);
+    const retry = await call(t.handle, post(payload));
+    expect(retry).toMatchObject({ status: 200, body: { success: true } });
+    expect(t.store.leads).toHaveLength(1);
+    expect(t.metaCalls).toHaveLength(1);
+    expect(t.logged('submit_lead.replay').at(-1)).toMatchObject({ source: 'database' });
+  });
+
+  it('recognizes an exact retry that reaches a different worker (no shared memory)', async () => {
+    const t = setup();
+    const payload = freeTrial();
     await call(t.handle, post(payload));
-    expect(t.store.leads).toHaveLength(2);
+    const otherWorker = createSubmitLeadHandler({
+      createStore: () => t.store,
+      env: (name) => t.env[name],
+      fetch: (async () => new Response('{}')) as unknown as typeof fetch,
+      now: () => Date.now(),
+      requestId: () => 'req-other',
+      logger: { info: () => undefined, warn: () => undefined, error: () => undefined },
+      idempotency: new IdempotencyCache(),
+      background: () => undefined,
+    });
+    expect((await call(otherWorker, post(payload))).status).toBe(200);
+    expect(t.store.leads).toHaveLength(1);
+    expect(t.metaCalls).toHaveLength(1);
   });
 
   it('keeps the lead when the duplicate check itself fails', async () => {
@@ -469,15 +534,25 @@ describe('CRM and Meta failures', () => {
     expect(t.logText()).not.toContain('Failing Parent');
   });
 
-  it('keeps the lead when the activity log or program lookup fails', async () => {
+  it('keeps the lead when the program lookup fails', async () => {
     const t = setup();
-    t.store.failActivity = true;
     t.store.failPrograms = true;
     const result = await call(t.handle, post(freeTrial()));
     expect(result.status).toBe(200);
     expect(t.store.leads[0].program_id).toBeNull();
-    expect(t.logged('submit_lead.activity_failed')).toHaveLength(1);
     expect(t.logged('submit_lead.program_lookup_failed')).toHaveLength(1);
+  });
+
+  it('stores nothing (no half-written lead) when any part of the atomic write fails, and the retry succeeds', async () => {
+    const t = setup();
+    const payload = freeTrial();
+    t.store.failActivity = true;
+    expect((await call(t.handle, post(payload))).status).toBe(500);
+    expect([t.store.leads.length, t.store.activities.length, t.store.outboxRows.length]).toEqual([0, 0, 0]);
+    expect(t.metaCalls).toHaveLength(0);
+    t.store.failActivity = false;
+    expect((await call(t.handle, post(payload))).status).toBe(200);
+    expect([t.store.leads.length, t.store.activities.length, t.store.outboxRows.length]).toEqual([1, 1, 1]);
   });
 
   it('returns 500 when the Supabase environment is missing', async () => {
@@ -760,6 +835,76 @@ describe('P2 Turnstile verification', () => {
     expect((await call(t.handle, post(training({ turnstile_token: 'issued-1' })))).status).toBe(200);
     expect((await call(t.handle, post(training()))).status).toBe(403);
     expect(t.store.leads).toHaveLength(1);
+  });
+});
+
+describe('P2b: one atomic write, then Sheet delivery from the outbox', () => {
+  it('delivers a free-trial lead to the Sheet after the response, with attribution, the Meta event id and one email', async () => {
+    const t = setup({ relay: true });
+    const payload = freeTrial();
+    const result = await call(t.handle, post(payload));
+    expect(result).toMatchObject({ status: 200, body: { success: true } });
+    // The response does not wait for the Sheet.
+    expect(t.store.outboxRows[0].status).not.toBe('delivered');
+    await t.settle();
+    expect(t.store.outboxRows[0].status).toBe('delivered');
+    const [header, row] = t.sheet.rows();
+    const cell = (name: string) => row[header.indexOf(name)];
+    expect(cell('lead_id')).toBe(t.store.leads[0].id);
+    expect(cell('request_id')).toBe('00000000-0000-4000-9000-000000000001');
+    expect(cell('meta_event_id')).toBe(payload.meta_event_id);
+    expect(cell('utm_campaign')).toBe('quran-reading-nov');
+    expect(cell('form_type')).toBe('free_trial');
+    expect(t.sheet.state.emails).toHaveLength(1);
+  });
+
+  it('delivers a teacher-training application the same way', async () => {
+    const t = setup({ relay: true });
+    await call(t.handle, post(training()));
+    await t.settle();
+    const [header, row] = t.sheet.rows();
+    expect(row[header.indexOf('form_type')]).toBe('teacher_training');
+    expect(row[header.indexOf('program')]).toBe('Teacher Training');
+  });
+
+  it('an exact retry adds no outbox row, no Sheet row and no email', async () => {
+    const t = setup({ relay: true });
+    const payload = freeTrial();
+    await call(t.handle, post(payload));
+    await t.settle();
+    t.advance(11 * 60 * 1000);
+    await call(t.handle, post(payload));
+    await t.settle();
+    expect(t.store.outboxRows).toHaveLength(1);
+    expect(t.sheet.rows()).toHaveLength(2);
+    expect(t.sheet.state.emails).toHaveLength(1);
+  });
+
+  it('a Sheet outage never fails the visitor: the lead is in the CRM and the outbox row waits for the worker', async () => {
+    const t = setup({ relay: true });
+    t.sheet.state.lockBusy = true;
+    const result = await call(t.handle, post(freeTrial()));
+    expect(result.status).toBe(200);
+    await t.settle();
+    expect(t.store.leads).toHaveLength(1);
+    expect(t.store.outboxRows[0].status).toBe('pending');
+    expect(t.logged('lead_sheet.delivery_failed')[0]).toMatchObject({ error: 'relay_busy', next_state: 'pending' });
+  });
+
+  it('without relay configuration the lead and outbox row are stored and nothing is sent', async () => {
+    const t = setup();
+    await call(t.handle, post(freeTrial()));
+    await t.settle();
+    expect(t.store.outboxRows[0].status).toBe('pending');
+    expect(t.sheet.rows()).toHaveLength(0);
+  });
+
+  it('nothing reaches the outbox or the Sheet when the bot check refuses the request', async () => {
+    const t = setup({ relay: true, env: { LEAD_BOT_CHECK: 'enforce', TURNSTILE_SECRET_KEY: 'test-secret' }, siteverify: async () => turnstileReply({ success: false, 'error-codes': ['invalid-input-response'] }) });
+    expect((await call(t.handle, post(freeTrial({}, { turnstile_token: 'forged' })))).status).toBe(403);
+    await t.settle();
+    expect(t.store.outboxRows).toHaveLength(0);
+    expect(t.sheet.rows()).toHaveLength(0);
   });
 });
 

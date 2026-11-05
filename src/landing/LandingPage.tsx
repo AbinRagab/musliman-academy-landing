@@ -57,7 +57,6 @@ type DecorationItem =
 type BookingLeadData = LandingBookingLeadData;
 
 // TODO: move this URL to an environment variable before production if needed.
-const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwJ0VhS9N31RZtRt37NIj8MQHp66luS_1qMInzfv4wagELRjc3w6daWeVRX0CXOIOXx/exec';
 const WHATSAPP_NUMBER = '+0201038331058';
 let marketingAttributionCaptured = false;
 const faqSocialLinks: Array<{ name: string; url: string; className: string; icon: IconType }> = [
@@ -658,6 +657,7 @@ function BookingSection({ activeBookingType, onBookingTypeChange, requestedProgr
   const [submittedLead, setSubmittedLead] = useState<BookingLeadData | null>(null);
   const [formResetKey, setFormResetKey] = useState(0);
   const [submitError, setSubmitError] = useState('');
+  const [failedLead, setFailedLead] = useState<BookingLeadData | null>(null);
   const turnstileRef = useRef<TurnstileHandle>(null);
   const turnstileSiteKey = getTurnstileSiteKey();
 
@@ -671,6 +671,7 @@ function BookingSection({ activeBookingType, onBookingTypeChange, requestedProgr
     setIsSubmitting(false);
     setSubmittedLead(null);
     setSubmitError('');
+    setFailedLead(null);
     setFormResetKey((key) => key + 1);
   }, [activeBookingType]);
 
@@ -757,6 +758,7 @@ function BookingSection({ activeBookingType, onBookingTypeChange, requestedProgr
     setErrors({});
     setIsSubmitting(true);
     setSubmitError('');
+    setFailedLead(null);
 
     const leadData: BookingLeadData = isTraining
       ? {
@@ -786,38 +788,26 @@ function BookingSection({ activeBookingType, onBookingTypeChange, requestedProgr
 
     const metaLeadTrackingData = isTraining ? null : getMetaLeadTrackingData();
     const marketingAttribution = getMarketingAttribution();
-    // Bot-check fields go to the CRM function only; the Google Sheet backup keeps its existing payload.
     const turnstileToken = await turnstileRef.current?.getToken();
     const honeypot = getFormValue(formData, 'company_website');
 
-    const [crmResult, sheetResult] = await Promise.allSettled([
-      submitWebsiteLeadToCrm({
+    // submit-lead is the only destination: after its checks it stores the lead and queues the Google
+    // Sheet copy server-side. Success is shown only when it confirms the lead was saved.
+    try {
+      await submitWebsiteLeadToCrm({
         ...buildWebsiteLeadPayload(leadData, isTraining),
         ...marketingAttribution,
         ...(metaLeadTrackingData || {}),
         ...(turnstileToken ? { turnstile_token: turnstileToken } : {}),
         ...(honeypot ? { company_website: honeypot } : {}),
-      }),
-      fetch(GOOGLE_SCRIPT_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: {
-          'Content-Type': 'text/plain;charset=utf-8',
-        },
-        body: JSON.stringify(leadData),
-      }),
-    ]);
-
-    if (import.meta.env.DEV && crmResult.status === 'rejected') {
-      console.warn('Website CRM lead submission failed; Google Sheet fallback was attempted:', crmResult.reason);
-    }
-
-    if (import.meta.env.DEV && sheetResult.status === 'rejected') {
-      console.warn('Google Sheet backup submission failed:', sheetResult.reason);
-    }
-
-    if (crmResult.status === 'rejected' && sheetResult.status === 'rejected') {
+      });
+    } catch (error) {
+      if (import.meta.env.DEV) {
+        console.warn('Website lead submission failed:', error);
+      }
       setSubmitError(t('booking.validation.submitError'));
+      // Nothing was saved, so offer WhatsApp with the visitor's details instead of a false success.
+      setFailedLead(leadData);
       setIsSubmitting(false);
       // The token was spent by this attempt; the next attempt needs a fresh one.
       turnstileRef.current?.reset();
@@ -839,6 +829,7 @@ function BookingSection({ activeBookingType, onBookingTypeChange, requestedProgr
     setIsSubmitting(false);
     setSubmittedLead(null);
     setSubmitError('');
+    setFailedLead(null);
     setFormResetKey((key) => key + 1);
   }
 
@@ -987,7 +978,17 @@ function BookingSection({ activeBookingType, onBookingTypeChange, requestedProgr
                 </label>
               </div>
               <TurnstileWidget ref={turnstileRef} siteKey={turnstileSiteKey} className="booking-form__turnstile" />
-              {submitError && <div className="booking-form__error">{submitError}</div>}
+              {submitError && (
+                <div className="booking-form__error" role="alert">
+                  <p>{submitError}</p>
+                  {failedLead && (
+                    <a className="btn whatsapp-btn" href={buildWhatsAppUrl(failedLead)} target="_blank" rel="noreferrer" onClick={trackWhatsAppContact}>
+                      <Icon name="whatsapp" />
+                      <span>{t('booking.continueWhatsapp')}</span>
+                    </a>
+                  )}
+                </div>
+              )}
               <button className="btn btn-primary booking-form__button" type="submit" disabled={isSubmitting}>
                 <Icon name="send" />
                 <span>{isSubmitting ? t('booking.submitting') : isTraining ? t('booking.submitTraining') : t('booking.submitTrial')}</span>

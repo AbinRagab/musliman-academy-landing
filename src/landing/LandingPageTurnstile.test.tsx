@@ -70,7 +70,7 @@ afterEach(async () => {
 });
 
 describe('booking form with Turnstile', () => {
-  it('sends the token with the free-trial lead, keeps attribution and the Meta event id, and keeps it out of the Sheet', async () => {
+  it('sends the token with the free-trial lead, keeps attribution and the Meta event id, and calls nothing else', async () => {
     vi.stubEnv('VITE_TURNSTILE_SITE_KEY', TEST_SITE_KEY);
     const turnstile = installFakeTurnstile();
     const { container } = render(<LandingPage />);
@@ -96,10 +96,8 @@ describe('booking form with Turnstile', () => {
     expect(payload.meta_event_id).toMatch(/^[0-9a-f-]{36}$/);
     expect(payload).not.toHaveProperty('company_website');
 
-    const sheetBody = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
-    expect(sheetBody).toMatchObject({ requestType: 'Free Trial', name: 'Amina Yusuf' });
-    expect(sheetBody).not.toHaveProperty('turnstile_token');
-    expect(sheetBody).not.toHaveProperty('company_website');
+    // No browser request to the Google Sheet: submit-lead relays it server-side.
+    expect(fetchMock).not.toHaveBeenCalled();
     await waitFor(() => expect(container.querySelector('.booking-success')).not.toBeNull());
   });
 
@@ -140,7 +138,6 @@ describe('booking form with Turnstile', () => {
     vi.stubEnv('VITE_TURNSTILE_SITE_KEY', TEST_SITE_KEY);
     const turnstile = installFakeTurnstile();
     crm.mockRejectedValueOnce(new Error('Could not verify the request.'));
-    fetchMock.mockRejectedValueOnce(new TypeError('offline'));
     const { container } = render(<LandingPage />);
     await waitFor(() => expect(turnstile.api.render).toHaveBeenCalled());
     turnstile.solve('first-token');
@@ -168,7 +165,7 @@ describe('booking form with Turnstile', () => {
     fireEvent.submit(form);
     await waitFor(() => expect(crm).toHaveBeenCalledTimes(1));
     expect(crm.mock.calls[0][0]).not.toHaveProperty('turnstile_token');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('passes a filled honeypot to the CRM function only', async () => {
@@ -178,8 +175,50 @@ describe('booking form with Turnstile', () => {
     fireEvent.submit(form);
     await waitFor(() => expect(crm).toHaveBeenCalledTimes(1));
     expect(crm.mock.calls[0][0].company_website).toBe('https://spam.example');
-    const sheetBody = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
-    expect(sheetBody).not.toHaveProperty('company_website');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('shows an honest error with a prefilled WhatsApp fallback, and fires no conversion, when the lead was not saved', async () => {
+    window.fbq = vi.fn();
+    (window as unknown as { dataLayer: unknown[] }).dataLayer = [];
+    crm.mockRejectedValueOnce(new Error('Could not submit the request. Please try again.'));
+    const { container } = render(<LandingPage />);
+    const form = bookingForm(container);
+    fill(form, trialValues);
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(container.querySelector('.booking-form__error')).not.toBeNull());
+    expect(container.querySelector('.booking-success')).toBeNull();
+    const alert = container.querySelector('.booking-form__error')!;
+    expect(alert.getAttribute('role')).toBe('alert');
+    const whatsapp = alert.querySelector<HTMLAnchorElement>('a.whatsapp-btn')!;
+    expect(whatsapp.href).toMatch(/^https:\/\/wa\.me\/\d+\?text=/);
+    expect(decodeURIComponent(whatsapp.href)).toContain('Amina Yusuf');
+    expect(window.fbq).not.toHaveBeenCalledWith('track', 'Lead', expect.anything(), expect.anything());
+    expect((window as unknown as { dataLayer: Array<{ event: string }> }).dataLayer.map((event) => event.event)).not.toContain('musliman_generate_lead');
+    expect(fetchMock).not.toHaveBeenCalled();
+    delete window.fbq;
+  });
+
+  it('fires the Pixel Lead and GTM event only after the CRM confirms', async () => {
+    window.fbq = vi.fn();
+    (window as unknown as { dataLayer: unknown[] }).dataLayer = [];
+    const { container } = render(<LandingPage />);
+    const form = bookingForm(container);
+    fill(form, trialValues);
+    fireEvent.submit(form);
+    await waitFor(() => expect(container.querySelector('.booking-success')).not.toBeNull());
+    const eventId = crm.mock.calls[0][0].meta_event_id;
+    expect(window.fbq).toHaveBeenCalledWith('track', 'Lead', {}, { eventID: eventId });
+    expect((window as unknown as { dataLayer: Array<{ event: string }> }).dataLayer.map((event) => event.event)).toContain('musliman_generate_lead');
+    delete window.fbq;
+  });
+
+  it('the website no longer contains the Apps Script endpoint', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const source = readFileSync(join(process.cwd(), 'src/landing/LandingPage.tsx'), 'utf8');
+    expect(source).not.toContain('script.google.com');
   });
 
   it('keeps the honeypot out of reach of people and assistive technology', () => {

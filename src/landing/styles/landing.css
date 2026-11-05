@@ -1291,6 +1291,16 @@ a.language-switcher__option:focus-visible {
   text-align: center;
 }
 
+.booking-form__error p {
+  margin: 0;
+}
+
+/* Shown only when the lead was not saved: the visitor can send the same details on WhatsApp. */
+.booking-form__error .whatsapp-btn {
+  display: inline-flex;
+  margin-top: 12px;
+}
+
 .form-grid__full {
   position: relative;
   grid-column: 1 / -1;

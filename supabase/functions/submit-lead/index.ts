@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { createOutboxStore } from '../_shared/leadSheetOutboxStore.ts';
 import { createSubmitLeadHandler, IdempotencyCache, type LeadStore } from './handler.ts';
 
 function createStore(): LeadStore | null {
@@ -39,18 +40,23 @@ function createStore(): LeadStore | null {
       if (error) throw error;
       return data || [];
     },
-    async insertLead(row) {
-      // Only the id comes back: the public caller never sees the CRM record.
-      const { data, error } = await supabaseAdmin.from('leads').insert(row).select('id').single();
+    async submitLead(input) {
+      // Only ids come back: the public caller never sees the CRM record.
+      const { data, error } = await supabaseAdmin.rpc('submit_website_lead', {
+        p_submission_key: input.submissionKey,
+        p_request_id: input.requestId,
+        p_lead: input.row,
+        p_activity_description: input.activityDescription,
+        p_sheet_payload: input.sheetPayload,
+      }).single<{ lead_id: string; replayed: boolean }>();
       if (error) throw error;
-      return { id: data.id };
+      return { leadId: data.lead_id, replayed: data.replayed };
     },
-    async insertActivity(row) {
-      const { error } = await supabaseAdmin.from('lead_activity_logs').insert(row);
-      if (error) throw error;
-    },
+    outbox: () => createOutboxStore(supabaseAdmin),
   };
 }
+
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
 serve(createSubmitLeadHandler({
   createStore,
@@ -60,4 +66,8 @@ serve(createSubmitLeadHandler({
   requestId: () => crypto.randomUUID(),
   logger: console,
   idempotency: new IdempotencyCache(),
+  background: (work) => {
+    const guarded = work.catch((error) => console.error('submit_lead.background_failed', { error: String(error).slice(0, 200) }));
+    if (typeof EdgeRuntime !== 'undefined' && EdgeRuntime?.waitUntil) EdgeRuntime.waitUntil(guarded);
+  },
 }));

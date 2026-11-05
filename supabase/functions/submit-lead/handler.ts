@@ -1,6 +1,7 @@
 // submit-lead request handling, independent of Deno and supabase-js so it can be tested under Vitest.
 // index.ts wires it to the Supabase runtime.
 
+import { processLeadSheetOutbox, relayConfig, type OutboxStore } from '../_shared/leadSheetRelay.ts';
 import {
   MAX_BODY_BYTES,
   isIpAddress,
@@ -37,12 +38,22 @@ export type RecentLead = {
   program_name: string | null;
 };
 
+export type SubmitLeadInput = {
+  submissionKey: string;
+  requestId: string;
+  row: LeadRow;
+  activityDescription: string;
+  sheetPayload: Record<string, unknown>;
+};
+
 export interface LeadStore {
   findProgramById(id: string): Promise<string | null>;
   listPrograms(): Promise<Array<{ id: string; name: string | null; slug: string | null }>>;
   findRecentLeads(formType: FormType, sinceIso: string, limit: number): Promise<RecentLead[]>;
-  insertLead(row: LeadRow): Promise<{ id: string }>;
-  insertActivity(row: { lead_id: string; action_type: string; description: string; new_value: string }): Promise<void>;
+  // One transaction: lead, "created" activity and Sheet outbox row (public.submit_website_lead).
+  // A second call with the same submission key returns the first lead with replayed = true.
+  submitLead(input: SubmitLeadInput): Promise<{ leadId: string; replayed: boolean }>;
+  outbox(): OutboxStore;
 }
 
 type Logger = Pick<Console, 'info' | 'warn' | 'error'>;
@@ -56,6 +67,8 @@ export type HandlerDeps = {
   requestId: () => string;
   logger: Logger;
   idempotency: IdempotencyCache;
+  // Keeps work alive after the response (EdgeRuntime.waitUntil in Supabase).
+  background: (work: Promise<unknown>) => void;
 };
 
 type Outcome = { status: number; body: Record<string, unknown> };
@@ -372,38 +385,74 @@ function leadRow(submission: ValidatedSubmission, programId: string | null): Lea
   };
 }
 
-async function createLead(req: Request, store: LeadStore, submission: ValidatedSubmission, deps: HandlerDeps, requestId: string): Promise<Outcome> {
+// What the Sheet relay receives: the visitor's answers, attribution and the Meta event id. The lead id
+// and request id are added inside submit_website_lead().
+function sheetPayload(submission: ValidatedSubmission, submittedAt: string): Record<string, unknown> {
+  const { lead, meta } = submission;
+  return {
+    form_type: lead.formType,
+    full_name: lead.fullName,
+    whatsapp: lead.whatsapp,
+    country: lead.country,
+    student_age: lead.studentAge ?? '',
+    program: lead.programInput ?? '',
+    preferred_time: lead.preferredTime ?? '',
+    message: lead.message ?? '',
+    ...Object.fromEntries(marketingAttributionFields.map((field) => [field, lead.attribution[field] ?? ''])),
+    meta_event_id: meta.eventId ?? '',
+    submitted_at: submittedAt,
+  };
+}
+
+async function createLead(req: Request, store: LeadStore, submission: ValidatedSubmission, submissionKey: string, deps: HandlerDeps, requestId: string): Promise<Outcome> {
   const programId = await resolveProgramId(store, submission, deps, requestId);
 
-  let leadId: string;
+  let result: { leadId: string; replayed: boolean };
   try {
-    leadId = (await store.insertLead(leadRow(submission, programId))).id;
+    result = await store.submitLead({
+      submissionKey,
+      requestId,
+      row: leadRow(submission, programId),
+      activityDescription: submission.lead.formType === 'teacher_training'
+        ? 'Teacher training application submitted from public website form.'
+        : 'Free trial lead submitted from public website form.',
+      sheetPayload: sheetPayload(submission, new Date(deps.now()).toISOString()),
+    });
   } catch (error) {
     deps.logger.error('submit_lead.insert_failed', { request_id: requestId, error: errorSummary(error) });
     return failure(500, 'Could not submit the request. Please try again.', requestId);
   }
 
-  try {
-    await store.insertActivity({
-      lead_id: leadId,
-      action_type: 'created',
-      description: submission.lead.formType === 'teacher_training'
-        ? 'Teacher training application submitted from public website form.'
-        : 'Free trial lead submitted from public website form.',
-      new_value: 'new',
-    });
-  } catch (error) {
-    deps.logger.error('submit_lead.activity_failed', { request_id: requestId, lead_id: leadId, error: errorSummary(error) });
+  if (result.replayed) {
+    // The same submission already reached another worker: same answer, nothing new stored or sent.
+    deps.logger.info('submit_lead.replay', { request_id: requestId, lead_id: result.leadId, form_type: submission.lead.formType, source: 'database' });
+    return success;
   }
 
-  await reportLikelyDuplicates(store, submission, leadId, deps, requestId);
+  await reportLikelyDuplicates(store, submission, result.leadId, deps, requestId);
 
   // Only a newly created free-trial lead with a valid event id reaches Meta (bot-check failures returned earlier).
   if (submission.lead.formType === 'free_trial') {
     await sendMetaLeadEvent(req, submission, deps, requestId);
   }
 
-  deps.logger.info('submit_lead.created', { request_id: requestId, lead_id: leadId, form_type: submission.lead.formType, adjustments: submission.adjustments });
+  // The lead and its outbox row are committed; Sheet delivery happens after the response, and the
+  // scheduled worker retries anything this attempt does not finish.
+  const relay = relayConfig(deps.env);
+  if (relay) {
+    deps.background(processLeadSheetOutbox({
+      store: store.outbox(),
+      config: relay,
+      workerId: `submit-lead:${requestId}`,
+      limit: 3,
+      fetch: deps.fetch,
+      now: deps.now,
+      nonce: () => crypto.randomUUID(),
+      logger: deps.logger,
+    }));
+  }
+
+  deps.logger.info('submit_lead.created', { request_id: requestId, lead_id: result.leadId, form_type: submission.lead.formType, adjustments: submission.adjustments });
   return success;
 }
 
@@ -492,7 +541,8 @@ export function createSubmitLeadHandler(deps: HandlerDeps) {
     }
 
     if (!idempotencyKey) {
-      return respond(await createLead(req, store, submission, deps, requestId));
+      // No client retry key (teacher training today): the request id keeps each submission distinct.
+      return respond(await createLead(req, store, submission, `request:${requestId}`, deps, requestId));
     }
 
     // A concurrent copy may have started after the check above; wait for it rather than insert twice.
@@ -505,7 +555,7 @@ export function createSubmitLeadHandler(deps: HandlerDeps) {
       }
     }
 
-    const pending = createLead(req, store, submission, deps, requestId);
+    const pending = createLead(req, store, submission, idempotencyKey, deps, requestId);
     deps.idempotency.set(idempotencyKey, pending, deps.now());
     const outcome = await pending;
     if (outcome.status !== 200) {
