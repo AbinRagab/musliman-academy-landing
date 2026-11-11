@@ -36,18 +36,19 @@ beforeEach(() => {
   relay = createRelayRuntime(props);
 });
 
-const column = (name: string) => [
+const HEADER = [
   'received_at', 'request_id', 'lead_id', 'form_type', 'full_name', 'whatsapp', 'country', 'student_age',
   'program', 'preferred_time', 'message', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term',
   'campaign_id', 'adset_id', 'ad_id', 'campaign_name', 'adset_name', 'ad_name', 'landing_page', 'referrer', 'fbclid',
   'meta_event_id', 'submitted_at', 'email_status',
-].indexOf(name);
+];
+const column = (name: string) => HEADER.indexOf(name);
 
 describe('signed relay: happy path', () => {
   it('appends one row with attribution and the Meta event id, then sends one escaped email', () => {
     const payload = lead();
     const { query, body } = signed(JSON.stringify(payload));
-    expect(relay.doPost(query, body)).toEqual({ ok: true, result: 'appended', email: 'sent', version: 'relay-1' });
+    expect(relay.doPost(query, body)).toEqual({ ok: true, result: 'appended', email: 'sent', version: 'relay-2' });
 
     const rows = relay.rows();
     expect(rows).toHaveLength(2);
@@ -136,7 +137,7 @@ describe('signed relay: idempotency and email at most once', () => {
   it('a failed email keeps the row, reports success, and is retried exactly once on the next delivery', () => {
     const body = JSON.stringify(lead());
     relay.state.mailFails = true;
-    expect(relay.doPost(signed(body).query, body)).toEqual({ ok: true, result: 'appended', email: 'failed', version: 'relay-1' });
+    expect(relay.doPost(signed(body).query, body)).toEqual({ ok: true, result: 'appended', email: 'failed', version: 'relay-2' });
     expect(relay.rows()[1][column('email_status')]).toBe('failed');
 
     relay.state.mailFails = false;

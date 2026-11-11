@@ -8,7 +8,7 @@ const RELAY_URL = 'https://relay.local.test/exec';
 
 // In-memory outbox with the same lease and backoff rules as the SQL functions.
 class FakeOutbox implements OutboxStore {
-  rows: Array<OutboxRow & { status: string; lockedBy?: string; sheet?: string; email?: string; lastError?: string }> = [];
+  rows: Array<OutboxRow & { status: string; lockedBy?: string; failedBy?: string; sheet?: string; email?: string; lastError?: string }> = [];
 
   add(payload: Record<string, unknown>) {
     const row = { id: this.rows.length + 1, lead_id: String(payload.lead_id), request_id: String(payload.request_id), payload, attempts: 0, status: 'pending' };
@@ -17,7 +17,8 @@ class FakeOutbox implements OutboxStore {
   }
 
   async claim(workerId: string, limit: number) {
-    const due = this.rows.filter((row) => row.status === 'pending').slice(0, limit);
+    // A failed row is not due again within the same run (the SQL backoff is at least a minute).
+    const due = this.rows.filter((row) => row.status === 'pending' && row.failedBy !== workerId).slice(0, limit);
     for (const row of due) {
       row.status = 'processing';
       row.lockedBy = workerId;
@@ -38,6 +39,7 @@ class FakeOutbox implements OutboxStore {
     if (row.status !== 'processing' || row.lockedBy !== workerId) return 'lease_lost';
     row.status = permanent || row.attempts >= 12 ? 'failed' : 'pending';
     row.lastError = error;
+    row.failedBy = workerId;
     row.lockedBy = undefined;
     return row.status;
   }
@@ -137,7 +139,7 @@ describe('processLeadSheetOutbox', () => {
     const trial = outbox.add(leadPayload());
     const teacher = outbox.add(leadPayload({ form_type: 'teacher_training', student_age: '', meta_event_id: '' }));
     const summary = await processLeadSheetOutbox({ store: outbox, config, workerId: 'w1', limit: 10, logger, ...deps });
-    expect(summary).toEqual({ claimed: 2, delivered: 2, retrying: 0, failed: 0, leaseLost: 0 });
+    expect(summary).toEqual({ claimed: 2, delivered: 2, retrying: 0, failed: 0, leaseLost: 0, storeErrors: 0 });
     expect(outbox.rows.map((row) => [row.status, row.sheet, row.email])).toEqual([['delivered', 'appended', 'sent'], ['delivered', 'appended', 'sent']]);
     const sheetRows = relay.rows();
     expect(sheetRows.map((row) => row[1])).toEqual(['request_id', trial.request_id, teacher.request_id]);
@@ -225,5 +227,76 @@ describe('processLeadSheetOutbox', () => {
     expect(text).not.toContain('Amina');
     expect(text).not.toContain('100 123 4567');
     expect(text).not.toContain(SECRET);
+  });
+
+  it('claims one row at a time, just before relaying it', async () => {
+    const outbox = new FakeOutbox();
+    for (let index = 0; index < 3; index += 1) outbox.add(leadPayload());
+    const limits: number[] = [];
+    const claim = outbox.claim.bind(outbox);
+    outbox.claim = async (workerId: string, limit: number) => { limits.push(limit); return claim(workerId, limit); };
+    await processLeadSheetOutbox({ store: outbox, config, workerId: 'w1', limit: 10, logger, ...deps });
+    expect(limits).toEqual([1, 1, 1, 1]);
+  });
+
+  it('starts no new row once the time budget could not cover a full relay attempt', async () => {
+    const outbox = new FakeOutbox();
+    for (let index = 0; index < 5; index += 1) outbox.add(leadPayload());
+    const start = Date.now();
+    let clock = 0;
+    // Each relay call takes 20 simulated seconds; the budget is 70 seconds, the relay timeout 25.
+    const slow = (async (input: RequestInfo | URL, init?: RequestInit) => { clock += 20_000; return relayFetch(input, init); }) as typeof fetch;
+    const summary = await processLeadSheetOutbox({ store: outbox, config, workerId: 'w1', limit: 10, budgetMs: 70_000, logger, ...deps, fetch: slow, now: () => start + clock });
+    expect(summary).toMatchObject({ claimed: 3, delivered: 3 });
+    expect(outbox.rows.filter((row) => row.status === 'pending')).toHaveLength(2);
+  });
+
+  it('a database error while recording one result does not stop the other rows', async () => {
+    const outbox = new FakeOutbox();
+    outbox.add(leadPayload());
+    outbox.add(leadPayload());
+    const complete = outbox.complete.bind(outbox);
+    let first = true;
+    outbox.complete = async (...args: Parameters<FakeOutbox['complete']>) => {
+      if (first) { first = false; throw new Error('connection terminated'); }
+      return complete(...args);
+    };
+    const summary = await processLeadSheetOutbox({ store: outbox, config, workerId: 'w1', limit: 10, logger, ...deps });
+    expect(summary).toMatchObject({ claimed: 2, delivered: 1, storeErrors: 1 });
+    expect(logs.some((entry) => entry.event === 'lead_sheet.store_failed')).toBe(true);
+  });
+
+  it('a claim error ends the run quietly', async () => {
+    const outbox = new FakeOutbox();
+    outbox.claim = async () => { throw new Error('permission denied'); };
+    expect(await processLeadSheetOutbox({ store: outbox, config, workerId: 'w1', limit: 10, logger, ...deps })).toMatchObject({ claimed: 0 });
+  });
+
+  it('a duplicate whose email state is unknown ("pending") completes as pending and is reported, with no email', async () => {
+    const outbox = new FakeOutbox();
+    const payload = leadPayload();
+    await relayLead(config, payload, deps);
+    relay.rows()[1][relay.rows()[0].indexOf('email_status')] = 'pending';
+    relay.state.emails.length = 0;
+    outbox.add(payload);
+    expect(await processLeadSheetOutbox({ store: outbox, config, workerId: 'w1', limit: 10, logger, ...deps })).toMatchObject({ delivered: 1 });
+    expect(outbox.rows[0]).toMatchObject({ status: 'delivered', sheet: 'duplicate', email: 'pending' });
+    expect(relay.state.emails).toHaveLength(0);
+    expect(logs.some((entry) => entry.event === 'lead_sheet.email_failed')).toBe(true);
+  });
+
+  it.each([
+    ['a wrong header in "Website Leads"', () => relay.state.sheets.set('Website Leads', [['received_at']]), 'relay_sheet_schema_mismatch'],
+    ['an unavailable spreadsheet', () => { relay.state.openByIdFails = true; }, 'relay_sheet_unavailable'],
+  ])('%s is retried, never written, and delivered once fixed', async (_label, breakIt, error) => {
+    const outbox = new FakeOutbox();
+    outbox.add(leadPayload());
+    breakIt();
+    expect(await processLeadSheetOutbox({ store: outbox, config, workerId: 'w1', limit: 10, logger, ...deps })).toMatchObject({ retrying: 1 });
+    expect(outbox.rows[0]).toMatchObject({ status: 'pending', lastError: error });
+    relay.state.sheets.delete('Website Leads');
+    relay.state.openByIdFails = false;
+    expect(await processLeadSheetOutbox({ store: outbox, config, workerId: 'w2', limit: 10, logger, ...deps })).toMatchObject({ delivered: 1 });
+    expect(relay.state.emails).toHaveLength(1);
   });
 });

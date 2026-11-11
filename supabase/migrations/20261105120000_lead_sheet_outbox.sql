@@ -6,7 +6,12 @@
 -- returns the first lead instead of creating another (across every edge worker, unlike the P1
 -- in-memory cache). Sheet delivery happens later from the outbox, with leases and backoff.
 -- Every function here is for the service role only: EXECUTE is revoked from PUBLIC, anon and
--- authenticated, and the table has RLS with no policies.
+-- authenticated, and the table has RLS with no policies. Supabase's default privileges would also
+-- give anon and authenticated ALL on the new table, view and identity sequence; all of that is
+-- revoked, and service_role keeps only what the Edge Functions use.
+--
+-- Not applied with `supabase db push`: production records its migrations by hand (see
+-- SECURITY-AUDIT-PHASE-2.md), so this file runs once with psql, then gets its own ledger row.
 
 create table if not exists public.lead_sheet_outbox (
   id bigint generated always as identity primary key,
@@ -20,7 +25,9 @@ create table if not exists public.lead_sheet_outbox (
   locked_by text,
   locked_until timestamptz,
   sheet_result text check (sheet_result in ('appended', 'duplicate')),
-  email_result text check (email_result in ('sent', 'failed', 'skipped')),
+  -- 'pending': the Sheet row exists but its email state is unknown (the relay stopped mid-send), so
+  -- it is not resent automatically; the health check reports it for manual follow-up.
+  email_result text check (email_result in ('sent', 'failed', 'skipped', 'pending')),
   last_error text,
   created_at timestamptz not null default now(),
   delivered_at timestamptz
@@ -31,8 +38,11 @@ create index if not exists lead_sheet_outbox_due_idx
   where status in ('pending', 'processing');
 
 alter table public.lead_sheet_outbox enable row level security;
-revoke all on public.lead_sheet_outbox from public, anon, authenticated;
+revoke all on public.lead_sheet_outbox from public, anon, authenticated, service_role;
 grant select, insert, update on public.lead_sheet_outbox to service_role;
+-- Identity inserts need no sequence privilege, so nobody but the owner keeps any. Deleting a lead
+-- still removes its outbox row: the cascade runs with the table owner's rights.
+revoke all on sequence public.lead_sheet_outbox_id_seq from public, anon, authenticated, service_role;
 
 -- Stores one website lead atomically. Returns the lead id and whether this call was a replay.
 create or replace function public.submit_website_lead(
@@ -158,6 +168,29 @@ as $$
   select coalesce((select status from next_state), 'lease_lost');
 $$;
 
+-- Counts only, for the scheduler's health check and alerts; no lead data.
+create or replace function public.lead_sheet_outbox_health()
+returns table (
+  pending integer, due integer, processing integer, failed integer, oldest_pending_seconds integer,
+  email_failed_24h integer, email_unknown integer, delivered_24h integer
+)
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  select
+    count(*) filter (where status = 'pending')::integer,
+    count(*) filter (where status = 'pending' and next_attempt_at <= now())::integer,
+    count(*) filter (where status = 'processing')::integer,
+    count(*) filter (where status = 'failed')::integer,
+    coalesce(extract(epoch from now() - min(created_at) filter (where status in ('pending', 'processing')))::integer, 0),
+    count(*) filter (where email_result = 'failed' and delivered_at > now() - interval '24 hours')::integer,
+    count(*) filter (where email_result = 'pending')::integer,
+    count(*) filter (where status = 'delivered' and delivered_at > now() - interval '24 hours')::integer
+  from public.lead_sheet_outbox;
+$$;
+
 revoke execute on function public.submit_website_lead(text, text, jsonb, text, jsonb) from public, anon, authenticated;
 revoke execute on function public.claim_lead_sheet_outbox(text, integer, integer) from public, anon, authenticated;
 revoke execute on function public.complete_lead_sheet_outbox(bigint, text, text, text) from public, anon, authenticated;
@@ -166,6 +199,8 @@ grant execute on function public.submit_website_lead(text, text, jsonb, text, js
 grant execute on function public.claim_lead_sheet_outbox(text, integer, integer) to service_role;
 grant execute on function public.complete_lead_sheet_outbox(bigint, text, text, text) to service_role;
 grant execute on function public.fail_lead_sheet_outbox(bigint, text, text, boolean) to service_role;
+revoke execute on function public.lead_sheet_outbox_health() from public, anon, authenticated;
+grant execute on function public.lead_sheet_outbox_health() to service_role;
 
 -- Reconciliation for operations (read-only): website leads whose Sheet delivery is not done.
 create or replace view public.lead_sheet_reconciliation
@@ -183,5 +218,5 @@ from public.leads l
 left join public.lead_sheet_outbox o on o.lead_id = l.id
 where l.source = 'website';
 
-revoke all on public.lead_sheet_reconciliation from public, anon, authenticated;
+revoke all on public.lead_sheet_reconciliation from public, anon, authenticated, service_role;
 grant select on public.lead_sheet_reconciliation to service_role;

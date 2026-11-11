@@ -7,22 +7,37 @@
  * Apps Script web apps cannot read request headers, so these travel as query parameters.
  *
  * Script Properties (set in Project Settings, never in code):
- *   RELAY_SECRET  shared with Supabase as SHEET_RELAY_SECRET (32+ random bytes, hex)
- *   SHEET_ID      the spreadsheet id
- *   SHEET_NAME    the tab to write (default "Website Leads"); created with a header row if missing
- *   ADMIN_EMAIL   comma-separated notification recipients (optional; no email when unset)
+ *   RELAY_SECRET           shared with Supabase as SHEET_RELAY_SECRET (32+ random bytes, hex)
+ *   SHEET_ID               the expected spreadsheet id (required)
+ *   ADMIN_EMAIL            comma-separated lead notification recipients (optional; no email when unset)
+ * For the scheduler (drainOutbox), all required before it does anything:
+ *   WORKER_URL             https://<project>.supabase.co/functions/v1/lead-sheet-worker
+ *   WORKER_TRIGGER_SECRET  shared with Supabase as LEAD_SHEET_WORKER_SECRET (32+ random bytes, hex);
+ *                          never a Supabase key, and different from RELAY_SECRET
+ *   SUPABASE_ANON_KEY      the public anon key (a JWT with role "anon") for the Edge gateway
+ *   ALERT_EMAIL            alert recipients (optional; defaults to ADMIN_EMAIL)
+ *   ALERT_PENDING_MINUTES  alert when a lead has waited longer (optional; default 30)
+ *
+ * Rows go only to the "Website Leads" tab, created with its header row if missing. An existing tab is
+ * written only when its header is exactly that header; the original "Free Trial Leads" and
+ * "Teacher Training Leads" tabs are never opened.
  *
  * Guarantees: unsigned, expired, replayed or malformed requests write nothing; one row per
  * request_id however often it is retried; the notification email is sent at most once per row;
  * responses never contain exception text.
  */
 
-var RELAY_VERSION = 'relay-1';
+var RELAY_VERSION = 'relay-2';
 var MAX_BODY_BYTES = 16384;
 var MAX_CLOCK_SKEW_SECONDS = 300;
 var NONCE_TTL_SECONDS = 900;
 var LOCK_WAIT_MS = 20000;
-var DEFAULT_SHEET_NAME = 'Website Leads';
+var SHEET_NAME = 'Website Leads';
+
+var DRAIN_INFLIGHT_SECONDS = 240;
+var DRAIN_FAILURES_BEFORE_ALERT = 3;
+var DEFAULT_ALERT_PENDING_MINUTES = 30;
+var ALERT_THROTTLE_SECONDS = 21600; // CacheService's maximum: at most one alert of a kind per 6 hours
 
 var COLUMNS = [
   'received_at', 'request_id', 'lead_id', 'form_type', 'full_name', 'whatsapp', 'country', 'student_age',
@@ -62,7 +77,7 @@ function doGet() {
 function handleRelay_(e) {
   var props = PropertiesService.getScriptProperties();
   var secret = props.getProperty('RELAY_SECRET');
-  if (!secret || secret.length < 32) {
+  if (!secret || secret.length < 32 || !props.getProperty('SHEET_ID')) {
     return { ok: false, code: 'not_configured' };
   }
 
@@ -112,7 +127,11 @@ function handleRelay_(e) {
     }
     cache.put(nonceKey, '1', NONCE_TTL_SECONDS);
 
-    sheet = getSheet_(props);
+    var target = getSheet_(props);
+    if (!target.ok) {
+      return { ok: false, code: target.code };
+    }
+    sheet = target.sheet;
     var existing = findRequestRow_(sheet, lead.value.request_id);
     if (existing) {
       var emailCell = sheet.getRange(existing, COLUMNS.indexOf('email_status') + 1);
@@ -241,16 +260,56 @@ function sendNotification_(props, lead) {
   }
 }
 
+// The configured spreadsheet, or the one this project is attached to, but only when it is the same
+// spreadsheet. Anything else is refused, so a copied or re-bound project cannot write elsewhere.
+function openSpreadsheet_(expectedId) {
+  try {
+    var opened = SpreadsheetApp.openById(expectedId);
+    if (opened && opened.getId() === expectedId) {
+      return opened;
+    }
+  } catch (error) {
+    console.error('relay could not open the configured spreadsheet: ' + errorText_(error));
+  }
+  var attached = SpreadsheetApp.getActiveSpreadsheet();
+  if (attached && attached.getId() === expectedId) {
+    return attached;
+  }
+  return null;
+}
+
 function getSheet_(props) {
-  var spreadsheet = SpreadsheetApp.openById(props.getProperty('SHEET_ID'));
-  var name = props.getProperty('SHEET_NAME') || DEFAULT_SHEET_NAME;
-  var sheet = spreadsheet.getSheetByName(name);
+  var spreadsheet = openSpreadsheet_(props.getProperty('SHEET_ID'));
+  if (!spreadsheet) {
+    console.error('relay refused to write: the expected spreadsheet is not available');
+    return { ok: false, code: 'sheet_unavailable' };
+  }
+  var sheet = spreadsheet.getSheetByName(SHEET_NAME);
   if (!sheet) {
-    sheet = spreadsheet.insertSheet(name);
+    sheet = spreadsheet.insertSheet(SHEET_NAME);
     sheet.appendRow(COLUMNS);
     sheet.setFrozenRows(1);
+    return { ok: true, sheet: sheet };
   }
-  return sheet;
+  if (!hasExpectedHeader_(sheet)) {
+    console.error('relay refused to write: the "' + SHEET_NAME + '" header does not match the expected columns');
+    return { ok: false, code: 'sheet_schema_mismatch' };
+  }
+  return { ok: true, sheet: sheet };
+}
+
+// Exactly the relay's columns, in order, and nothing to their right.
+function hasExpectedHeader_(sheet) {
+  if (sheet.getLastRow() < 1 || sheet.getLastColumn() !== COLUMNS.length) {
+    return false;
+  }
+  var header = sheet.getRange(1, 1, 1, COLUMNS.length).getValues()[0];
+  for (var i = 0; i < COLUMNS.length; i += 1) {
+    if (header[i] !== COLUMNS[i]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function findRequestRow_(sheet, requestId) {
@@ -281,4 +340,173 @@ function constantTimeEqual_(a, b) {
 
 function json_(value) {
   return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function errorText_(error) {
+  return error && error.message ? error.message : String(error);
+}
+
+/**
+ * Scheduler: install as a time-driven trigger (every 5 minutes) only after approval; nothing here
+ * creates triggers. Each run asks lead-sheet-worker to deliver due outbox rows, then checks the
+ * backlog counts it reports and emails an alert (counts only, no lead data) when something needs a
+ * person. Overlapping or repeated runs are harmless: the worker leases rows and the relay is
+ * idempotent. Every failure is caught; the next run simply tries again.
+ */
+function drainOutbox() {
+  var props = PropertiesService.getScriptProperties();
+  var config = drainConfig_(props);
+  if (!config) {
+    console.error('drain not configured: check WORKER_URL, WORKER_TRIGGER_SECRET and SUPABASE_ANON_KEY');
+    return { ok: false, code: 'not_configured' };
+  }
+
+  var cache = CacheService.getScriptCache();
+  if (cache.get('drain:inflight')) {
+    return { ok: false, code: 'overlap' };
+  }
+  cache.put('drain:inflight', '1', DRAIN_INFLIGHT_SECONDS);
+  try {
+    var outcome = callWorker_(config);
+    if (!outcome.ok) {
+      var failures = Number(cache.get('drain:failures') || '0') + 1;
+      cache.put('drain:failures', String(failures), 3600);
+      console.error('drain failed: ' + outcome.code + ' (' + failures + ' in a row)');
+      var alerted = failures >= DRAIN_FAILURES_BEFORE_ALERT && alert_(config, 'worker', [
+        'The scheduler could not start lead delivery ' + failures + ' times in a row (last result: ' + outcome.code + ').',
+        'New leads are still saved in the CRM; only their copy to the Sheet is waiting.'
+      ]);
+      return { ok: false, code: outcome.code, alerted: !!alerted };
+    }
+    cache.remove('drain:failures');
+    var problems = healthProblems_(outcome.health, config);
+    var backlogAlerted = problems.length > 0 && alert_(config, 'backlog', problems);
+    return { ok: true, health: outcome.health, alerted: !!backlogAlerted };
+  } finally {
+    cache.remove('drain:inflight');
+  }
+}
+
+function drainConfig_(props) {
+  var url = props.getProperty('WORKER_URL') || '';
+  var secret = props.getProperty('WORKER_TRIGGER_SECRET') || '';
+  var anonKey = props.getProperty('SUPABASE_ANON_KEY') || '';
+  // http is accepted only for a local test server, which Google could never reach anyway.
+  if (!/^https:\/\/[^\s]+$/.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost|host\.docker\.internal)(:\d+)?\/[^\s]*$/.test(url)) {
+    return null;
+  }
+  if (secret.length < 32 || secret === props.getProperty('RELAY_SECRET') || looksLikeSupabaseKey_(secret)) {
+    return null;
+  }
+  // Only the public anon key belongs here; a service-role key is refused.
+  if (jwtRole_(anonKey) !== 'anon') {
+    return null;
+  }
+  var minutes = Number(props.getProperty('ALERT_PENDING_MINUTES'));
+  return {
+    url: url,
+    secret: secret,
+    anonKey: anonKey,
+    alertTo: props.getProperty('ALERT_EMAIL') || props.getProperty('ADMIN_EMAIL') || '',
+    pendingMinutes: minutes > 0 ? minutes : DEFAULT_ALERT_PENDING_MINUTES
+  };
+}
+
+function looksLikeSupabaseKey_(value) {
+  return /^eyJ[\w-]*\.[\w-]+\.[\w-]+$/.test(value) || /^sb_(secret|publishable)_/.test(value);
+}
+
+function jwtRole_(token) {
+  var parts = String(token || '').split('.');
+  if (parts.length !== 3) {
+    return '';
+  }
+  try {
+    var segment = parts[1] + '===='.slice((parts[1].length % 4) || 4);
+    var claims = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(segment)).getDataAsString());
+    return claims && typeof claims.role === 'string' ? claims.role : '';
+  } catch (error) {
+    return '';
+  }
+}
+
+function callWorker_(config) {
+  var response;
+  try {
+    response = UrlFetchApp.fetch(config.url, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: '{}',
+      headers: {
+        Authorization: 'Bearer ' + config.anonKey,
+        apikey: config.anonKey,
+        'x-lead-sheet-worker-secret': config.secret
+      },
+      muteHttpExceptions: true,
+      followRedirects: false
+    });
+  } catch (error) {
+    // DNS, network, timeout or the daily UrlFetch quota. Nothing changed; the next run retries.
+    console.error('drain request failed: ' + errorText_(error));
+    return { ok: false, code: 'fetch_failed' };
+  }
+  var status = response.getResponseCode();
+  if (status !== 202) {
+    return { ok: false, code: 'http_' + status };
+  }
+  try {
+    var body = JSON.parse(response.getContentText());
+    if (body && body.accepted === true) {
+      return { ok: true, health: body.health || null };
+    }
+  } catch (error) {
+    // Falls through.
+  }
+  return { ok: false, code: 'unexpected_response' };
+}
+
+function healthProblems_(health, config) {
+  if (!health) {
+    return ['The worker could not read the delivery backlog. Check the lead-sheet-worker logs.'];
+  }
+  var count = function (name) { return Number(health[name]) || 0; };
+  var problems = [];
+  if (count('failed') > 0) {
+    problems.push(count('failed') + ' lead(s) could not be copied to the Sheet after all retries (outbox status "failed").');
+  }
+  if (count('oldest_pending_seconds') > config.pendingMinutes * 60) {
+    problems.push('The oldest lead still waiting for the Sheet has waited ' + Math.round(count('oldest_pending_seconds') / 60) + ' minutes.');
+  }
+  if (count('email_failed_24h') > 0) {
+    problems.push(count('email_failed_24h') + ' lead notification email(s) failed in the last 24 hours.');
+  }
+  if (count('email_unknown') > 0) {
+    problems.push(count('email_unknown') + ' lead(s) have an unknown email state ("pending"); check whether their notification arrived.');
+  }
+  return problems;
+}
+
+// Counts only, never lead details. Throttled per kind, so a lasting problem sends a few emails a day.
+function alert_(config, kind, lines) {
+  if (!config.alertTo) {
+    console.error('alert not sent (no ALERT_EMAIL or ADMIN_EMAIL): ' + kind);
+    return false;
+  }
+  var cache = CacheService.getScriptCache();
+  var key = 'drain:alert:' + kind;
+  if (cache.get(key)) {
+    return false;
+  }
+  try {
+    MailApp.sendEmail({
+      to: config.alertTo,
+      subject: 'Website lead delivery needs attention',
+      body: lines.join('\n') + '\n\nDetails: public.lead_sheet_reconciliation in Supabase (no lead data is included in this email).'
+    });
+    cache.put(key, '1', ALERT_THROTTLE_SECONDS);
+    return true;
+  } catch (error) {
+    console.error('alert email failed: ' + errorText_(error));
+    return false;
+  }
 }

@@ -17,6 +17,18 @@ export interface OutboxStore {
   fail(id: number, workerId: string, error: string, permanent: boolean): Promise<string>;
 }
 
+// Counts from public.lead_sheet_outbox_health(); no lead data.
+export type OutboxHealth = {
+  pending: number;
+  due: number;
+  processing: number;
+  failed: number;
+  oldest_pending_seconds: number;
+  email_failed_24h: number;
+  email_unknown: number;
+  delivered_24h: number;
+};
+
 export type RelayConfig = { url: string; secret: string };
 
 export type RelayOutcome =
@@ -91,46 +103,70 @@ export async function relayLead(
   }
 }
 
-export type ProcessSummary = { claimed: number; delivered: number; retrying: number; failed: number; leaseLost: number };
+export type ProcessSummary = { claimed: number; delivered: number; retrying: number; failed: number; leaseLost: number; storeErrors: number };
 
+const errorText = (error: unknown) => (error instanceof Error ? error.message.slice(0, 200) : 'unknown');
+
+// Claims one row at a time, just before relaying it, so a row is never still being delivered after its
+// 60-second lease (the relay timeout is 25 seconds). No new row starts once the remaining time budget
+// could not cover a full relay attempt, which keeps a run inside the Edge Function wall-clock limit.
 export async function processLeadSheetOutbox(options: {
   store: OutboxStore;
   config: RelayConfig;
   workerId: string;
   limit: number;
+  budgetMs?: number;
   fetch: typeof fetch;
   now: () => number;
   nonce: () => string;
   logger: Logger;
 }): Promise<ProcessSummary> {
-  const summary: ProcessSummary = { claimed: 0, delivered: 0, retrying: 0, failed: 0, leaseLost: 0 };
-  let rows: OutboxRow[];
-  try {
-    rows = await options.store.claim(options.workerId, options.limit, LEASE_SECONDS);
-  } catch (error) {
-    options.logger.error('lead_sheet.claim_failed', { error: error instanceof Error ? error.message.slice(0, 200) : 'unknown' });
-    return summary;
-  }
-  summary.claimed = rows.length;
+  const summary: ProcessSummary = { claimed: 0, delivered: 0, retrying: 0, failed: 0, leaseLost: 0, storeErrors: 0 };
+  const deadline = options.budgetMs === undefined ? Infinity : options.now() + options.budgetMs - RELAY_TIMEOUT_MS;
 
-  for (const row of rows) {
-    const outcome = await relayLead(options.config, row.payload, options);
-    if (outcome.kind === 'delivered') {
-      const kept = await options.store.complete(row.id, options.workerId, outcome.sheet, outcome.email);
-      if (kept) summary.delivered += 1;
-      else summary.leaseLost += 1;
-      options.logger.info('lead_sheet.delivered', { lead_id: row.lead_id, request_id: row.request_id, attempt: row.attempts, sheet: outcome.sheet, email: outcome.email });
-      if (outcome.email === 'failed') {
-        options.logger.warn('lead_sheet.email_failed', { lead_id: row.lead_id, request_id: row.request_id });
-      }
-      continue;
+  while (summary.claimed < options.limit && options.now() <= deadline) {
+    let row: OutboxRow | undefined;
+    try {
+      [row] = await options.store.claim(options.workerId, 1, LEASE_SECONDS);
+    } catch (error) {
+      options.logger.error('lead_sheet.claim_failed', { error: errorText(error) });
+      break;
     }
-    const status = await options.store.fail(row.id, options.workerId, outcome.error, outcome.kind === 'permanent');
-    if (status === 'failed') summary.failed += 1;
-    else if (status === 'lease_lost') summary.leaseLost += 1;
-    else summary.retrying += 1;
-    const log = status === 'failed' ? options.logger.error : options.logger.warn;
-    log('lead_sheet.delivery_failed', { lead_id: row.lead_id, request_id: row.request_id, attempt: row.attempts, error: outcome.error, next_state: status });
+    if (!row) break;
+    summary.claimed += 1;
+
+    // A database error while recording the result leaves the row leased; it is claimed again once the
+    // lease expires, and the relay's idempotency turns that retry into a duplicate, not a second row.
+    try {
+      await deliverRow(row, options, summary);
+    } catch (error) {
+      summary.storeErrors += 1;
+      options.logger.error('lead_sheet.store_failed', { lead_id: row.lead_id, request_id: row.request_id, error: errorText(error) });
+    }
   }
   return summary;
+}
+
+async function deliverRow(
+  row: OutboxRow,
+  options: Parameters<typeof processLeadSheetOutbox>[0],
+  summary: ProcessSummary,
+) {
+  const outcome = await relayLead(options.config, row.payload, options);
+  if (outcome.kind === 'delivered') {
+    const kept = await options.store.complete(row.id, options.workerId, outcome.sheet, outcome.email);
+    if (kept) summary.delivered += 1;
+    else summary.leaseLost += 1;
+    options.logger.info('lead_sheet.delivered', { lead_id: row.lead_id, request_id: row.request_id, attempt: row.attempts, sheet: outcome.sheet, email: outcome.email });
+    if (outcome.email === 'failed' || outcome.email === 'pending') {
+      options.logger.warn('lead_sheet.email_failed', { lead_id: row.lead_id, request_id: row.request_id, email: outcome.email });
+    }
+    return;
+  }
+  const status = await options.store.fail(row.id, options.workerId, outcome.error, outcome.kind === 'permanent');
+  if (status === 'failed') summary.failed += 1;
+  else if (status === 'lease_lost') summary.leaseLost += 1;
+  else summary.retrying += 1;
+  const log = status === 'failed' ? options.logger.error : options.logger.warn;
+  log('lead_sheet.delivery_failed', { lead_id: row.lead_id, request_id: row.request_id, attempt: row.attempts, error: outcome.error, next_state: status });
 }

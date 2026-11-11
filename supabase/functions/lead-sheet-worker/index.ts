@@ -3,6 +3,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { createOutboxStore } from '../_shared/leadSheetOutboxStore.ts';
 import { createLeadSheetWorker } from './worker.ts';
 
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+
 serve(createLeadSheetWorker({
   env: (name) => Deno.env.get(name),
   createOutbox: () => {
@@ -14,4 +16,8 @@ serve(createLeadSheetWorker({
   fetch: (input, init) => fetch(input, init),
   now: () => Date.now(),
   logger: console,
+  background: (work) => {
+    const guarded = work.catch((error) => console.error('lead_sheet.worker_background_failed', { error: String(error).slice(0, 200) }));
+    if (typeof EdgeRuntime !== 'undefined' && EdgeRuntime?.waitUntil) EdgeRuntime.waitUntil(guarded);
+  },
 }));

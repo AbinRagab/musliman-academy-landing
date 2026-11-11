@@ -9,26 +9,41 @@ import vm from 'node:vm';
 
 const codePath = join(dirname(fileURLToPath(import.meta.url)), 'Code.gs');
 
+export type UrlFetchRequest = { url: string; method: string; headers: Record<string, string>; payload: string };
+export type UrlFetchResponse = { code: number; body: string };
+
 export type RelayState = {
   properties: Record<string, string>;
+  // The one spreadsheet that exists: its id, and its tabs by name.
+  spreadsheetId: string;
   sheets: Map<string, string[][]>;
+  // The spreadsheet the project is attached to (container-bound), if any.
+  attachedSpreadsheetId: string | null;
+  openByIdFails: boolean;
   cache: Map<string, string>;
-  emails: Array<{ to: string; subject: string; htmlBody: string; body: string }>;
+  emails: Array<{ to: string; subject: string; htmlBody?: string; body: string }>;
   mailFails: boolean;
   lockBusy: boolean;
   failAppend: boolean;
+  urlFetch: (request: UrlFetchRequest) => UrlFetchResponse;
+  fetches: UrlFetchRequest[];
   logs: string[];
 };
 
 export function createRelayRuntime(properties: Record<string, string>) {
   const state: RelayState = {
     properties: { ...properties },
+    spreadsheetId: properties.SHEET_ID ?? 'local-sheet',
     sheets: new Map(),
+    attachedSpreadsheetId: null,
+    openByIdFails: false,
     cache: new Map(),
     emails: [],
     mailFails: false,
     lockBusy: false,
     failAppend: false,
+    urlFetch: () => { throw new Error('Exception: DNS error'); },
+    fetches: [],
     logs: [],
   };
 
@@ -40,10 +55,13 @@ export function createRelayRuntime(properties: Record<string, string>) {
         rows.push(values.map((value) => String(value)));
       },
       getLastRow: () => rows.length,
+      getLastColumn: () => rows.reduce((max, row) => Math.max(max, row.length), 0),
       setFrozenRows: () => undefined,
-      getRange(row: number, column: number, numRows = 1) {
+      getRange(row: number, column: number, numRows = 1, numColumns = 1) {
         return {
           getValue: () => rows[row - 1]?.[column - 1] ?? '',
+          getValues: () => Array.from({ length: numRows }, (_, r) =>
+            Array.from({ length: numColumns }, (_, c) => rows[row - 1 + r]?.[column - 1 + c] ?? '')),
           setValue: (value: unknown) => { rows[row - 1][column - 1] = String(value); },
           createTextFinder(text: string) {
             let entire = false;
@@ -65,6 +83,18 @@ export function createRelayRuntime(properties: Record<string, string>) {
     return sheet;
   }
 
+  const spreadsheet = (id: string) => ({
+    getId: () => id,
+    getSheetByName: (name: string) => (id === state.spreadsheetId && state.sheets.has(name) ? makeSheet(name) : null),
+    insertSheet: (name: string) => {
+      if (id !== state.spreadsheetId) throw new Error('Unexpected spreadsheet');
+      state.sheets.set(name, []);
+      return makeSheet(name);
+    },
+  });
+
+  const toBytes = (buffer: Buffer) => Array.from(buffer).map((byte) => (byte > 127 ? byte - 256 : byte));
+
   const services = {
     PropertiesService: { getScriptProperties: () => ({ getProperty: (key: string) => state.properties[key] ?? null }) },
     LockService: { getScriptLock: () => ({ tryLock: () => !state.lockBusy, releaseLock: () => undefined }) },
@@ -72,16 +102,15 @@ export function createRelayRuntime(properties: Record<string, string>) {
       getScriptCache: () => ({
         get: (key: string) => state.cache.get(key) ?? null,
         put: (key: string, value: string) => { state.cache.set(key, value); },
+        remove: (key: string) => { state.cache.delete(key); },
       }),
     },
     SpreadsheetApp: {
       openById: (id: string) => {
-        if (id !== state.properties.SHEET_ID) throw new Error('Unexpected spreadsheet id');
-        return {
-          getSheetByName: (name: string) => (state.sheets.has(name) ? makeSheet(name) : null),
-          insertSheet: (name: string) => { state.sheets.set(name, []); return makeSheet(name); },
-        };
+        if (state.openByIdFails || id !== state.spreadsheetId) throw new Error('Exception: You do not have permission to access the requested document.');
+        return spreadsheet(id);
       },
+      getActiveSpreadsheet: () => (state.attachedSpreadsheetId ? spreadsheet(state.attachedSpreadsheetId) : null),
       flush: () => undefined,
     },
     MailApp: {
@@ -90,12 +119,24 @@ export function createRelayRuntime(properties: Record<string, string>) {
         state.emails.push(message);
       },
     },
+    UrlFetchApp: {
+      fetch: (url: string, params: { method: string; headers: Record<string, string>; payload: string }) => {
+        const request = { url, method: params.method, headers: params.headers, payload: params.payload };
+        state.fetches.push(request);
+        const response = state.urlFetch(request);
+        return { getResponseCode: () => response.code, getContentText: () => response.body };
+      },
+    },
     Utilities: {
       Charset: { UTF_8: 'UTF-8' },
       // Apps Script returns Java bytes: signed, -128..127.
       computeHmacSha256Signature: (value: string, key: string) =>
-        Array.from(createHmac('sha256', Buffer.from(key, 'utf8')).update(value, 'utf8').digest()).map((byte) => (byte > 127 ? byte - 256 : byte)),
-      newBlob: (text: string) => ({ getBytes: () => Array.from(Buffer.from(text, 'utf8')) }),
+        toBytes(createHmac('sha256', Buffer.from(key, 'utf8')).update(value, 'utf8').digest()),
+      base64DecodeWebSafe: (value: string) => toBytes(Buffer.from(value, 'base64url')),
+      newBlob: (data: string | number[]) => {
+        const buffer = typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data.map((byte) => byte & 0xff));
+        return { getBytes: () => Array.from(buffer), getDataAsString: () => buffer.toString('utf8') };
+      },
     },
     ContentService: {
       MimeType: { JSON: 'application/json' },
@@ -120,9 +161,20 @@ export function createRelayRuntime(properties: Record<string, string>) {
     return JSON.parse(output.getContent()) as Record<string, unknown>;
   }
 
-  return { state, doPost, doGet, rows: (name = 'Website Leads') => state.sheets.get(name) ?? [] };
+  // Runs the scheduler as a time-driven trigger would; the result is what Code.gs returns.
+  function drainOutbox() {
+    return JSON.parse(JSON.stringify((context.drainOutbox as () => unknown)())) as Record<string, unknown>;
+  }
+
+  return { state, doPost, doGet, drainOutbox, rows: (name = 'Website Leads') => state.sheets.get(name) ?? [] };
 }
 
 export function signRelay(secret: string, ts: string, nonce: string, body: string) {
   return createHmac('sha256', Buffer.from(secret, 'utf8')).update(`${ts}.${nonce}.${body}`, 'utf8').digest('hex');
+}
+
+// An unsigned-looking JWT with the given role, enough for Code.gs's role check (it never verifies).
+export function fakeJwt(role: string) {
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  return `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ role, iss: 'local-test' })}.c2lnbmF0dXJl`;
 }

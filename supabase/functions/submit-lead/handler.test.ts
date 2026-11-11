@@ -41,7 +41,7 @@ class FakeStore implements LeadStore {
       .map(({ id, whatsapp, full_name, student_age, program_name }) => ({ id, whatsapp, full_name, student_age, program_name }));
   }
 
-  outboxRows: Array<{ id: number; lead_id: string; request_id: string; submission_key: string; payload: Record<string, unknown>; attempts: number; status: string }> = [];
+  outboxRows: Array<{ id: number; lead_id: string; request_id: string; submission_key: string; payload: Record<string, unknown>; attempts: number; status: string; failedBy?: string }> = [];
 
   // Mirrors public.submit_website_lead(): lead, activity and outbox row together, or nothing; a known
   // submission key returns the first lead as a replay.
@@ -71,13 +71,17 @@ class FakeStore implements LeadStore {
 
   outbox(): OutboxStore {
     return {
-      claim: async (_worker, limit) => {
-        const due = this.outboxRows.filter((row) => row.status === 'pending').slice(0, limit);
+      // A failed row is not due again within the same run (the SQL backoff is at least a minute).
+      claim: async (worker, limit) => {
+        const due = this.outboxRows.filter((row) => row.status === 'pending' && row.failedBy !== worker).slice(0, limit);
         due.forEach((row) => { row.status = 'processing'; row.attempts += 1; });
         return due.map((row) => ({ ...row }));
       },
       complete: async (id) => { this.outboxRows[id - 1].status = 'delivered'; return true; },
-      fail: async (id, _worker, _error, permanent) => { this.outboxRows[id - 1].status = permanent ? 'failed' : 'pending'; return this.outboxRows[id - 1].status; },
+      fail: async (id, worker, _error, permanent) => {
+        Object.assign(this.outboxRows[id - 1], { status: permanent ? 'failed' : 'pending', failedBy: worker });
+        return this.outboxRows[id - 1].status;
+      },
     };
   }
 }
