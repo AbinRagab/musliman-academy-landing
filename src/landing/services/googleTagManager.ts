@@ -10,7 +10,10 @@ type GoogleTagManagerEvent =
 
 declare global {
   interface Window {
-    dataLayer?: GoogleTagManagerEvent[];
+    // @next/third-parties declares this too, and TypeScript requires the same type in
+    // both. pushDataLayerEvent is the only writer, so events stay checked there.
+    // eslint-disable-next-line @typescript-eslint/no-wrapper-object-types
+    dataLayer?: Object[];
   }
 }
 
