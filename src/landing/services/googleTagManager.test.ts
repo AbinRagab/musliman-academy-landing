@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pushDataLayerEvent, trackGtmGenerateLead, trackGtmWhatsAppClick } from './googleTagManager';
 
+// These tests run on jsdom's localhost; simulate the live hostname unless a test says otherwise.
+const trackingHost = vi.hoisted(() => ({ live: true }));
+vi.mock('./trackingHost', () => ({ isProductionTrackingHost: () => trackingHost.live }));
+
 describe('Google Tag Manager dataLayer tracking', () => {
   afterEach(() => {
+    trackingHost.live = true;
     vi.unstubAllGlobals();
     delete window.dataLayer;
     vi.restoreAllMocks();
@@ -62,5 +67,16 @@ describe('Google Tag Manager dataLayer tracking', () => {
       event: 'musliman_whatsapp_click',
       contact_method: 'whatsapp',
     })).not.toThrow();
+  });
+
+  it('pushes nothing off the live hostname (previews, local builds)', () => {
+    trackingHost.live = false;
+    window.dataLayer = [];
+
+    trackGtmGenerateLead('free_trial');
+    trackGtmWhatsAppClick();
+    pushDataLayerEvent({ event: 'musliman_whatsapp_click', contact_method: 'whatsapp' });
+
+    expect(window.dataLayer).toEqual([]);
   });
 });

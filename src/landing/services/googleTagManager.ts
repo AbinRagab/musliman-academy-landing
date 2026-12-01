@@ -1,3 +1,5 @@
+import { isProductionTrackingHost } from './trackingHost';
+
 type GoogleTagManagerEvent =
   | {
     event: 'musliman_generate_lead';
@@ -18,7 +20,7 @@ declare global {
 }
 
 export function pushDataLayerEvent(event: GoogleTagManagerEvent) {
-  if (typeof window === 'undefined' || !Array.isArray(window.dataLayer)) {
+  if (typeof window === 'undefined' || !isProductionTrackingHost() || !Array.isArray(window.dataLayer)) {
     return;
   }
 

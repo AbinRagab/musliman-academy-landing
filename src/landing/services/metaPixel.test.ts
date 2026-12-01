@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getMetaLeadTrackingData, trackMetaEvent, trackWhatsAppContact } from './metaPixel';
 
+// These tests run on jsdom's localhost; simulate the live hostname unless a test says otherwise.
+const trackingHost = vi.hoisted(() => ({ live: true }));
+vi.mock('./trackingHost', () => ({ isProductionTrackingHost: () => trackingHost.live }));
+
 describe('trackMetaEvent', () => {
   afterEach(() => {
     delete window.fbq;
@@ -71,5 +75,19 @@ describe('trackMetaEvent', () => {
 
     expect(() => trackMetaEvent('Lead')).not.toThrow();
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing to Meta off the live hostname (previews, local builds)', () => {
+    trackingHost.live = false;
+    const fbq = vi.fn();
+    window.fbq = fbq;
+    window.dataLayer = [];
+
+    trackMetaEvent('Lead', undefined, { eventID: 'event-1' });
+    trackWhatsAppContact();
+
+    expect(fbq).not.toHaveBeenCalled();
+    expect(window.dataLayer).toEqual([]);
+    trackingHost.live = true;
   });
 });
