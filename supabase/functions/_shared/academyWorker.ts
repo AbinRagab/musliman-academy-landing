@@ -27,6 +27,8 @@ export type AcademyWorkerDeps = {
   fail: (eventId: string, workerId: string, error: string, permanent: boolean) => Promise<string>;
   authorize: (eventId: string, workerId: string) => Promise<string>;
   send: (email: OutgoingEmail) => Promise<{ provider: string; providerMessageId: string | null }>;
+  // Staff-only test mode: never send to any other address, whatever was claimed.
+  allowlist?: string[] | null;
   batchSize?: number;
   concurrency?: number;
   leaseSeconds?: number;
@@ -40,6 +42,8 @@ export type AcademyWorkerResult = {
   cancelled: number;
   requeued: number;
   lostLease: number;
+  // Claimed but not sent because the recipient is outside the allowlist.
+  blocked: number;
 };
 
 async function deliver(event: ClaimedAcademyEvent, deps: AcademyWorkerDeps): Promise<keyof Omit<AcademyWorkerResult, 'claimed'>> {
@@ -57,6 +61,11 @@ async function deliver(event: ClaimedAcademyEvent, deps: AcademyWorkerDeps): Pro
   } catch (error) {
     await deps.fail(event.event_id, deps.workerId, `Render failed: ${safeErrorMessage(error)}`, true);
     return 'failed';
+  }
+
+  if (deps.allowlist && !deps.allowlist.includes(email.to.trim().toLowerCase())) {
+    // Left processing: the lease expires and full delivery picks it up later.
+    return 'blocked';
   }
 
   const decision = await deps.authorize(event.event_id, deps.workerId);
@@ -82,7 +91,7 @@ export async function runAcademyNotificationBatch(deps: AcademyWorkerDeps): Prom
   const concurrency = Math.max(1, Math.min(deps.concurrency ?? 3, 10));
   const leaseSeconds = Math.max(30, Math.min(deps.leaseSeconds ?? 300, 3600));
   const events = await deps.claim(deps.workerId, batchSize, leaseSeconds);
-  const result: AcademyWorkerResult = { claimed: events.length, sent: 0, retrying: 0, failed: 0, cancelled: 0, requeued: 0, lostLease: 0 };
+  const result: AcademyWorkerResult = { claimed: events.length, sent: 0, retrying: 0, failed: 0, cancelled: 0, requeued: 0, lostLease: 0, blocked: 0 };
 
   let next = 0;
   async function lane() {

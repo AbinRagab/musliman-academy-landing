@@ -885,6 +885,28 @@ begin
 end;
 $$;
 
+-- The address an academy email would go to right now.
+create or replace function public.academy_event_recipient_email(p_event public.notification_events)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_email text;
+begin
+  if p_event.recipient_role = 'teacher' then
+    select c.email into v_email
+    from public.classes cl cross join lateral public.academy_teacher_contact(cl.teacher_id) c
+    where cl.id = p_event.related_entity_id;
+  else
+    select email into v_email from public.academy_learner_contact(p_event.related_entity_id);
+  end if;
+  return lower(v_email);
+end;
+$$;
+
 create or replace function public.academy_notification_invalid_reason(p_event public.notification_events)
 returns text
 language plpgsql
@@ -908,6 +930,12 @@ begin
   end if;
   if p_event.event_type = 'academy.session_reminder' and v_class.starts_at <= now() then
     return 'Session already started.';
+  end if;
+  -- A reminder that could not go out on time (for example while delivery was
+  -- paused) is dropped rather than sent late.
+  if p_event.event_type = 'academy.session_reminder' and p_event.scheduled_for is not null
+     and now() > p_event.scheduled_for + interval '30 minutes' then
+    return 'Reminder is no longer timely (it was due more than 30 minutes ago).';
   end if;
   if v_class.starts_at + make_interval(mins => coalesce(v_class.duration_minutes, 30)) <= now() then
     return 'Session is over.';
@@ -976,7 +1004,12 @@ begin
 end;
 $$;
 
-create or replace function public.claim_academy_notifications(p_worker text, p_limit integer default 20, p_lease_seconds integer default 300)
+drop function if exists public.claim_academy_notifications(text, integer, integer);
+
+-- p_allowlist (lower-case addresses): staging/staff test mode. Only emails to
+-- these addresses are claimed; every other academy email stays pending,
+-- untouched, until full delivery is enabled.
+create or replace function public.claim_academy_notifications(p_worker text, p_limit integer default 20, p_lease_seconds integer default 300, p_allowlist text[] default null)
 returns table (event_id uuid, event_type text, dedupe_key text, attempt_count integer, context jsonb)
 language plpgsql
 volatile
@@ -1001,6 +1034,7 @@ begin
         (e.status = 'pending' and coalesce(e.next_attempt_at, e.scheduled_for, e.created_at) <= now())
         or (e.status = 'processing' and e.lease_expires_at < now())
       )
+      and (p_allowlist is null or public.academy_event_recipient_email(e) = any(p_allowlist))
     order by coalesce(e.next_attempt_at, e.scheduled_for, e.created_at), e.created_at
     limit greatest(1, least(coalesce(p_limit, 20), 100))
     for update skip locked
@@ -2015,7 +2049,8 @@ begin
     'academy_enqueue_event(public.classes, text, text, text, timestamptz, jsonb)',
     'academy_cancel_session_notifications(uuid, text, integer)', 'academy_enqueue_session_notifications(uuid, text)',
     'academy_notification_invalid_reason(public.notification_events)', 'academy_notification_context(public.notification_events)',
-    'claim_academy_notifications(text, integer, integer)', 'authorize_academy_notification_send(uuid, text)',
+    'claim_academy_notifications(text, integer, integer, text[])', 'authorize_academy_notification_send(uuid, text)',
+    'academy_event_recipient_email(public.notification_events)',
     'complete_academy_notification(uuid, text, text, text)', 'fail_academy_notification(uuid, text, text, boolean)',
     'academy_record_join(public.classes, text, text, text)', 'academy_assert_can_change_session(public.classes)',
     'academy_join_window(public.classes)'
@@ -2035,7 +2070,7 @@ begin
   end loop;
 end $$;
 
-grant execute on function public.claim_academy_notifications(text, integer, integer) to service_role;
+grant execute on function public.claim_academy_notifications(text, integer, integer, text[]) to service_role;
 grant execute on function public.authorize_academy_notification_send(uuid, text) to service_role;
 grant execute on function public.complete_academy_notification(uuid, text, text, text) to service_role;
 grant execute on function public.fail_academy_notification(uuid, text, text, boolean) to service_role;

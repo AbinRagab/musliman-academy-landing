@@ -174,6 +174,7 @@ Migrations `20261201090000` to `20261201130000` add the student operations workf
 - `classes.id` identifies every occurrence (regular or trial). `free_trials.class_id` links a trial's assessment to its occurrence one to one. `classes.starts_at` (UTC) is derived from the local date, time and IANA zone, so daylight-saving changes are handled by Postgres. `free_trials.timezone` keeps the learner's zone; emails show each recipient's own zone.
 - Booking (`book_trial_session`) is one transaction: it locks the lead, takes a per-teacher advisory lock, checks overlaps, and creates the occurrence, trial, guest link, activity entry and emails together. The same booking key returns the same booking (double click, retry after timeout); another key for a lead with an upcoming trial is `TRIAL_ALREADY_BOOKED`.
 - Reschedule, cancel, teacher change and link change update the same row, bump `classes.version`, write `class_occurrence_events` (previous values, actor, reason), cancel unsent reminders of older versions and queue new ones. Delivered sessions cannot be moved or reassigned.
+- Copying a guest link is not recorded as delivery; only emails have a delivery status.
 - Join: `join_class_session` (teacher or linked learner) and `guest_join_session` (token) check the window and link, record at most one `session_join_events` row per participant per minute, and return the link. A join click is never attendance or minutes.
 - Teachers can no longer edit time, status or minutes of a class, or any trial column, directly; they use `record_session_outcome`, `submit_class_report` and `submit_trial_feedback`. Internal notes live in `class_internal_notes` (existing `classes.teacher_notes` were moved there).
 - Enrollment (`enroll_learner`) is the only path for both entry points (`convert_trial_to_student` delegates to it). It locks the lead and returns the existing student on retry. It writes the student (adult with own details, or child with a guardian shared by email), real `class_schedules` and materialized classes for 8 weeks, and an optional `payments` row. The permanent teacher defaults to the trial teacher; the trial keeps the teacher who delivered it.
@@ -198,16 +199,68 @@ Edit them in Teacher Pay -> Policies (administrators). Until a rule is chosen, a
 
 ### Edge Functions and secrets
 
-`process-scheduled-notifications` now also runs the academy email worker (claim, final authorization, send, record) when `ACADEMY_EMAIL_DELIVERY=enabled`. `create-user` accepts `link_student_id` to give an enrolled learner (and siblings sharing the guardian) an account without creating another student record.
+`process-scheduled-notifications` now also runs the academy email worker (claim, final authorization, send, record) when `ACADEMY_EMAIL_DELIVERY` is `enabled` or `allowlist`. `create-user` accepts `link_student_id` to give an enrolled learner (and siblings sharing the guardian) an account without creating another student record.
 
 | Secret | Used for |
 |---|---|
-| `ACADEMY_EMAIL_DELIVERY` | `enabled` turns academy emails on. Anything else leaves them queued |
+| `ACADEMY_EMAIL_DELIVERY` | `enabled`: send to everyone. `allowlist`: send only to `ACADEMY_EMAIL_ALLOWLIST` (staff test mode). Anything else (default): send nothing; emails stay queued |
+| `ACADEMY_EMAIL_ALLOWLIST` | Comma-separated staff addresses, used only with `allowlist`. With no valid address, nothing is sent |
 | `ACADEMY_DASHBOARD_ORIGIN` | https origin for guest links and the teacher dashboard link (falls back to `TRAINING_DASHBOARD_ORIGIN`, then `https://www.muslimanacademy.com`) |
 | `ACADEMY_SUPPORT_EMAIL` | Reply-to and help address (falls back to `TRAINING_SUPPORT_EMAIL`) |
 | `EMAIL_API_KEY`, `EMAIL_FROM`, `EMAIL_PROVIDER_URL` | The existing email provider settings |
 
-The academy worker runs whenever `process-scheduled-notifications` is called. Nothing in this repository schedules that function and whether production has a schedule is unknown: set up the same 5-minute `pg_net` schedule described under Training email notifications -> Scheduler (one schedule serves both workers). The existing `pg_cron` jobs only run the SQL processor, which skips academy emails. Reminders are only as punctual as that schedule.
+**Worker schedule (required before any academy email can go out).** The academy worker runs only when `process-scheduled-notifications` is invoked, and nothing in this repository schedules it; whether production has a schedule is unknown. Invoke it with the service role key every minute (recommended; one schedule serves the academy and training workers), and never less often than every 5 minutes: a reminder more than 30 minutes past its send time is dropped rather than sent late, and the 1-hour reminder is only as punctual as the schedule. Use the `pg_cron` + `pg_net` example under Training email notifications -> Scheduler (service role key in Vault) or a Supabase scheduled function. The existing `pg_cron` jobs (`musliman-dashboard-notification-cycle`, `musliman-process-scheduled-notifications`) only run the SQL processor, which skips academy emails.
+
+### Staging email procedure (staff mailbox only)
+
+`ACADEMY_EMAIL_DELIVERY=allowlist` is the staff-only test path. The database claims only emails whose current recipient address is in `ACADEMY_EMAIL_ALLOWLIST`; every other academy email stays `pending` with no attempt used, and the worker refuses to send to any other address even if one were claimed. Customer delivery stays off.
+
+1. Set `EMAIL_API_KEY`, `EMAIL_FROM` (a verified sender), `ACADEMY_DASHBOARD_ORIGIN` (the staging dashboard origin), `ACADEMY_EMAIL_DELIVERY=allowlist` and `ACADEMY_EMAIL_ALLOWLIST=<staff mailbox>`.
+2. In the CRM, create a test lead and save the staff mailbox as its email. Book a trial at least 2 hours ahead with a real Zoom/Meet/Teams participant link.
+3. Invoke `process-scheduled-notifications` once with the service role key. The response shows `academy.mode = "allowlist"` and `sent = 1`; the session page shows the invitation as `sent`. Open the email: details, local time with zone, and a link to `/dashboard/join/<token>` that shows the session and a closed Join button until 15 minutes before the start.
+4. Reschedule the test trial and invoke the worker again: the change notice arrives. The teacher's notice goes out only if the teacher's address is also on the allowlist.
+5. Confirm nothing reached customers: run the backlog query below; customer rows are still `pending` with `attempt_count = 0`.
+6. Before `enabled`, decide what to do with that backlog (next section). Then set `ACADEMY_EMAIL_DELIVERY=enabled`.
+
+### Queued emails when delivery is switched on
+
+Emails are queued at booking, rescheduling and enrollment whether delivery is on or not, and nothing expires them on a timer. At the first run in `enabled` mode, the worker claims every due email and rechecks each one immediately before sending:
+
+| Queued email | Sent at the first enabled run? |
+|---|---|
+| Session cancelled (any email) | No: cancelled when the session was cancelled, and rechecked at claim |
+| Session over (start + duration passed) | No: cancelled (`Session is over.`) |
+| Session rescheduled after the email was queued | Reminders and change notices for the old version: no (`Session details changed...`). The invitation: yes, re-rendered with the current time |
+| Reminder, session already started | No: cancelled |
+| Reminder more than 30 minutes past its send time | No: cancelled (`Reminder is no longer timely...`) |
+| Reminder still due within 30 minutes of its time | Yes |
+| Invitation for a trial that has not ended | **Yes, even if days late and even if staff already sent the guest link by WhatsApp.** Includes trials already in progress |
+| Change notice for the current version, session not over | **Yes, even if late** |
+| Recipient email removed or invalid | No: cancelled at claim |
+| Failed after all attempts | No: stays `failed` until staff press Retry |
+
+Business decision before `enabled`: whether a late invitation or change notice is acceptable. There is no bulk cancel in the dashboard; review the backlog first (read-only, in the Supabase SQL editor with project access):
+
+```sql
+select e.event_type, e.recipient_role, e.status, e.scheduled_for, e.attempt_count, c.starts_at, c.status as session_status,
+       public.academy_notification_invalid_reason(e) as would_be_cancelled_because
+from public.notification_events e join public.classes c on c.id = e.related_entity_id
+where e.event_type like 'academy.%' and e.status in ('pending', 'processing')
+order by coalesce(e.scheduled_for, e.created_at);
+```
+
+### Admissions: a lead with no email
+
+The public form does not collect an email (unchanged here because of the lead-hardening work). For such a lead:
+
+| Step | Where | Status shown |
+|---|---|---|
+| Book the trial | Leads CRM -> lead drawer -> Trial and Enrollment -> Book Free Trial | No invitation is queued. Trial card: `Invitation: No email on file`. Session page: Invitation `no email`, and "No email on file: copy the guest link and send it manually." Operations: listed under "Trials without an email" |
+| Send the link by WhatsApp | Copy Guest Link on the trial card in the lead drawer, or on the session page (Operations -> Trials without an email -> learner) | The copied link opens `/dashboard/join/<token>` for that session only. The status stays `No email on file`: the dashboard does not record that a link was sent manually. When the learner presses Join, the trial card shows `Learner pressed Join: Yes` and the session page lists the click |
+| Add an email later | Lead drawer -> "Learner or guardian email (for invitations)" -> Save | Status changes to `Invitation not sent`, and a Send Invitation button appears on the trial card and the session page. Adding an email does not send anything by itself |
+| Send the invitation | Send Invitation | `Invitation queued` until a worker run with delivery on (or the address on the allowlist), then `Invitation sent`, or `Invitation failed` with the provider error and Retry (session page and Operations) |
+| At enrollment | Enroll form: guardian email (child) or student email (adult) | Saved on the guardian/student record, and copied to the lead if the lead had none. Used for the student's later reminders and dashboard account |
+
 
 ### Local verification
 
@@ -230,10 +283,10 @@ LOCAL_SUPABASE_URL=http://127.0.0.1:54321 LOCAL_SUPABASE_ANON_KEY=<local> LOCAL_
 1. Back up, or confirm point-in-time recovery. Apply the five migrations in order on staging (`20261201090000` runs on its own session; the replay tool does this). They depend on the Teacher Training migrations of this branch being applied first.
 2. Read the result of the `do $$` blocks: if `free_trials_one_conversion_per_lead` or `payment_session_usage_one_active_per_class` were skipped (a notice says so), clean the duplicates listed by `select public.academy_reconciliation_report();` and create the index by rerunning that block.
 3. Deploy the dashboard build together with the migrations (teacher actions and the CRM call the new RPCs; the older `reschedule_class_occurrence`/`cancel_class_occurrence` keep working and delegate to the new ones).
-4. Deploy `process-scheduled-notifications` and `create-user`. Set the secrets above with `ACADEMY_EMAIL_DELIVERY` still off.
+4. Deploy `process-scheduled-notifications` and `create-user`. Set the secrets above with `ACADEMY_EMAIL_DELIVERY` unset (off), and schedule the worker (see Worker schedule).
 5. Choose the business settings (table above) and enter teacher rates with effective dates (legacy `teachers.hourly_rate` values are listed in Data Review; they are not used automatically because their currency and dates are unknown).
 6. Review Data Review: legacy trials without a calendar session, unlinked trial-like classes, duplicate students per lead, superseded "rescheduled" occurrences, unknown time zones.
-7. Verify on staging with real accounts (admissions, academic manager, finance, two teachers, a guardian with two children, an adult learner), then send one real invitation to a staff mailbox before enabling `ACADEMY_EMAIL_DELIVERY` for everyone.
+7. Verify on staging with real accounts (admissions, academic manager, finance, two teachers, a guardian with two children, an adult learner). Test email with `ACADEMY_EMAIL_DELIVERY=allowlist` as in Staging email procedure, review the queued backlog, then decide on `enabled`.
 
 ### Rollback
 

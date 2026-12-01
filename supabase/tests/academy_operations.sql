@@ -65,7 +65,9 @@ insert into public.leads (id, full_name, whatsapp, country, student_age, program
   ('d0000000-0000-4000-8000-000000000011', 'Payroll Trial 1', '+201000000011', 'Egypt', '10', 'c0000000-0000-4000-8000-000000000001', 'Ops Quran Reading', 'website', null, null, 'free_trial', 'student', 'new', null),
   ('d0000000-0000-4000-8000-000000000012', 'Payroll Trial 2', '+201000000012', 'Egypt', '10', 'c0000000-0000-4000-8000-000000000001', 'Ops Quran Reading', 'website', null, null, 'free_trial', 'student', 'new', null),
   ('d0000000-0000-4000-8000-000000000013', 'Payroll Trial 3', '+201000000013', 'Egypt', '10', 'c0000000-0000-4000-8000-000000000001', 'Ops Quran Reading', 'website', null, null, 'free_trial', 'student', 'new', null),
-  ('d0000000-0000-4000-8000-000000000014', 'Payroll Trial 4', '+201000000014', 'Egypt', '10', 'c0000000-0000-4000-8000-000000000001', 'Ops Quran Reading', 'website', null, null, 'free_trial', 'student', 'new', null);
+  ('d0000000-0000-4000-8000-000000000014', 'Payroll Trial 4', '+201000000014', 'Egypt', '10', 'c0000000-0000-4000-8000-000000000001', 'Ops Quran Reading', 'website', null, null, 'free_trial', 'student', 'new', null)
+  ,('d0000000-0000-4000-8000-000000000021', 'Staff Test Lead', '+201000000021', 'Egypt', '30', 'c0000000-0000-4000-8000-000000000001', 'Ops Quran Reading', 'website', null, null, 'free_trial', 'student', 'new', 'Staff.Test@Academy.test'),
+  ('d0000000-0000-4000-8000-000000000022', 'Customer Lead', '+201000000022', 'Egypt', '30', 'c0000000-0000-4000-8000-000000000001', 'Ops Quran Reading', 'website', null, null, 'free_trial', 'student', 'new', 'customer@test.local');
 
 -- Useful dates (academy months in Cairo time).
 select set_config('t.month1', to_char(date_trunc('month', now() at time zone 'Africa/Cairo') - interval '1 month', 'YYYY-MM-DD'), true);
@@ -267,6 +269,30 @@ select tests.expect_value('staff retry puts the same event back in the queue',
 reset role; select tests.logout();
 select tests.expect_value('the retry did not create a duplicate notice',
   $$select count(*)::text from public.notification_events where related_entity_id = current_setting('t.class1')::uuid and event_type = 'academy.session_rescheduled' and recipient_role = 'learner'$$, '1');
+
+-- Staff-only test mode: with an allowlist the worker claims only emails to the
+-- listed staff mailbox; customer emails stay pending and untouched.
+select tests.login('a0000000-0000-4000-8000-000000000002');
+select tests.expect_ok('two upcoming trials are booked: one for a staff test mailbox, one for a customer',
+  $$select public.book_trial_session('d0000000-0000-4000-8000-000000000021', 'b0000000-0000-4000-8000-000000000014', null, current_date + 3, '10:00', 'Africa/Cairo', 30, null, null, 'allow-key-1'),
+           public.book_trial_session('d0000000-0000-4000-8000-000000000022', 'b0000000-0000-4000-8000-000000000014', null, current_date + 3, '11:00', 'Africa/Cairo', 30, null, null, 'allow-key-2')$$);
+reset role; select tests.logout();
+select tests.login_as('service_role');
+select tests.expect_value('allowlist mode claims only the staff test invitation',
+  $$select string_agg(context -> 'recipient' ->> 'email', ',') from public.claim_academy_notifications('worker-allow', 20, 300, array['staff.test@academy.test'])$$,
+  'Staff.Test@Academy.test');
+reset role; select tests.logout();
+select tests.expect_value('the customer invitation is still pending with no attempt used',
+  $$select e.status || '|' || e.attempt_count from public.notification_events e join public.classes c on c.id = e.related_entity_id
+    where c.lead_id = 'd0000000-0000-4000-8000-000000000022' and e.event_type = 'academy.trial_invitation'$$,
+  'pending|0');
+update public.notification_events set scheduled_for = now() - interval '2 hours'
+where related_entity_id = current_setting('t.class1')::uuid and event_type = 'academy.session_reminder' and status = 'pending'
+  and id = (select id from public.notification_events where related_entity_id = current_setting('t.class1')::uuid and event_type = 'academy.session_reminder' and status = 'pending' limit 1);
+select tests.expect_value('a reminder that missed its time (delivery paused) is dropped, not sent late',
+  $$select public.academy_notification_invalid_reason(e) from public.notification_events e
+    where e.related_entity_id = current_setting('t.class1')::uuid and e.event_type = 'academy.session_reminder' and e.scheduled_for < now() - interval '1 hour'$$,
+  'Reminder is no longer timely (it was due more than 30 minutes ago).');
 
 -- ===========================================================================
 -- 4. Teacher recommends enrollment; family declines because of timing

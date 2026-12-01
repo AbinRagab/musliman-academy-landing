@@ -103,6 +103,16 @@ describe('academy notification worker', () => {
     expect(d.send).not.toHaveBeenCalled();
   });
 
+  it('in staff test mode never sends to an address outside the allowlist', async () => {
+    const d = deps([event, { ...event, event_id: 'e2', context: { ...context(), recipient: { ...context().recipient, email: 'Staff@Academy.test' } } }],
+      { allowlist: ['staff@academy.test'] });
+    const result = await runAcademyNotificationBatch(d);
+    expect(result).toMatchObject({ claimed: 2, sent: 1, blocked: 1 });
+    expect(d.send).toHaveBeenCalledTimes(1);
+    expect(d.send.mock.calls[0][0].to).toBe('Staff@Academy.test');
+    expect(d.authorize).toHaveBeenCalledTimes(1);
+  });
+
   it('reports transient failures for retry and permanent ones as failed', async () => {
     const transient = deps([event], { send: vi.fn(async () => { throw new ProviderError('busy', 503); }) });
     expect((await runAcademyNotificationBatch(transient)).retrying).toBe(1);
