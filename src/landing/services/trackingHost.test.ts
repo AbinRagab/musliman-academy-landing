@@ -31,15 +31,26 @@ describe('production tracking hostname', () => {
     expect(html.lastIndexOf("location.hostname === 'www.muslimanacademy.com'")).toBeLessThan(html.indexOf("fbq('init'"));
   });
 
-  it('drops the noscript fallbacks from preview and development builds only', () => {
+  it('keeps the noscript fallbacks only in Vercel production builds', () => {
     const html = readFileSync('index.html', 'utf8');
-    for (const env of ['preview', 'development']) {
+    for (const env of ['preview', 'development', undefined, '', 'Production']) {
       const built = stripPreviewTrackingNoscript(html, env);
       expect(built).not.toContain('facebook.com/tr');
       expect(built).not.toContain('googletagmanager.com/ns.html');
+      expect(built).not.toContain('<noscript>');
       expect(built).toContain('<div id="root"></div>');
     }
     expect(stripPreviewTrackingNoscript(html, 'production')).toBe(html);
-    expect(stripPreviewTrackingNoscript(html, undefined)).toBe(html);
+  });
+
+  it('keeps every tracking fallback inside the strippable block', () => {
+    const html = readFileSync('index.html', 'utf8');
+    const start = html.indexOf('<!-- tracking-noscript:start');
+    const end = html.indexOf('<!-- tracking-noscript:end -->');
+    expect(start).toBeGreaterThan(-1);
+    const outside = html.slice(0, start) + html.slice(end);
+    expect(outside).not.toContain('<noscript>');
+    expect(outside).not.toContain('facebook.com/tr');
+    expect(outside).not.toContain('googletagmanager.com/ns.html');
   });
 });
