@@ -14,6 +14,7 @@ type SidebarLink = {
 const linksByRole: Record<DashboardRole, SidebarLink[]> = {
   admin: [
     { label: 'Dashboard', path: '/dashboard/admin', icon: 'chart' },
+    { label: 'Operations', path: '/dashboard/admin/operations', icon: 'clipboardCheck' },
     { label: 'Leads CRM', path: '/dashboard/admin/leads', icon: 'phone' },
     { label: 'Students', path: '/dashboard/admin/students', icon: 'student' },
     { label: 'Teachers', path: '/dashboard/admin/teachers', icon: 'teacher' },
@@ -24,6 +25,7 @@ const linksByRole: Record<DashboardRole, SidebarLink[]> = {
     { label: 'Reports', path: '/dashboard/admin/reports', icon: 'report' },
     { label: 'Accounts & Roles', path: '/dashboard/admin/accounts', icon: 'shieldCheck' },
     { label: 'Payments', path: '/dashboard/admin/payments', icon: 'award' },
+    { label: 'Teacher Pay', path: '/dashboard/admin/payroll', icon: 'report' },
     { label: 'Settings', path: '/dashboard/admin/settings', icon: 'sparkles' },
   ],
   student: [
@@ -41,6 +43,7 @@ const linksByRole: Record<DashboardRole, SidebarLink[]> = {
   ],
   teacher: [
     { label: 'Dashboard', path: '/dashboard/teacher', icon: 'chart' },
+    { label: 'My Sessions', path: '/dashboard/teacher/sessions', icon: 'video' },
     { label: 'Schedule', path: '/dashboard/teacher/schedule', icon: 'calendar' },
     { label: 'My Classes', path: '/dashboard/teacher/classes', icon: 'calendar' },
     { label: 'Attendance', path: '/dashboard/teacher/attendance', icon: 'clipboard' },
@@ -49,6 +52,7 @@ const linksByRole: Record<DashboardRole, SidebarLink[]> = {
     { label: 'Free Trials', path: '/dashboard/teacher/free-trials', icon: 'gift' },
     { label: 'Messages', path: '/dashboard/teacher/messages', icon: 'message' },
     { label: 'Reports', path: '/dashboard/teacher/reports', icon: 'report' },
+    { label: 'Hours & Earnings', path: '/dashboard/teacher/earnings', icon: 'award' },
     { label: 'Profile', path: '/dashboard/teacher/profile', icon: 'user' },
     { label: 'Settings', path: '/dashboard/teacher/settings', icon: 'sparkles' },
   ],

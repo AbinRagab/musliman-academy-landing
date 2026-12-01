@@ -359,15 +359,25 @@ export async function resolveCurrentStudentProfile() {
     return createEmptyStudentProfile();
   }
 
-  const { data: student, error } = await supabase
+  // A guardian account may be linked to several children (siblings); use the
+  // learner chosen on the dashboard, else the first enrolled.
+  const { data: linkedStudents, error } = await supabase
     .from('students')
     .select('*')
     .eq('profile_id', userId)
-    .maybeSingle();
+    .order('created_at', { ascending: true });
 
   if (error) {
     throw error;
   }
+
+  let selectedLearnerId: string | null = null;
+  try {
+    selectedLearnerId = typeof window === 'undefined' ? null : window.localStorage.getItem('musliman-selected-learner');
+  } catch {
+    selectedLearnerId = null;
+  }
+  const student = (linkedStudents || []).find((row) => row.id === selectedLearnerId) || (linkedStudents || [])[0] || null;
 
   if (!student) {
     const name = profile?.full_name || 'Student';

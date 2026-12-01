@@ -1,0 +1,129 @@
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import ActionButton from '../components/ActionButton';
+import DashboardPageHeader from '../components/DashboardPageHeader';
+import EmptyState from '../components/EmptyState';
+import SectionCard from '../components/SectionCard';
+import StatCard from '../components/StatCard';
+import StatusBadge from '../components/StatusBadge';
+import Toast, { type ToastMessage } from '../components/Toast';
+import SessionTimeText from '../components/academy/SessionTimeText';
+import { academyOpsOverview, retryAcademyNotification, toAcademyError, type StatementTotals } from '../services/academyOpsService';
+import { formatMoney, minutesToHours } from '../services/sessionTime';
+import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+
+type Row = Record<string, any>;
+
+function List({ title, subtitle, rows, empty, render }: { title: string; subtitle?: string; rows: Row[] | undefined; empty: string; render: (row: Row) => ReactNode }) {
+  const { t } = useDashboardLanguage();
+  if (!rows) return null;
+  return (
+    <SectionCard title={title} subtitle={subtitle} action={<StatusBadge label={String(rows.length)} tone={rows.length ? 'warning' : 'success'} />}>
+      {rows.length === 0 ? <p className="academy-note">{t(empty)}</p> : <ul className="academy-task-list">{rows.map((row, index) => <li key={index}>{render(row)}</li>)}</ul>}
+    </SectionCard>
+  );
+}
+
+const sessionLink = (classId: string, label: ReactNode) => <Link to={`/dashboard/admin/sessions/${classId}`}>{label}</Link>;
+
+export default function OperationsPage() {
+  const { t } = useDashboardLanguage();
+  const [data, setData] = useState<Row | null>(null);
+  const [error, setError] = useState('');
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const load = useCallback(() => {
+    academyOpsOverview().then((overview) => { setData(overview); setError(''); }).catch((loadError) => setError(toAcademyError(loadError).message));
+  }, []);
+  useEffect(load, [load]);
+
+  async function retry(eventId: string) {
+    try {
+      await retryAcademyNotification(eventId);
+      setToast({ type: 'success', message: t('Email queued again.') });
+      load();
+    } catch (retryError) {
+      setToast({ type: 'error', message: toAcademyError(retryError).message });
+    }
+  }
+
+  if (error) return <EmptyState title="Operations unavailable" description={error} />;
+  if (!data) return <div className="dashboard-loading" role="status">{t('Loading operations')}</div>;
+
+  const hasAdmissions = 'new_leads' in data;
+  const hasAcademic = 'outcomes_missing' in data;
+  const hasFinance = 'payments_due' in data;
+
+  return (
+    <div className="dashboard-page academy-page">
+      <DashboardPageHeader eyebrow="ACADEMY OPERATIONS" title="Today's Operations" subtitle="What needs doing next, from new leads to teacher statements." action={<ActionButton variant="secondary" onClick={load}>{t('Refresh')}</ActionButton>} />
+
+      <div className="dashboard-grid dashboard-grid-4">
+        {hasAdmissions && <StatCard label="New leads" value={data.new_leads.length} icon="phone" />}
+        {hasAdmissions && <StatCard label="Unassigned leads" value={data.unassigned_leads} icon="users" />}
+        {hasAdmissions && <StatCard label="Trials next 7 days" value={data.upcoming_trials.length} icon="gift" />}
+        {hasAcademic && <StatCard label="Sessions today" value={data.sessions_today} icon="calendar" />}
+        {hasFinance && <StatCard label="Payments due" value={data.payments_due.length} icon="award" />}
+        {hasFinance && <StatCard label="Statements awaiting" value={data.statements_awaiting.length} icon="report" />}
+      </div>
+
+      {hasAdmissions && (
+        <div className="dashboard-grid dashboard-grid-2">
+          <List title="New leads" subtitle="Assign an owner and book a trial." rows={data.new_leads} empty="No new leads."
+            render={(row) => <><Link to={`/dashboard/admin/leads?lead=${row.lead_id}`}>{row.full_name}</Link> · {row.program || '-'} · {row.country || '-'} · {row.owner ? row.owner : <StatusBadge label="unassigned" tone="warning" />}</>} />
+          <List title="Upcoming trials" rows={data.upcoming_trials} empty="No trials in the next 7 days."
+            render={(row) => <>{sessionLink(row.class_id, row.learner)} · <SessionTimeText startsAt={row.starts_at} timezone={row.timezone} compact /> · {row.teacher} · <StatusBadge label={String(row.invitation_status).replace(/_/g, ' ')} tone={row.invitation_status === 'sent' ? 'success' : row.invitation_status === 'failed' || row.invitation_status === 'no_email' ? 'danger' : 'warning'} />{row.link_status !== 'ready' && <> · <StatusBadge label="link missing" tone="danger" /></>}</>} />
+          <List title="Invitations and emails that failed" rows={data.failed_invitations} empty="No failed emails."
+            render={(row) => <>{sessionLink(row.class_id, row.learner)} · {row.last_error} <ActionButton variant="secondary" onClick={() => retry(row.event_id)}>{t('Retry')}</ActionButton></>} />
+          <List title="Trials without an email" subtitle="Copy the guest link from the session and send it manually." rows={data.trials_missing_email} empty="Every upcoming trial has an email."
+            render={(row) => <>{sessionLink(row.class_id, row.learner)} · <SessionTimeText startsAt={row.starts_at} timezone={row.timezone} compact /></>} />
+          <List title="Trials awaiting teacher feedback" rows={data.awaiting_feedback} empty="All trial reports are in."
+            render={(row) => <>{sessionLink(row.class_id, row.learner)} · {row.teacher} · {row.outcome_recorded ? '' : <StatusBadge label="outcome missing" tone="warning" />}</>} />
+          <List title="Families awaiting a decision" rows={data.awaiting_decision} empty="No pending decisions."
+            render={(row) => <><Link to={`/dashboard/admin/leads?lead=${row.lead_id}`}>{row.learner}</Link> · {t('Teacher recommendation')}: {t(String(row.recommendation || 'not submitted yet').replace(/_/g, ' '))}{row.follow_up_at ? ` · ${t('Follow up')} ${new Date(row.follow_up_at).toLocaleDateString()}` : ''}{row.owner ? ` · ${row.owner}` : ''}</>} />
+          <List title="No-shows to rebook" rows={data.no_shows_to_rebook} empty="No no-shows waiting."
+            render={(row) => <><Link to={`/dashboard/admin/leads?lead=${row.lead_id}`}>{row.learner}</Link> · {row.trial_date}</>} />
+        </div>
+      )}
+
+      {data.enrollment_incomplete && (
+        <List title="Enrollment setup still incomplete" rows={data.enrollment_incomplete} empty="Every new student is fully set up."
+          render={(row) => <><Link to={`/dashboard/admin/students/${row.student_id}`}>{row.student_name}</Link> · {t('Missing')}: {(row.missing as string[]).map((item) => t(item.replace(/_/g, ' '))).join(', ')}</>} />
+      )}
+
+      {hasAcademic && (
+        <div className="dashboard-grid dashboard-grid-2">
+          <List title="Past sessions without an outcome" rows={data.outcomes_missing} empty="Every past session has an outcome."
+            render={(row) => <>{sessionLink(row.class_id, row.learner || t('Session'))} · {row.teacher} · <SessionTimeText startsAt={row.starts_at} timezone={row.timezone} compact /></>} />
+          <List title="Class reports overdue" rows={data.reports_overdue} empty="No overdue reports."
+            render={(row) => <>{sessionLink(row.class_id, row.learner)} · {row.teacher}</>} />
+          <List title="Upcoming sessions without a working link" rows={data.links_missing} empty="Every upcoming session has a link."
+            render={(row) => <>{sessionLink(row.class_id, row.learner || t('Session'))} · <SessionTimeText startsAt={row.starts_at} timezone={row.timezone} compact /></>} />
+        </div>
+      )}
+
+      {hasFinance && (
+        <div className="dashboard-grid dashboard-grid-2">
+          <List title="Payments due" rows={data.payments_due} empty="No payments due this week."
+            render={(row) => <><Link to={`/dashboard/admin/students/${row.student_id}/payments`}>{row.student_name}</Link> · {formatMoney(row.amount, row.currency)} · <StatusBadge label={row.status} /> · {row.next_due_date || t('no due date')}</>} />
+          <List title="Low package balances" rows={data.low_balances} empty="No low balances."
+            render={(row) => <><Link to={`/dashboard/admin/students/${row.student_id}/payments`}>{row.student_name}</Link> · {t('{{count}} sessions left', { count: row.remaining })}</>} />
+          <List title="Sessions needing a package decision" rows={data.sessions_without_package} empty="Every session matched a package."
+            render={(row) => <>{sessionLink(row.class_id, row.student_name)} · <StatusBadge label={String(row.package_status).replace(/_/g, ' ')} tone="danger" /></>} />
+          <List title="Teachers missing a pay rate" rows={data.missing_rates} empty="Every teacher with sessions has a rate."
+            render={(row) => <><Link to={`/dashboard/admin/teachers/${row.teacher_id}`}>{row.teacher}</Link> · {t('{{count}} sessions since {{date}}', { count: row.rows, date: row.earliest })}</>} />
+          <List title="Teacher hours awaiting review" rows={data.hours_awaiting_review} empty="Nothing awaiting review."
+            render={(row) => <><Link to={`/dashboard/admin/payroll?month=${row.period_month}&teacher=${row.teacher_id}`}>{row.teacher}</Link> · {row.period_month.slice(0, 7)} · {minutesToHours(Number(row.payable_minutes))}</>} />
+          <List title="Statements awaiting approval or payment" rows={data.statements_awaiting} empty="No statements waiting."
+            render={(row) => <><Link to={`/dashboard/admin/payroll?month=${row.period_month}&teacher=${row.teacher_id}`}>{row.teacher}</Link> · {row.period_month.slice(0, 7)} · <StatusBadge label={row.status.replace(/_/g, ' ')} /> · {(row.totals as StatementTotals[]).map((total) => formatMoney(total.total_due, total.currency)).join(' + ')}</>} />
+          {data.policy_required_rows > 0 && (
+            <SectionCard title="Pay policy needed">
+              <p className="academy-warning">{t('{{count}} sessions cannot be priced until the academy chooses a pay policy (for example trial pay or student absences).', { count: data.policy_required_rows })} <Link to="/dashboard/admin/payroll?tab=policies">{t('Open policies')}</Link></p>
+            </SectionCard>
+          )}
+        </div>
+      )}
+      <Toast toast={toast} onClose={() => setToast(null)} />
+    </div>
+  );
+}

@@ -46,7 +46,8 @@ export async function fetchAdminTrialRows(): Promise<AdminOpsRow[]> {
     .from('free_trials')
     .select(`
       id, lead_id, student_id, teacher_id, program_id, trial_date, trial_time, meeting_link,
-      status, teacher_feedback, parent_feedback, result, updated_at,
+      status, teacher_feedback, parent_feedback, result, updated_at, class_id, timezone, duration_minutes,
+      recommendation, family_decision, preparation_notes, feedback_submitted_at,
       leads:lead_id(id, full_name, whatsapp, status, program_name),
       students:student_id(id, student_name, whatsapp),
       teachers:teacher_id(id, full_name, profiles:profile_id(full_name, email)),
@@ -62,6 +63,11 @@ export async function fetchAdminTrialRows(): Promise<AdminOpsRow[]> {
     const student = Array.isArray(trial.students) ? trial.students[0] : trial.students;
     return {
       id: trial.id,
+      classId: trial.class_id,
+      timezone: trial.timezone || '',
+      recommendation: trial.recommendation || '',
+      familyDecision: trial.family_decision || '',
+      preparationNotes: trial.preparation_notes || '',
       leadId: trial.lead_id,
       studentId: trial.student_id,
       teacherId: trial.teacher_id,
@@ -89,75 +95,72 @@ export async function assignTrialTeacher(trialId: string, teacherIdOrProfileId: 
   const teacherId = await resolveOperationalTeacherId(teacherIdOrProfileId);
   if (!teacherId) throw new Error('Select a valid operational teacher.');
 
+  const { data: trial, error: trialError } = await client.from('free_trials').select('id, lead_id, class_id').eq('id', trialId).single();
+  if (trialError) throw trialError;
+  // Trials with a calendar occurrence move with it (overlap checks, reminders, history).
+  if (trial.class_id) {
+    const { error } = await client.rpc('reassign_session_teacher', { p_class_id: trial.class_id, p_teacher_id: teacherId, p_reason: 'Teacher changed from Trial Classes.' });
+    if (error) throw error;
+    return { id: trialId, lead_id: trial.lead_id, teacher_id: teacherId };
+  }
+
   const { data, error } = await client
     .from('free_trials')
     .update({ teacher_id: teacherId, updated_at: new Date().toISOString() })
     .eq('id', trialId)
+    .in('status', ['scheduled', 'rescheduled'])
     .select('id, lead_id, teacher_id')
     .single();
-
   if (error) throw error;
-
-  if (data?.lead_id) {
-    await client.from('leads').update({ assigned_teacher_id: teacherId }).eq('id', data.lead_id);
-    await client.from('lead_activity_logs').insert({
-      lead_id: data.lead_id,
-      action_type: 'trial_teacher_assigned',
-      description: 'Teacher assigned to free trial.',
-      new_value: teacherId,
-    });
-  }
-
   return data;
 }
 
-export async function rescheduleTrial(trialId: string, payload: { trialDate: string; trialTime: string; meetingLink?: string }) {
+export async function rescheduleTrial(trialId: string, payload: { trialDate: string; trialTime: string; meetingLink?: string; timezone?: string; reason?: string }) {
   const client = requireSupabase();
   if (!payload.trialDate || !payload.trialTime) throw new Error('Trial date and time are required.');
-
-  const { data, error } = await client
-    .from('free_trials')
-    .update({
-      trial_date: payload.trialDate,
-      trial_time: payload.trialTime,
-      meeting_link: payload.meetingLink || null,
-      status: 'rescheduled',
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', trialId)
-    .select('id, lead_id')
-    .single();
-
-  if (error) throw error;
-  if (data?.lead_id) {
-    await client.from('leads').update({ status: 'trial_scheduled' }).eq('id', data.lead_id);
-    await client.from('lead_activity_logs').insert({
-      lead_id: data.lead_id,
-      action_type: 'trial_rescheduled',
-      description: `Trial rescheduled to ${payload.trialDate} ${payload.trialTime}.`,
-    });
+  const { data: trial, error: trialError } = await client.from('free_trials').select('id, lead_id, class_id').eq('id', trialId).single();
+  if (trialError) throw trialError;
+  if (!trial.class_id) {
+    throw new Error('This older trial has no calendar session. Book a new trial from the lead record instead.');
   }
-  return data;
+  const { error } = await client.rpc('reschedule_session', {
+    p_class_id: trial.class_id,
+    p_class_date: payload.trialDate,
+    p_start_time: payload.trialTime,
+    p_timezone: payload.timezone || null,
+    p_duration_minutes: null,
+    p_meeting_link: payload.meetingLink || null,
+    p_reason: payload.reason || 'Rescheduled from Trial Classes.',
+    p_expected_version: null,
+  });
+  if (error) throw error;
+  return trial;
 }
 
 export async function updateTrialOutcome(trialId: string, status: 'completed' | 'no_show', result?: string) {
   const client = requireSupabase();
+  const { data: trial, error: trialError } = await client.from('free_trials').select('id, lead_id, class_id').eq('id', trialId).single();
+  if (trialError) throw trialError;
+  if (trial.class_id) {
+    const { error } = await client.rpc('record_session_outcome', {
+      p_class_id: trial.class_id,
+      p_outcome: status === 'completed' ? 'completed' : 'student_absent',
+      p_completed_minutes: null,
+      p_student_attendance: null,
+      p_note: result || null,
+      p_reason: result || 'Recorded from Trial Classes.',
+      p_payable_minutes_override: null,
+    });
+    if (error) throw error;
+    return trial;
+  }
   const { data, error } = await client
     .from('free_trials')
-    .update({ status, result: result || status, updated_at: new Date().toISOString() })
+    .update({ status, updated_at: new Date().toISOString() })
     .eq('id', trialId)
     .select('id, lead_id')
     .single();
-
   if (error) throw error;
-  if (data?.lead_id) {
-    await client.from('leads').update({ status: status === 'completed' ? 'trial_completed' : 'no_response' }).eq('id', data.lead_id);
-    await client.from('lead_activity_logs').insert({
-      lead_id: data.lead_id,
-      action_type: `trial_${status}`,
-      description: status === 'completed' ? 'Free trial marked completed.' : 'Free trial marked no-show.',
-    });
-  }
   return data;
 }
 

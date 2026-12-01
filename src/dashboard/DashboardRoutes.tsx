@@ -18,12 +18,20 @@ import type { DashboardRole } from './types';
 import { DashboardText, DashboardLanguageProvider, useDashboardLanguage } from './i18n/DashboardLanguageProvider';
 import './styles/dashboard.css';
 import './styles/dashboard-i18n.css';
+import './styles/academy-ops.css';
 
 const AccountsRolesPage = lazy(() => import('./admin/AccountsRolesPage'));
 const AdminCompliancePage = lazy(() => import('./admin/AdminCompliancePage'));
 const AdminDashboard = lazy(() => import('./admin/AdminDashboard'));
 const AdminSectionPage = lazy(() => import('./admin/AdminSectionPage'));
 const LeadsCRMPage = lazy(() => import('./admin/LeadsCRMPage'));
+const OperationsPage = lazy(() => import('./admin/OperationsPage'));
+const SessionDetailPage = lazy(() => import('./admin/SessionDetailPage'));
+const PayrollPage = lazy(() => import('./admin/PayrollPage'));
+const TeacherProfilePage = lazy(() => import('./admin/TeacherProfilePage'));
+const TeacherSessionsPage = lazy(() => import('./teacher/TeacherSessionsPage'));
+const TeacherEarningsPage = lazy(() => import('./teacher/TeacherEarningsPage'));
+const GuestJoinPage = lazy(() => import('./GuestJoinPage'));
 const LoginPage = lazy(() => import('./auth/pages/LoginPage'));
 const StudentAttendance = lazy(() => import('./student/StudentAttendance'));
 const StudentClasses = lazy(() => import('./student/StudentClasses'));
@@ -102,6 +110,8 @@ export default function DashboardRoutes() {
               }
             />
             <Route path="login" element={<LoginPage />} />
+            {/* Public guest landing page for one session (no account needed). */}
+            <Route path="join/:token" element={<GuestJoinPage />} />
             <Route path="admin" element={<ProtectedDashboardShell allowedRoles={adminAreaRoles} layoutRole="admin" />}>
               <Route
                 index
@@ -116,6 +126,38 @@ export default function DashboardRoutes() {
                 element={
                   <ProtectedPage allowedRoles={[...adminAreaAccess.accounts]}>
                     <AccountsRolesPage />
+                  </ProtectedPage>
+                }
+              />
+              <Route
+                path="operations"
+                element={
+                  <ProtectedPage allowedRoles={[...adminAreaAccess.operations]}>
+                    <OperationsPage />
+                  </ProtectedPage>
+                }
+              />
+              <Route
+                path="sessions/:classId"
+                element={
+                  <ProtectedPage allowedRoles={[...adminAreaAccess.sessions]}>
+                    <SessionDetailPage />
+                  </ProtectedPage>
+                }
+              />
+              <Route
+                path="payroll"
+                element={
+                  <ProtectedPage allowedRoles={[...adminAreaAccess.payroll]}>
+                    <PayrollPage />
+                  </ProtectedPage>
+                }
+              />
+              <Route
+                path="teachers/:teacherId"
+                element={
+                  <ProtectedPage allowedRoles={[...adminAreaAccess.teachers]}>
+                    <TeacherProfilePage />
                   </ProtectedPage>
                 }
               />
@@ -242,6 +284,8 @@ export default function DashboardRoutes() {
               <Route path="students" element={<TeacherSectionPage section="students" />} />
               <Route path="students/:studentId" element={<StudentRecordPage portalRole="teacher" />} />
               <Route path="free-trials" element={<TeacherSectionPage section="free-trials" />} />
+              <Route path="sessions" element={<TeacherSessionsPage />} />
+              <Route path="earnings" element={<TeacherEarningsPage />} />
               <Route path="schedule" element={<TeacherSectionPage section="schedule" />} />
               <Route path="classes" element={<TeacherSectionPage section="classes" />} />
               <Route path="attendance" element={<TeacherSectionPage section="attendance" />} />

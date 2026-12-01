@@ -14,6 +14,9 @@ import SectionCard from '../components/SectionCard';
 import StatCard from '../components/StatCard';
 import StatusBadge from '../components/StatusBadge';
 import Toast, { type ToastMessage } from '../components/Toast';
+import EnrollLearnerModal, { type EnrollLead } from '../components/academy/EnrollLearnerModal';
+import TrialDecisionModal from '../components/academy/TrialDecisionModal';
+import { fetchLeadById } from '../services/leadsService';
 import { useAuth, type AuthRole } from '../auth/AuthProvider';
 import {
   assignStudentTeacher,
@@ -37,7 +40,6 @@ import { usePrograms } from '../../shared/services/programsService';
 import {
   assignTrialTeacher,
   cancelClassOccurrence,
-  convertTrialToStudent,
   createAdminMessage,
   fetchAcademySettingsRows,
   fetchAdminAttendanceRows,
@@ -1473,6 +1475,8 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
   const [activeReportTab, setActiveReportTab] = useState<(typeof reportTabs)[number]>('Admissions');
   const [activeSettingsTab, setActiveSettingsTab] = useState<(typeof settingsTabs)[number]>('Academy Info');
   const canSetStudentProgram = Boolean(role && studentProgramManagerRoles.includes(role));
+  const [enrollTarget, setEnrollTarget] = useState<{ lead: EnrollLead; trialId: string } | null>(null);
+  const [decisionTarget, setDecisionTarget] = useState<GenericRow | null>(null);
 
   function notify(message: string, type: ToastMessage['type'] = 'info') {
     setToast({ type, message });
@@ -1936,10 +1940,10 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
         notify('Trial marked no-show.', 'success');
         await loadOperationRows(section);
       } else if (section === 'free-trials' && action === 'view_record') {
-        await convertTrialToStudent(String(row.id));
-        notify('Trial converted to student.', 'success');
-        await loadOperationRows(section);
-        await loadStudentRows();
+        // Same enrollment form and database operation as the CRM.
+        if (!row.leadId) throw new Error('This trial is not linked to a lead.');
+        const lead = await fetchLeadById(String(row.leadId));
+        setEnrollTarget({ lead: { ...lead, email: (lead as { email?: string | null }).email || null }, trialId: String(row.id) });
       } else if (section === 'attendance' && action === 'mark_paid') {
         await reviewAttendance(String(row.id), 'confirmed');
         notify('Attendance confirmed.', 'success');
@@ -2031,6 +2035,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
     if (section === 'teachers') {
       return [
         { label: 'View Profile', onClick: () => openAction('view_details', row) },
+        { label: 'Profile, Metrics and Pay', onClick: () => navigate(`/dashboard/admin/teachers/${row.id}`) },
         { label: 'Update Availability', onClick: () => openAction('update_availability', row) },
         { label: 'Assign Students', onClick: () => navigate('/dashboard/admin/students') },
         { label: 'View Schedule', onClick: () => navigate('/dashboard/admin/classes') },
@@ -2048,12 +2053,15 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
         { label: 'Mark Completed', onClick: () => runImmediateAction('mark_paid', row), disabled: Boolean(savingAction) },
         { label: 'Mark No Show', onClick: () => runImmediateAction('mark_overdue', row), disabled: Boolean(savingAction), danger: true },
         { label: 'View Feedback', onClick: openDrawer },
-        { label: 'Convert to Student', onClick: () => runImmediateAction('view_record', row), disabled: Boolean(savingAction) },
+        { label: 'Open Session', onClick: () => row.classId ? navigate(`/dashboard/admin/sessions/${row.classId}`) : notify('This older trial has no calendar session.', 'info') },
+        { label: 'Record Decision', onClick: () => setDecisionTarget(row), disabled: ['scheduled', 'rescheduled', 'converted'].includes(String(row.status)) },
+        { label: 'Enroll', onClick: () => runImmediateAction('view_record', row), disabled: Boolean(savingAction) || String(row.status) === 'converted' },
       ];
     }
 
     if (section === 'classes') {
       return [
+        { label: 'Open Session', onClick: () => navigate(`/dashboard/admin/sessions/${row.id}`) },
         { label: 'Open Meeting', onClick: () => row.meetingLink ? window.open(String(row.meetingLink), '_blank', 'noopener,noreferrer') : notify('Meeting link is not available.', 'info') },
         { label: 'View Attendance', onClick: () => navigate('/dashboard/admin/attendance') },
         { label: 'View Teacher Report', onClick: openDrawer },
@@ -2209,6 +2217,30 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
 
   return (
     <div className={`dashboard-page dashboard-page--management dashboard-page--${section}`}>
+      {enrollTarget && (
+        <EnrollLearnerModal
+          lead={enrollTarget.lead}
+          trialId={enrollTarget.trialId}
+          onClose={() => setEnrollTarget(null)}
+          onEnrolled={async (result) => {
+            notify(result.created ? 'Learner enrolled.' : 'This lead is already enrolled. No second student record was created.', 'success');
+            await loadOperationRows(section);
+          }}
+        />
+      )}
+      {decisionTarget && (
+        <TrialDecisionModal
+          trialId={String(decisionTarget.id)}
+          learnerName={String(decisionTarget.student || '')}
+          recommendation={String(decisionTarget.recommendation || '') || null}
+          onClose={() => setDecisionTarget(null)}
+          onSaved={async () => {
+            setDecisionTarget(null);
+            notify('Decision saved.', 'success');
+            await loadOperationRows(section);
+          }}
+        />
+      )}
       <Toast toast={toast} onClose={() => setToast(null)} />
       <DashboardPageHeader
         eyebrow={page.eyebrow}

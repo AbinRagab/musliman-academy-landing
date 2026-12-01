@@ -83,7 +83,7 @@ Recurring schedules remain the source of timetable rules. Attendance, reports, h
 
 ## Payment Session Consumption
 
-The canonical rule is implemented in `public.record_payment_session_usage(class_id)`:
+Since the Academy Operations migrations, this rule is the default of the configurable `academy_operations_policy.student_package` and is applied automatically and idempotently whenever an outcome or attendance changes (see Academy Operations); `public.record_payment_session_usage(class_id)` runs the same sync. The original rule:
 
 - Consumes one paid session for completed/present, completed/late, completed/absent, or `student_absent` class outcomes.
 - Does not consume a paid session for `cancelled`, `teacher_absent`, `rescheduled`, `excused`, or `cancelled` attendance.
@@ -150,6 +150,94 @@ Required Edge Function secrets by name only:
 - Enable Supabase Realtime for `public.in_app_notifications` so the topbar bell updates without refresh.
 - The latest migration attempts to schedule `public.run_dashboard_notification_cycle()` every 5 minutes via `pg_cron` when the extension is available. If Supabase does not allow the migration to create the extension/job, configure the same 5-minute job manually in the Supabase dashboard.
 - To process provider-backed email/WhatsApp events, schedule `teacher-compliance-check` or `process-scheduled-notifications` every 5 minutes in Supabase Scheduled Functions.
+
+## Academy Operations (lead to paid teacher statement)
+
+Migrations `20261201090000` to `20261201130000` add the student operations workflow: booking a trial from a lead, invitations and reminders, guest Join, trial report and family decision, enrollment, attendance and package usage, teacher rates, monthly statements and the operations board. Teacher Training is untouched (it keeps its own tables, emails and worker).
+
+### Where staff find each action
+
+| Who | Where | What |
+|---|---|---|
+| Admissions, admins | Leads CRM, lead drawer, "Trial and Enrollment" | Learner/guardian email, Book Free Trial (teacher with specialization and load, program, date, time, time zone, duration, link, preparation notes), trial stage (scheduled, invitation, joined, report, decision), Open Session, Copy Guest Link, Send Invitation, Record Decision, Enroll, Rebook after a no-show |
+| Admissions, admins | Trial Classes | Open Session, Record Decision, Enroll (same form and operation as the CRM), reschedule and teacher change (same occurrence) |
+| Everyone with an admin area | Operations (`/dashboard/admin/operations`) | Each role sees its own lists: new and unassigned leads, upcoming trials, failed emails (Retry), trials without email, trials awaiting feedback, families awaiting a decision, no-shows to rebook, enrollment setup incomplete, past sessions without outcome, overdue reports, missing links, payments due, low balances, sessions needing a package decision, missing rates, hours awaiting review, statements awaiting approval or payment |
+| Staff | Session page (`/dashboard/admin/sessions/:id`) | One occurrence end to end: times in the session, teacher and viewer zones; invitation, Join clicks, attendance, completion and payable minutes kept as separate facts; emails with Retry; history (who, when, why, previous time); package usage; earnings (finance only); Reschedule, Reassign Teacher, Add/Change Link, Copy Guest Link, Cancel (who cancelled), Record/Correct Outcome (reason required) |
+| Academic admins | Teachers -> "Profile, Metrics and Pay" (`/dashboard/admin/teachers/:id`) | HR profile, availability, agreed hours per week, monthly metrics (students, scheduled/completed/payable hours, trials held/enrolled/declined/pending/no-shows, conversion rate with its denominator) |
+| Finance, admins | Teacher Pay (`/dashboard/admin/payroll`) | Statements by month (rows, adjustments, totals per currency, Send for Review, Approve, Record Payment, Add Adjustment), Pay Rates (with effective dates), Policies, Data Review (admins: reconciliation report) |
+| Teachers | My Sessions, dashboard home, Hours & Earnings | Today's sessions, assigned trials, Join, Record Outcome, class report (student-visible vs internal), trial report, monthly hours and own statement (read-only) |
+| Students and guardians | Dashboard home | Per child (switcher for siblings): next session in their zone, teacher, Join, recent changes, latest summary and homework, remaining sessions, next payment due |
+| Guests (no account) | `/dashboard/join/<token>` from the invitation | Session details and a Join button. Opening or previewing the page records nothing |
+
+### Design notes
+
+- `classes.id` identifies every occurrence (regular or trial). `free_trials.class_id` links a trial's assessment to its occurrence one to one. `classes.starts_at` (UTC) is derived from the local date, time and IANA zone, so daylight-saving changes are handled by Postgres. `free_trials.timezone` keeps the learner's zone; emails show each recipient's own zone.
+- Booking (`book_trial_session`) is one transaction: it locks the lead, takes a per-teacher advisory lock, checks overlaps, and creates the occurrence, trial, guest link, activity entry and emails together. The same booking key returns the same booking (double click, retry after timeout); another key for a lead with an upcoming trial is `TRIAL_ALREADY_BOOKED`.
+- Reschedule, cancel, teacher change and link change update the same row, bump `classes.version`, write `class_occurrence_events` (previous values, actor, reason), cancel unsent reminders of older versions and queue new ones. Delivered sessions cannot be moved or reassigned.
+- Join: `join_class_session` (teacher or linked learner) and `guest_join_session` (token) check the window and link, record at most one `session_join_events` row per participant per minute, and return the link. A join click is never attendance or minutes.
+- Teachers can no longer edit time, status or minutes of a class, or any trial column, directly; they use `record_session_outcome`, `submit_class_report` and `submit_trial_feedback`. Internal notes live in `class_internal_notes` (existing `classes.teacher_notes` were moved there).
+- Enrollment (`enroll_learner`) is the only path for both entry points (`convert_trial_to_student` delegates to it). It locks the lead and returns the existing student on retry. It writes the student (adult with own details, or child with a guardian shared by email), real `class_schedules` and materialized classes for 8 weeks, and an optional `payments` row. The permanent teacher defaults to the trial teacher; the trial keeps the teacher who delivered it.
+- Package usage: one active deduction per class (`payment_session_usage`, reversible with who/when/why). Teacher pay: one `teacher_earning_entries` row per class for the teacher who delivered it, `amount = round(payable_minutes x hourly_rate / 60, 2)` per session (half away from zero), totals per currency, rate effective on the session date. Approved and paid statements are frozen; later changes become `correction` adjustments on the teacher's next open statement. Missing rates and undecided policies flag rows (never zero) and block approval.
+- Sessions before the cut-over date (`academy_settings.academy_operations_cutover`, set to the day the migration runs) are never priced or deducted automatically.
+
+### Business settings to decide before live use
+
+Edit them in Teacher Pay -> Policies (administrators). Until a rule is chosen, affected rows are flagged for finance.
+
+| Setting | Default shipped | Effect |
+|---|---|---|
+| Trial held: teacher pay | not decided | Trials show "policy needed" in statements |
+| Trial no-show: teacher pay | not decided | Same |
+| Student absent: teacher pay | not decided | Same |
+| Student late cancellation: teacher pay | not decided | Same |
+| Student late cancellation: package | not decided | Session marked "review required" for finance |
+| Student absent: package | uses one session | From the earlier documented rule (Payment Session Consumption) |
+| Completed class: teacher pay | minutes taught | Can be "scheduled minutes" instead |
+| Reminders | 24 h and 1 h before, learner and teacher | Minutes before start, comma separated |
+| Join window | opens 15 min before, closes 15 min after the end | |
+
+### Edge Functions and secrets
+
+`process-scheduled-notifications` now also runs the academy email worker (claim, final authorization, send, record) when `ACADEMY_EMAIL_DELIVERY=enabled`. `create-user` accepts `link_student_id` to give an enrolled learner (and siblings sharing the guardian) an account without creating another student record.
+
+| Secret | Used for |
+|---|---|
+| `ACADEMY_EMAIL_DELIVERY` | `enabled` turns academy emails on. Anything else leaves them queued |
+| `ACADEMY_DASHBOARD_ORIGIN` | https origin for guest links and the teacher dashboard link (falls back to `TRAINING_DASHBOARD_ORIGIN`, then `https://www.muslimanacademy.com`) |
+| `ACADEMY_SUPPORT_EMAIL` | Reply-to and help address (falls back to `TRAINING_SUPPORT_EMAIL`) |
+| `EMAIL_API_KEY`, `EMAIL_FROM`, `EMAIL_PROVIDER_URL` | The existing email provider settings |
+
+The academy worker runs whenever `process-scheduled-notifications` is called. Nothing in this repository schedules that function and whether production has a schedule is unknown: set up the same 5-minute `pg_net` schedule described under Training email notifications -> Scheduler (one schedule serves both workers). The existing `pg_cron` jobs only run the SQL processor, which skips academy emails. Reminders are only as punctual as that schedule.
+
+### Local verification
+
+```bash
+# Database (disposable local stack, see Local database tests): 132 academy checks with the rest.
+TEST_DB_CONTAINER=supabase_db_<folder> npm run test:db -- --apply-migrations
+
+# End to end through the real functions, with emails captured locally (never sent):
+node scripts/local-email-capture.mjs --port 8787 --out ../<folder>/captured-emails --mailpit http://127.0.0.1:54324
+# In the local project folder: copy supabase/functions there, then
+#   npx supabase functions serve --env-file functions.env
+# with EMAIL_API_KEY=local, EMAIL_FROM="Musliman Academy <academy@localhost.test>",
+# EMAIL_PROVIDER_URL=http://host.docker.internal:8787/emails, ACADEMY_EMAIL_DELIVERY=enabled
+LOCAL_SUPABASE_URL=http://127.0.0.1:54321 LOCAL_SUPABASE_ANON_KEY=<local> LOCAL_SUPABASE_SERVICE_ROLE_KEY=<local> \
+  CAPTURE_DIR=../<folder>/captured-emails npm run test:academy-e2e
+```
+
+### Rollout (staging first; production needs a separate decision)
+
+1. Back up, or confirm point-in-time recovery. Apply the five migrations in order on staging (`20261201090000` runs on its own session; the replay tool does this). They depend on the Teacher Training migrations of this branch being applied first.
+2. Read the result of the `do $$` blocks: if `free_trials_one_conversion_per_lead` or `payment_session_usage_one_active_per_class` were skipped (a notice says so), clean the duplicates listed by `select public.academy_reconciliation_report();` and create the index by rerunning that block.
+3. Deploy the dashboard build together with the migrations (teacher actions and the CRM call the new RPCs; the older `reschedule_class_occurrence`/`cancel_class_occurrence` keep working and delegate to the new ones).
+4. Deploy `process-scheduled-notifications` and `create-user`. Set the secrets above with `ACADEMY_EMAIL_DELIVERY` still off.
+5. Choose the business settings (table above) and enter teacher rates with effective dates (legacy `teachers.hourly_rate` values are listed in Data Review; they are not used automatically because their currency and dates are unknown).
+6. Review Data Review: legacy trials without a calendar session, unlinked trial-like classes, duplicate students per lead, superseded "rescheduled" occurrences, unknown time zones.
+7. Verify on staging with real accounts (admissions, academic manager, finance, two teachers, a guardian with two children, an adult learner), then send one real invitation to a staff mailbox before enabling `ACADEMY_EMAIL_DELIVERY` for everyone.
+
+### Rollback
+
+The new tables (`guardians`, `class_occurrence_events`, `class_internal_notes`, `session_guest_links`, `session_join_events`, `teacher_pay_rates`, `teacher_earning_entries`, `teacher_pay_statements`, `teacher_pay_adjustments`) can be exported and dropped before real use. New columns are nullable or defaulted and can stay. Restoring the earlier behaviour of `replace_student_class_schedules`, `convert_trial_to_student`, `record_payment_session_usage`, `update_teacher_class_lifecycle`, `reschedule_class_occurrence`, `cancel_class_occurrence`, `set_academy_setting` and `process_scheduled_notification_events` means re-running their definitions from the earlier migrations, and rolling back the dashboard build first. Internal notes moved to `class_internal_notes` can be copied back to `classes.teacher_notes`. The `cancelled` trial status cannot be removed from the enum; leave it unused.
 
 ## Local Validation
 

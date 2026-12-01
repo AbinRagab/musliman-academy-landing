@@ -383,7 +383,9 @@ export async function saveTeacherClassReport(payload: {
       homework: payload.homework || null,
       next_lesson_plan: payload.nextLessonPlan || null,
       lesson_title: payload.notes || payload.lessonCovered,
+      // Stored privately in class_internal_notes by the database, never on the student-readable row.
       teacher_notes: payload.notes || null,
+      report_submitted_at: new Date().toISOString(),
     })
     .eq('id', payload.classId)
     .eq('teacher_id', context.teacherId)

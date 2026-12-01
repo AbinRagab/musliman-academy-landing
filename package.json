@@ -16,7 +16,9 @@
     "format:check": "prettier --check .",
     "check:dashboard-i18n": "node scripts/check-dashboard-i18n.mjs",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:academy-e2e": "node scripts/test-academy-operations.mjs",
+    "email:capture": "node scripts/local-email-capture.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

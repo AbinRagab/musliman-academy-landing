@@ -11,6 +11,7 @@ import TeacherLinkingDebugPanel from '../components/TeacherLinkingDebugPanel';
 import TeacherTrialCard from '../components/TeacherTrialCard';
 import TrialFeedbackModal from '../components/TrialFeedbackModal';
 import Toast, { type ToastMessage } from '../components/Toast';
+import { TeacherTodayPanel } from './TeacherSessionsPage';
 import { updateTeacherSessionCheckin, type TeacherCheckinAction } from '../services/teacherCheckinService';
 import { submitTrialFeedback, updateTrialStatus, fetchTeacherTrials } from '../services/trialsService';
 import { saveTeacherClassReport, saveTeacherEvaluation } from '../services/teacherOperationsService';
@@ -348,6 +349,8 @@ export default function TeacherDashboard() {
       </div>
 
       <TeacherLinkingDebugPanel route="/dashboard/teacher" />
+
+      {!contextError && <TeacherTodayPanel compact />}
 
       <SectionCard className="teacher-next-class-card">
         {contextError ? (
