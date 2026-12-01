@@ -9,6 +9,7 @@ import StatusBadge from '../components/StatusBadge';
 import Toast, { type ToastMessage } from '../components/Toast';
 import RescheduleSessionModal from '../components/academy/RescheduleSessionModal';
 import SessionOutcomeModal from '../components/academy/SessionOutcomeModal';
+import ManualDeliveryControl from '../components/academy/ManualDeliveryControl';
 import SessionTimeText from '../components/academy/SessionTimeText';
 import TrialDecisionModal from '../components/academy/TrialDecisionModal';
 import {
@@ -165,7 +166,7 @@ export default function SessionDetailPage() {
 
         <SectionCard title="What happened" subtitle="Each fact is recorded separately. A Join click is not attendance.">
           <div className="academy-facts">
-            {isTrial && <Fact label="Invitation" value={(detail.invitation_status || 'not queued').replace(/_/g, ' ')} tone={detail.invitation_status === 'sent' ? 'success' : detail.invitation_status === 'failed' || detail.invitation_status === 'no_email' ? 'danger' : 'warning'} />}
+            {isTrial && <Fact label="Email invitation" value={(detail.invitation_status || 'not queued').replace(/_/g, ' ')} tone={detail.invitation_status === 'sent' ? 'success' : detail.invitation_status === 'failed' || detail.invitation_status === 'no_email' ? 'danger' : 'warning'} />}
             <Fact label="Learner pressed Join" value={learnerJoins.length ? 'yes' : 'no'} tone={learnerJoins.length ? 'info' : 'neutral'} />
             <Fact label="Teacher pressed Join" value={teacherJoins.length ? 'yes' : 'no'} tone={teacherJoins.length ? 'info' : 'neutral'} />
             <Fact label="Attendance" value={detail.attendance[0]?.status || (isTrial ? (s.status === 'student_absent' ? 'no show' : s.status === 'completed' ? 'present' : 'not recorded') : 'not recorded')} />
@@ -241,6 +242,25 @@ export default function SessionDetailPage() {
       </SectionCard>
 
       <div className="dashboard-grid dashboard-grid-2">
+        <SectionCard title="WhatsApp delivery" subtitle="Recorded by staff after sending the guest link themselves. Separate from email.">
+          <ManualDeliveryControl
+            classId={s.id}
+            status={detail.manual_status}
+            lastShared={detail.manual_deliveries.length ? detail.manual_deliveries[detail.manual_deliveries.length - 1] : null}
+            upcoming={upcoming}
+            canRecord={detail.can.change}
+            onRecorded={load}
+            notify={notify}
+          />
+          {detail.manual_deliveries.length > 0 && (
+            <ul className="academy-history">
+              {detail.manual_deliveries.map((item) => (
+                <li key={item.id}>{t('Version {{version}}', { version: item.class_version })} · <SessionTimeText startsAt={item.shared_starts_at} timezone={item.shared_timezone} compact /> · {item.recorded_by || t('staff')} · {new Date(item.recorded_at).toLocaleString()}{item.note ? ` · ${item.note}` : ''}</li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
+
         <SectionCard title="Join clicks" subtitle="Evidence that someone pressed Join in time. Not proof of attendance.">
           {detail.joins.length === 0 ? <p className="academy-note">{t('No Join clicks yet.')}</p> : (
             <ul className="academy-list">

@@ -98,10 +98,13 @@ async function runWorker() {
 
 // The local Edge runtime compiles each function on first use; wait until each answers.
 for (const name of ['create-user', 'submit-lead', 'process-scheduled-notifications']) {
-  for (let attempt = 1; attempt <= 6; attempt += 1) {
-    const response = await fetch(`${url}/functions/v1/${name}`, { method: 'OPTIONS', headers: { apikey: anonKey } }).catch(() => null);
+  for (let attempt = 1; attempt <= 12; attempt += 1) {
+    // An unauthenticated POST makes the runtime compile the function; any non-5xx answer means it is up.
+    const response = await fetch(`${url}/functions/v1/${name}`, {
+      method: 'POST', headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}`, 'Content-Type': 'application/json' }, body: '{}',
+    }).catch(() => null);
     if (response && response.status < 500) break;
-    if (attempt === 6) throw new Error(`Function ${name} is not being served.`);
+    if (attempt === 12) throw new Error(`Function ${name} is not being served.`);
     await new Promise((resolve) => setTimeout(resolve, 5000));
   }
 }
@@ -201,6 +204,27 @@ const attendance2 = await must(service.from('attendance').select('id').eq('class
 const class2 = await must(service.from('classes').select('status').eq('id', booking2.class_id).single(), 'class2');
 check('two clicks: one join event, no attendance, session not completed', joinsAfter.length === 1 && attendance2.length === 0 && class2.status === 'scheduled');
 
+console.log('2b. No-email lead: copy link, record WhatsApp delivery, reschedule, record again');
+let guestOps = await must(admissionsClient.rpc('get_lead_operations', { p_lead_id: guestLead.id }), 'guest ops');
+check('email and WhatsApp are reported separately before sharing', guestOps.trials[0].invitation_status === 'no_email' && guestOps.trials[0].manual_status === 'not_shared', guestOps.trials[0]);
+const shared1 = await must(admissionsClient.rpc('mark_session_shared_manually', { p_class_id: booking2.class_id, p_note: 'Sent on WhatsApp' }), 'mark 1');
+const shared1Again = await must(admissionsClient.rpc('mark_session_shared_manually', { p_class_id: booking2.class_id, p_note: null }), 'mark 1 again');
+check('marking is idempotent for the same session version', shared1.created === true && shared1Again.created === false && shared1Again.id === shared1.id);
+guestOps = await must(admissionsClient.rpc('get_lead_operations', { p_lead_id: guestLead.id }), 'guest ops');
+check('WhatsApp shows the current time shared, by whom; email still "no_email"', guestOps.trials[0].manual_status === 'shared_current'
+  && guestOps.trials[0].invitation_status === 'no_email' && guestOps.trials[0].manual_last_shared.recorded_by === 'admissions', guestOps.trials[0]);
+const t2Moved = localIn('Europe/London', 20);
+await must(admissionsClient.rpc('reschedule_session', { p_class_id: booking2.class_id, p_class_date: t2Moved.date, p_start_time: t2Moved.time, p_timezone: 'Europe/London',
+  p_duration_minutes: 30, p_meeting_link: null, p_reason: 'Learner asked for later', p_expected_version: null }), 'reschedule 2');
+const detail2 = await must(admissionsClient.rpc('get_session_detail', { p_class_id: booking2.class_id }), 'detail 2');
+const overviewNeeds = await must(admissionsClient.rpc('academy_ops_overview'), 'overview');
+check('after the reschedule the new time still has to be shared; the earlier record is kept',
+  detail2.manual_status === 'needs_update' && detail2.manual_deliveries.length === 1
+  && overviewNeeds.whatsapp_updates_needed.some((row) => row.class_id === booking2.class_id), detail2.manual_status);
+const shared2 = await must(admissionsClient.rpc('mark_session_shared_manually', { p_class_id: booking2.class_id, p_note: 'New time sent' }), 'mark 2');
+const history2 = await must(service.from('session_manual_deliveries').select('class_version').eq('class_id', booking2.class_id).order('recorded_at'), 'history');
+check('recording the new time keeps both versions in history', shared2.created && shared2.manual_status === 'shared_current' && history2.length === 2 && history2[0].class_version < history2[1].class_version);
+
 // ---------------------------------------------------------------------------
 console.log('3. Reschedule across time zones: same occurrence, only new reminders valid');
 const remindersV1 = await must(service.from('notification_events').select('id, status').eq('related_entity_id', class1).eq('event_type', 'academy.session_reminder'), 'reminders v1');
@@ -217,14 +241,34 @@ const detail1 = await must(admissionsClient.rpc('get_session_detail', { p_class_
 check('teacher and admin see the same occurrence at the same instant', teacherView.some((row) => row.class_id === class1 && row.starts_at === detail1.session.starts_at));
 const countBeforeNotice = captured().length;
 academy = await runWorker();
-const notices = captured().slice(countBeforeNotice).filter((message) => /new time|Rescheduled/.test(message.subject));
+const notices = captured().slice(countBeforeNotice).filter((message) => /new time|Rescheduled/.test(message.subject) && message.text.includes(leadName));
+const countAfterNotice = captured().length;
 check('learner and teacher each get one change notice', notices.length === 2, notices.map((message) => message.subject));
 const learnerNotice = notices.find((message) => message.to?.includes('yusuf.parent@test.local'));
 const teacherNotice = notices.find((message) => message.to?.includes(teacherB.email));
 check('each reads the new time in their own zone (learner New York, teacher Riyadh)',
   learnerNotice?.text.includes('(America/New_York, GMT-5)') && teacherNotice?.text.includes('(Asia/Riyadh, GMT+3)'), [learnerNotice?.text, teacherNotice?.text]);
 await runWorker();
-check('a second worker run sends nothing again', captured().length === countBeforeNotice + 2, captured().length - countBeforeNotice);
+check('a second worker run sends nothing again', captured().length === countAfterNotice, captured().length - countAfterNotice);
+
+console.log('3b. Email backlog review before customer delivery');
+const backlogLead = await must(service.from('leads').insert({ full_name: `E2E Backlog ${stamp}`, whatsapp: '+201000000099', country: 'Egypt', lead_type: 'student', status: 'new', email: 'backlog.family@test.local' }).select('id').single(), 'backlog lead');
+const tBacklog = localIn('Africa/Cairo', 4 * 24 * 60);
+const bookingB = await must(admissionsClient.rpc('book_trial_session', { ...bookingArgs, p_lead_id: backlogLead.id, p_teacher_id: teacherA.id, p_class_date: tBacklog.date,
+  p_start_time: tBacklog.time, p_timezone: 'Africa/Cairo', p_booking_key: `e2e-${stamp}-backlog` }), 'booking backlog');
+await must(admissionsClient.rpc('mark_session_shared_manually', { p_class_id: bookingB.class_id, p_note: null }), 'mark backlog');
+await expectError('admissions cannot open the backlog', admissionsClient.rpc('list_academy_email_backlog', { p_limit: 100 }), /Only administrators/);
+const backlog = await must(adminClient.rpc('list_academy_email_backlog', { p_limit: 500 }), 'backlog');
+const invitationRow = backlog.find((row) => row.class_id === bookingB.class_id && row.category === 'invitation');
+const reminderRows = backlog.filter((row) => row.class_id === bookingB.class_id && row.category === 'reminder');
+check('the backlog shows session time, age, version and WhatsApp state for the invitation', invitationRow && invitationRow.session_starts_at && invitationRow.age_minutes >= 0
+  && invitationRow.current_version === 1 && invitationRow.whatsapp_shared_current_version === true && invitationRow.would_be_cancelled_because === null, invitationRow);
+await expectError('a reminder cannot be dismissed', adminClient.rpc('dismiss_academy_email', { p_event_id: reminderRows[0].event_id, p_reason: 'x' }), /Only invitations and change notices/);
+await must(adminClient.rpc('dismiss_academy_email', { p_event_id: invitationRow.event_id, p_reason: 'Already shared on WhatsApp' }), 'dismiss');
+const afterDismiss = await must(service.from('notification_events').select('event_type, status').eq('related_entity_id', bookingB.class_id), 'after dismiss');
+check('only that invitation was cancelled; the reminders are still pending', afterDismiss.find((row) => row.event_type === 'academy.trial_invitation').status === 'cancelled'
+  && afterDismiss.filter((row) => row.event_type === 'academy.session_reminder').length === reminderRows.length
+  && afterDismiss.filter((row) => row.event_type === 'academy.session_reminder').every((row) => row.status === 'pending'));
 
 // ---------------------------------------------------------------------------
 console.log('4. Positive recommendation, family declines because of timing');

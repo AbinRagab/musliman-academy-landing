@@ -69,6 +69,12 @@ serve(async (req) => {
     return jsonResponse({ error: eventError?.message || 'Notification event not found.' }, 404);
   }
 
+  // Academy session emails are delivered only by their claiming worker
+  // (process-scheduled-notifications), never by this direct path.
+  if (String(event.event_type || '').startsWith('academy.')) {
+    return jsonResponse({ success: true, skipped: true, reason: 'academy_worker_only' });
+  }
+
   if (!['pending', 'processing'].includes(event.status)) {
     return jsonResponse({ success: true, skipped: true, status: event.status });
   }

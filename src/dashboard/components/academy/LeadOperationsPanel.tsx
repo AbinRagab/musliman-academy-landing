@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ActionButton from '../ActionButton';
 import StatusBadge from '../StatusBadge';
+import ManualDeliveryControl from './ManualDeliveryControl';
 import SessionTimeText from './SessionTimeText';
 import TrialDecisionModal from './TrialDecisionModal';
 import {
@@ -131,13 +132,24 @@ export default function LeadOperationsPanel({ leadId, learnerName, refreshKey, o
             <span>{t('Teacher')}: <strong>{trial.teacher_name || '-'}</strong></span>
             <span>{t('Program')}: <strong>{trial.program || '-'}</strong></span>
             <span>{t('Duration')}: <strong>{t('{{count}} minutes', { count: trial.duration_minutes || 30 })}</strong></span>
-            {trial.invitation_status && <span>{t('Invitation')}: <strong>{t(invitationLabels[trial.invitation_status] || trial.invitation_status)}</strong></span>}
+            {trial.invitation_status && <span>{t('Email invitation')}: <strong>{t(invitationLabels[trial.invitation_status] || trial.invitation_status)}</strong></span>}
             <span>{t('Meeting link')}: <strong>{t(trial.link_status === 'ready' ? 'Ready' : trial.link_status === 'missing' ? 'Missing' : 'Needs review')}</strong></span>
             <span>{t('Learner pressed Join')}: <strong>{t(trial.learner_joined ? 'Yes' : 'No')}</strong></span>
             {trial.recommendation && <span>{t('Teacher recommendation')}: <strong>{t(trial.recommendation.replace(/_/g, ' '))}</strong></span>}
             {trial.family_decision && <span>{t('Family decision')}: <strong>{t(trial.family_decision.replace(/_/g, ' '))}{trial.decline_reason ? ` (${t(trial.decline_reason.replace(/_/g, ' '))})` : ''}</strong></span>}
             {trial.follow_up_at && <span>{t('Follow up')}: <strong>{new Date(trial.follow_up_at).toLocaleString()}</strong></span>}
           </div>
+          {trial.class_id && (trial.manual_status !== 'not_shared' || trial.stage === 'scheduled') && (
+            <ManualDeliveryControl
+              classId={trial.class_id}
+              status={trial.manual_status}
+              lastShared={trial.manual_last_shared}
+              upcoming={trial.stage === 'scheduled'}
+              canRecord
+              onRecorded={load}
+              notify={notify}
+            />
+          )}
           {trial.preparation_notes && <p className="academy-note">{t('Preparation notes')}: {trial.preparation_notes}</p>}
           <div className="academy-inline-actions">
             {trial.class_id && <Link className="dashboard-action dashboard-action--secondary" to={`/dashboard/admin/sessions/${trial.class_id}`}>{t('Open Session')}</Link>}

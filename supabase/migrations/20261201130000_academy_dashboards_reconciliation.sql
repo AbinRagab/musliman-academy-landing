@@ -203,6 +203,8 @@ begin
       'student_id', v_trial.student_id
     ) end,
     'invitation_status', case when v_class.session_type = 'trial' then public.academy_invitation_status(v_class.id) end,
+    'manual_status', public.academy_manual_delivery_status(v_class.id),
+    'manual_deliveries', public.academy_manual_deliveries_json(v_class.id),
     'student_account_status', case when v_class.student_id is not null then public.academy_student_account_status(v_class.student_id) end,
     'notifications', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -288,6 +290,11 @@ begin
         'program', (select name from public.programs where id = ft.program_id),
         'class_status', c.status, 'link_status', public.academy_link_status(coalesce(c.meeting_link, ft.meeting_link)),
         'invitation_status', case when c.id is not null then public.academy_invitation_status(c.id) end,
+        -- Manual (WhatsApp) delivery, separate from email delivery.
+        'manual_status', case when c.id is not null then public.academy_manual_delivery_status(c.id) end,
+        'manual_last_shared', (select jsonb_build_object('recorded_at', d.recorded_at, 'recorded_by', (select full_name from public.profiles where id = d.recorded_by),
+            'shared_starts_at', d.shared_starts_at, 'shared_timezone', d.shared_timezone, 'class_version', d.class_version)
+          from public.session_manual_deliveries d where d.class_id = c.id order by d.recorded_at desc limit 1),
         'learner_joined', exists (select 1 from public.session_join_events j where j.class_id = c.id and j.participant_role = 'learner'),
         'feedback_submitted_at', ft.feedback_submitted_at, 'recommendation', ft.recommendation,
         'recommended_level', ft.recommended_level,
@@ -494,7 +501,8 @@ begin
       'upcoming_trials', coalesce((select jsonb_agg(x) from (
         select jsonb_build_object('class_id', c.id, 'trial_id', ft.id, 'lead_id', c.lead_id, 'learner', l.full_name, 'starts_at', c.starts_at,
           'timezone', c.timezone, 'teacher', (select teacher_name from public.academy_teacher_contact(c.teacher_id)),
-          'link_status', public.academy_link_status(c.meeting_link), 'invitation_status', public.academy_invitation_status(c.id)) as x
+          'link_status', public.academy_link_status(c.meeting_link), 'invitation_status', public.academy_invitation_status(c.id),
+          'manual_status', public.academy_manual_delivery_status(c.id)) as x
         from public.classes c join public.free_trials ft on ft.class_id = c.id left join public.leads l on l.id = c.lead_id
         where c.session_type = 'trial' and c.status in ('scheduled', 'rescheduled', 'live') and c.starts_at + make_interval(mins => coalesce(c.duration_minutes, 30)) > now()
           and c.starts_at < now() + interval '7 days'
@@ -506,9 +514,20 @@ begin
         where e.event_type like 'academy.%' and e.status = 'failed' and c.status in ('scheduled', 'rescheduled', 'live')
         order by e.processed_at desc nulls last limit 50) q), '[]'::jsonb),
       'trials_missing_email', coalesce((select jsonb_agg(x) from (
-        select jsonb_build_object('class_id', c.id, 'lead_id', c.lead_id, 'learner', l.full_name, 'starts_at', c.starts_at, 'timezone', c.timezone) as x
+        select jsonb_build_object('class_id', c.id, 'lead_id', c.lead_id, 'learner', l.full_name, 'starts_at', c.starts_at, 'timezone', c.timezone,
+          'manual_status', public.academy_manual_delivery_status(c.id)) as x
         from public.classes c join public.leads l on l.id = c.lead_id
         where c.session_type = 'trial' and c.status in ('scheduled', 'rescheduled') and c.starts_at > now() and nullif(btrim(coalesce(l.email, '')), '') is null
+        order by c.starts_at limit 50) q), '[]'::jsonb),
+      'whatsapp_updates_needed', coalesce((select jsonb_agg(x) from (
+        select jsonb_build_object('class_id', c.id, 'lead_id', c.lead_id, 'learner', (select learner_name from public.academy_learner_contact(c.id)),
+          'starts_at', c.starts_at, 'timezone', public.academy_learner_timezone(c.id),
+          'last_shared_starts_at', (select d.shared_starts_at from public.session_manual_deliveries d where d.class_id = c.id order by d.recorded_at desc limit 1),
+          'manual_status', public.academy_manual_delivery_status(c.id)) as x
+        from public.classes c
+        where c.starts_at + make_interval(mins => coalesce(c.duration_minutes, 30)) > now()
+          and exists (select 1 from public.session_manual_deliveries d where d.class_id = c.id)
+          and public.academy_manual_delivery_status(c.id) in ('needs_update', 'cancelled_after_share')
         order by c.starts_at limit 50) q), '[]'::jsonb),
       'awaiting_feedback', coalesce((select jsonb_agg(x) from (
         select jsonb_build_object('class_id', c.id, 'trial_id', ft.id, 'lead_id', ft.lead_id, 'learner', l.full_name, 'starts_at', c.starts_at, 'timezone', c.timezone,
@@ -668,6 +687,8 @@ $$;
 
 -- Link legacy trials to their legacy calendar rows when exactly one candidate
 -- matches on both sides (teacher, date, time, "Free trial class", no student).
+-- Linking is not an edit, so updated_at is left as it was.
+alter table public.classes disable trigger classes_set_updated_at;
 with candidates as (
   select ft.id as trial_id, c.id as class_id, ft.lead_id
   from public.free_trials ft
@@ -688,6 +709,7 @@ linked as (
 )
 update public.classes c set session_type = 'trial', lead_id = linked.lead_id
 from linked where c.id = linked.class_id;
+alter table public.classes enable trigger classes_set_updated_at;
 
 create or replace function public.academy_reconciliation_report()
 returns jsonb

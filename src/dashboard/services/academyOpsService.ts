@@ -75,6 +75,9 @@ export type LeadTrial = {
   class_status: string | null;
   link_status: string;
   invitation_status: string | null;
+  // Manual (WhatsApp) delivery, tracked separately from email.
+  manual_status: ManualDeliveryStatus | null;
+  manual_last_shared: null | { recorded_at: string; recorded_by: string | null; shared_starts_at: string; shared_timezone: string; class_version: number };
   learner_joined: boolean;
   feedback_submitted_at: string | null;
   recommendation: string | null;
@@ -85,6 +88,13 @@ export type LeadTrial = {
   follow_up_at: string | null;
   preparation_notes: string | null;
   stage: 'scheduled' | 'feedback_due' | 'awaiting_decision' | 'follow_up' | 'declined' | 'enrolled' | 'no_show' | 'cancelled';
+};
+
+export type ManualDeliveryStatus = 'not_shared' | 'shared_current' | 'needs_update' | 'cancelled_after_share';
+
+export type ManualDelivery = {
+  id: string; channel: string; class_version: number; shared_starts_at: string; shared_timezone: string;
+  shared_duration_minutes: number; note: string | null; recorded_at: string; recorded_by: string | null;
 };
 
 export type LeadOperations = {
@@ -176,6 +186,8 @@ export type SessionDetail = {
     student_id: string | null;
   };
   invitation_status: string | null;
+  manual_status: ManualDeliveryStatus;
+  manual_deliveries: ManualDelivery[];
   student_account_status: string | null;
   notifications: SessionNotification[];
   joins: Array<{ role: string; via: string; clicked_at: string; version: number }>;
@@ -375,6 +387,24 @@ export const reassignSessionTeacher = (classId: string, teacherId: string, reaso
 export const setSessionMeetingLink = (classId: string, link: string) =>
   rpc<{ changed: boolean }>('set_session_meeting_link', { p_class_id: classId, p_meeting_link: link || null });
 export const getSessionGuestLink = (classId: string) => rpc<string>('get_session_guest_link', { p_class_id: classId });
+// Records that staff sent the guest link themselves (the app never sends WhatsApp).
+// Idempotent per session version: a retry returns the same record.
+export const markSessionSharedManually = (classId: string, note?: string) =>
+  rpc<{ id: string; created: boolean; class_version: number; recorded_at: string; manual_status: ManualDeliveryStatus }>('mark_session_shared_manually', {
+    p_class_id: classId, p_note: note || null,
+  });
+
+export type EmailBacklogRow = {
+  event_id: string; event_type: string; category: 'invitation' | 'change_notice' | 'reminder'; status: string; recipient_role: string;
+  recipient_email: string | null; learner_name: string | null; class_id: string; session_type: string; session_status: string;
+  session_starts_at: string; learner_timezone: string; queued_at: string; age_minutes: number; scheduled_for: string | null;
+  attempt_count: number; event_version: number | null; current_version: number; version_is_current: boolean;
+  whatsapp_status: ManualDeliveryStatus; whatsapp_shared_current_version: boolean; would_be_cancelled_because: string | null;
+};
+export const listEmailBacklog = () => rpc<EmailBacklogRow[]>('list_academy_email_backlog', { p_limit: 500 });
+export const dismissAcademyEmail = (eventId: string, reason: string) =>
+  rpc<{ changed: boolean }>('dismiss_academy_email', { p_event_id: eventId, p_reason: reason });
+
 export const queueSessionInvitation = (classId: string) => rpc<string>('queue_session_invitation', { p_class_id: classId });
 export const retryAcademyNotification = (eventId: string) => rpc<string>('retry_academy_notification', { p_event_id: eventId });
 export const getSessionDetail = (classId: string) => rpc<SessionDetail>('get_session_detail', { p_class_id: classId });

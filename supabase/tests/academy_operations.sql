@@ -195,6 +195,49 @@ select tests.expect_value('two clicks: one join event, no attendance, no complet
       || '|' || (select count(*) from public.teacher_earning_entries where class_id = current_setting('t.class2')::uuid)$$,
   '1|0|scheduled|0');
 
+-- Manual delivery for the no-email lead: recorded per session version, separate from email.
+select tests.login('a0000000-0000-4000-8000-000000000002');
+select tests.expect_value('before sharing: email "no_email" and WhatsApp "not_shared", shown separately',
+  $$select (t ->> 'invitation_status') || '|' || (t ->> 'manual_status')
+    from jsonb_array_elements(public.get_lead_operations('d0000000-0000-4000-8000-000000000002') -> 'trials') t$$,
+  'no_email|not_shared');
+select tests.expect_value('marking the invitation sent via WhatsApp records it once',
+  $$select (public.mark_session_shared_manually(current_setting('t.class2')::uuid, 'Sent to the learner on WhatsApp') ->> 'created')$$, 'true');
+select tests.expect_value('a retry returns the same record',
+  $$select (public.mark_session_shared_manually(current_setting('t.class2')::uuid, null) ->> 'created') || '|' ||
+      (select count(*) from public.session_manual_deliveries where class_id = current_setting('t.class2')::uuid)$$, 'false|1');
+select tests.expect_value('WhatsApp shows shared for the current time; email stays "no_email"',
+  $$select (t ->> 'invitation_status') || '|' || (t ->> 'manual_status') || '|' || (t -> 'manual_last_shared' ->> 'recorded_by')
+    from jsonb_array_elements(public.get_lead_operations('d0000000-0000-4000-8000-000000000002') -> 'trials') t$$,
+  'no_email|shared_current|Ops Admissions');
+select tests.expect_value('the version, time and staff member are stored',
+  $$select (d.class_version = c.version)::text || '|' || (d.shared_starts_at = c.starts_at)::text || '|' || d.shared_timezone || '|' || (d.recorded_by = 'a0000000-0000-4000-8000-000000000002')::text
+    from public.session_manual_deliveries d join public.classes c on c.id = d.class_id where d.class_id = current_setting('t.class2')::uuid$$,
+  'true|true|Europe/London|true');
+select tests.expect_ok('the trial is moved ten minutes later',
+  $$select public.reschedule_session(current_setting('t.class2')::uuid,
+      ((current_setting('t.soon_date') || ' ' || current_setting('t.soon_time'))::timestamp + interval '10 minutes')::date,
+      ((current_setting('t.soon_date') || ' ' || current_setting('t.soon_time'))::timestamp + interval '10 minutes')::time,
+      'Europe/London', 30, null, 'Learner asked for later', null)$$);
+select tests.expect_value('after the reschedule the updated time still has to be shared; the earlier record is kept',
+  $$select (public.get_session_detail(current_setting('t.class2')::uuid) ->> 'manual_status') || '|' ||
+      jsonb_array_length(public.get_session_detail(current_setting('t.class2')::uuid) -> 'manual_deliveries') || '|' ||
+      (select count(*) from jsonb_array_elements(public.academy_ops_overview() -> 'whatsapp_updates_needed') x where x ->> 'class_id' = current_setting('t.class2'))$$,
+  'needs_update|1|1');
+select tests.expect_value('sharing the new time records the new version',
+  $$select public.mark_session_shared_manually(current_setting('t.class2')::uuid, 'New time sent') ->> 'manual_status'$$, 'shared_current');
+select tests.expect_value('both versions stay in the history',
+  $$select (select count(*) from public.session_manual_deliveries where class_id = current_setting('t.class2')::uuid) || '|' ||
+      (select count(*) from public.class_occurrence_events where class_id = current_setting('t.class2')::uuid and event_type = 'shared_via_whatsapp')$$,
+  '2|2');
+reset role; select tests.logout();
+select tests.login('a0000000-0000-4000-8000-000000000013');
+select tests.expect_denied('teachers cannot record manual delivery', 'Only admissions',
+  $$select public.mark_session_shared_manually(current_setting('t.class2')::uuid, null)$$);
+select tests.expect_denied('manual delivery records cannot be edited', 'permission denied',
+  $$update public.session_manual_deliveries set note = 'x'$$);
+reset role; select tests.logout();
+
 -- ===========================================================================
 -- 3. Reschedule across time zones: same occurrence, only new reminders valid
 -- ===========================================================================
@@ -293,6 +336,42 @@ select tests.expect_value('a reminder that missed its time (delivery paused) is 
   $$select public.academy_notification_invalid_reason(e) from public.notification_events e
     where e.related_entity_id = current_setting('t.class1')::uuid and e.event_type = 'academy.session_reminder' and e.scheduled_for < now() - interval '1 hour'$$,
   'Reminder is no longer timely (it was due more than 30 minutes ago).');
+
+-- Backlog review before customer delivery: age, version, WhatsApp state, and
+-- dismissal of one stale invitation without touching reminders.
+select tests.login('a0000000-0000-4000-8000-000000000002');
+select tests.expect_denied('admissions cannot open the email backlog', 'Only administrators',
+  $$select * from public.list_academy_email_backlog(100)$$);
+select tests.expect_ok('the customer trial was also sent via WhatsApp',
+  $$select public.mark_session_shared_manually(c.id, null) from public.classes c where c.lead_id = 'd0000000-0000-4000-8000-000000000022'$$);
+reset role; select tests.logout();
+select tests.login('a0000000-0000-4000-8000-000000000001');
+select tests.expect_value('the backlog shows session time, message age, versions and WhatsApp state',
+  $$select b.category || '|' || b.status || '|' || (b.session_starts_at is not null)::text || '|' || (b.age_minutes >= 0)::text || '|' ||
+      b.version_is_current::text || '|' || b.whatsapp_status || '|' || b.whatsapp_shared_current_version::text || '|' || coalesce(b.would_be_cancelled_because, 'sendable')
+    from public.list_academy_email_backlog(500) b join public.classes c on c.id = b.class_id
+    where c.lead_id = 'd0000000-0000-4000-8000-000000000022' and b.category = 'invitation'$$,
+  'invitation|pending|true|true|true|shared_current|true|sendable');
+select tests.expect_denied('a reminder cannot be dismissed', 'Only invitations and change notices',
+  $$select public.dismiss_academy_email(b.event_id, 'stale') from public.list_academy_email_backlog(500) b join public.classes c on c.id = b.class_id
+    where c.lead_id = 'd0000000-0000-4000-8000-000000000022' and b.category = 'reminder' limit 1$$, array['P0001']);
+select tests.expect_denied('a dismissal needs a reason', 'reason is required',
+  $$select public.dismiss_academy_email(b.event_id, '') from public.list_academy_email_backlog(500) b join public.classes c on c.id = b.class_id
+    where c.lead_id = 'd0000000-0000-4000-8000-000000000022' and b.category = 'invitation'$$, array['22023']);
+reset role; select tests.logout();
+select set_config('t.reminders22', (select count(*)::text from public.notification_events e join public.classes c on c.id = e.related_entity_id
+  where c.lead_id = 'd0000000-0000-4000-8000-000000000022' and e.event_type = 'academy.session_reminder' and e.status = 'pending'), true);
+select tests.login('a0000000-0000-4000-8000-000000000001');
+select tests.expect_value('the stale invitation is dismissed with the reason and actor',
+  $$select public.dismiss_academy_email(b.event_id, 'Already shared on WhatsApp') ->> 'changed' from public.list_academy_email_backlog(500) b
+    join public.classes c on c.id = b.class_id where c.lead_id = 'd0000000-0000-4000-8000-000000000022' and b.category = 'invitation'$$, 'true');
+reset role; select tests.logout();
+select tests.expect_value('the invitation is cancelled and the session reminders are untouched',
+  $$select (select e.status || '|' || e.cancel_reason from public.notification_events e join public.classes c on c.id = e.related_entity_id
+      where c.lead_id = 'd0000000-0000-4000-8000-000000000022' and e.event_type = 'academy.trial_invitation') || '|' ||
+    ((select count(*) from public.notification_events e join public.classes c on c.id = e.related_entity_id
+      where c.lead_id = 'd0000000-0000-4000-8000-000000000022' and e.event_type = 'academy.session_reminder' and e.status = 'pending')::text = current_setting('t.reminders22'))::text$$,
+  'cancelled|Dismissed by Ops Admin: Already shared on WhatsApp|true');
 
 -- ===========================================================================
 -- 4. Teacher recommends enrollment; family declines because of timing

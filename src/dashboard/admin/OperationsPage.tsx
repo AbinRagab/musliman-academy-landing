@@ -7,6 +7,8 @@ import SectionCard from '../components/SectionCard';
 import StatCard from '../components/StatCard';
 import StatusBadge from '../components/StatusBadge';
 import Toast, { type ToastMessage } from '../components/Toast';
+import { useAuth } from '../auth/AuthProvider';
+import EmailBacklogReview from './EmailBacklogReview';
 import SessionTimeText from '../components/academy/SessionTimeText';
 import { academyOpsOverview, retryAcademyNotification, toAcademyError, type StatementTotals } from '../services/academyOpsService';
 import { formatMoney, minutesToHours } from '../services/sessionTime';
@@ -31,6 +33,8 @@ export default function OperationsPage() {
   const [data, setData] = useState<Row | null>(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const { role } = useAuth();
+  const notify = useCallback((message: string, type: ToastMessage['type'] = 'info') => setToast({ type, message }), []);
 
   const load = useCallback(() => {
     academyOpsOverview().then((overview) => { setData(overview); setError(''); }).catch((loadError) => setError(toAcademyError(loadError).message));
@@ -72,11 +76,13 @@ export default function OperationsPage() {
           <List title="New leads" subtitle="Assign an owner and book a trial." rows={data.new_leads} empty="No new leads."
             render={(row) => <><Link to={`/dashboard/admin/leads?lead=${row.lead_id}`}>{row.full_name}</Link> · {row.program || '-'} · {row.country || '-'} · {row.owner ? row.owner : <StatusBadge label="unassigned" tone="warning" />}</>} />
           <List title="Upcoming trials" rows={data.upcoming_trials} empty="No trials in the next 7 days."
-            render={(row) => <>{sessionLink(row.class_id, row.learner)} · <SessionTimeText startsAt={row.starts_at} timezone={row.timezone} compact /> · {row.teacher} · <StatusBadge label={String(row.invitation_status).replace(/_/g, ' ')} tone={row.invitation_status === 'sent' ? 'success' : row.invitation_status === 'failed' || row.invitation_status === 'no_email' ? 'danger' : 'warning'} />{row.link_status !== 'ready' && <> · <StatusBadge label="link missing" tone="danger" /></>}</>} />
+            render={(row) => <>{sessionLink(row.class_id, row.learner)} · <SessionTimeText startsAt={row.starts_at} timezone={row.timezone} compact /> · {row.teacher} · <StatusBadge label={String(row.invitation_status).replace(/_/g, ' ')} tone={row.invitation_status === 'sent' ? 'success' : row.invitation_status === 'failed' || row.invitation_status === 'no_email' ? 'danger' : 'warning'} />{row.manual_status && row.manual_status !== 'not_shared' && <> · <StatusBadge label={`WhatsApp: ${String(row.manual_status).replace(/_/g, ' ')}`} tone={row.manual_status === 'shared_current' ? 'success' : 'warning'} /></>}{row.link_status !== 'ready' && <> · <StatusBadge label="link missing" tone="danger" /></>}</>} />
           <List title="Invitations and emails that failed" rows={data.failed_invitations} empty="No failed emails."
             render={(row) => <>{sessionLink(row.class_id, row.learner)} · {row.last_error} <ActionButton variant="secondary" onClick={() => retry(row.event_id)}>{t('Retry')}</ActionButton></>} />
           <List title="Trials without an email" subtitle="Copy the guest link from the session and send it manually." rows={data.trials_missing_email} empty="Every upcoming trial has an email."
-            render={(row) => <>{sessionLink(row.class_id, row.learner)} · <SessionTimeText startsAt={row.starts_at} timezone={row.timezone} compact /></>} />
+            render={(row) => <>{sessionLink(row.class_id, row.learner)} · <SessionTimeText startsAt={row.starts_at} timezone={row.timezone} compact /> · <StatusBadge label={`WhatsApp: ${String(row.manual_status || 'not_shared').replace(/_/g, ' ')}`} tone={row.manual_status === 'shared_current' ? 'success' : 'warning'} /></>} />
+          <List title="Time changes to share on WhatsApp" subtitle="The family was sent an earlier time (or the session was cancelled) by WhatsApp." rows={data.whatsapp_updates_needed} empty="Every WhatsApp invitation shows the current time."
+            render={(row) => <>{sessionLink(row.class_id, row.learner)} · {t('now')} <SessionTimeText startsAt={row.starts_at} timezone={row.timezone} compact />{row.last_shared_starts_at && <> · {t('was')} <SessionTimeText startsAt={row.last_shared_starts_at} timezone={row.timezone} compact /></>} · <StatusBadge label={String(row.manual_status).replace(/_/g, ' ')} tone="warning" /></>} />
           <List title="Trials awaiting teacher feedback" rows={data.awaiting_feedback} empty="All trial reports are in."
             render={(row) => <>{sessionLink(row.class_id, row.learner)} · {row.teacher} · {row.outcome_recorded ? '' : <StatusBadge label="outcome missing" tone="warning" />}</>} />
           <List title="Families awaiting a decision" rows={data.awaiting_decision} empty="No pending decisions."
@@ -123,6 +129,7 @@ export default function OperationsPage() {
           )}
         </div>
       )}
+      {(role === 'super_admin' || role === 'admin') && <EmailBacklogReview notify={notify} />}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );

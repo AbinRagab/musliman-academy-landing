@@ -167,6 +167,31 @@ $$;
 -- Schema
 -- ---------------------------------------------------------------------------
 
+-- Email queue columns used by the academy worker. The same definitions ship
+-- with the Teacher Training notifications migration; both use "if not exists",
+-- so either feature can be released first.
+alter table public.notification_events
+  add column if not exists dedupe_key text,
+  add column if not exists attempt_count integer not null default 0,
+  add column if not exists max_attempts integer not null default 5,
+  add column if not exists next_attempt_at timestamptz,
+  add column if not exists last_error text,
+  add column if not exists claimed_by text,
+  add column if not exists claimed_at timestamptz,
+  add column if not exists lease_expires_at timestamptz,
+  add column if not exists sent_at timestamptz,
+  add column if not exists cancelled_at timestamptz,
+  add column if not exists cancel_reason text,
+  add column if not exists session_version integer,
+  add column if not exists metadata jsonb not null default '{}'::jsonb,
+  add column if not exists send_authorized_at timestamptz,
+  add column if not exists claimed_context_hash text;
+
+-- One live event per logical notification (cancelled rows do not count).
+create unique index if not exists notification_events_dedupe_key_active_idx
+  on public.notification_events(dedupe_key)
+  where dedupe_key is not null and status <> 'cancelled';
+
 alter table public.leads
   add column if not exists email text;
 

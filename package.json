@@ -15,8 +15,12 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:dashboard-i18n": "node scripts/check-dashboard-i18n.mjs",
+    "check:migration-plan": "node scripts/replay-migrations.mjs --check",
+    "test:migration-replay": "node scripts/replay-migrations.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:db": "node scripts/test-database.mjs",
+    "test:academy-upgrade": "node scripts/test-academy-upgrade.mjs",
     "test:academy-e2e": "node scripts/test-academy-operations.mjs",
     "email:capture": "node scripts/local-email-capture.mjs"
   },

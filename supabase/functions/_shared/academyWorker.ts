@@ -9,7 +9,7 @@
 // sent again, so the provider idempotency key is the event id.
 
 import { renderAcademyEmail, type AcademyEmailContext, type AcademyEmailSettings } from './academyEmails.ts';
-import { isPermanentFailure, safeErrorMessage, type OutgoingEmail } from './trainingWorker.ts';
+import { isPermanentFailure, safeErrorMessage, type OutgoingEmail } from './emailDelivery.ts';
 
 export type ClaimedAcademyEvent = {
   event_id: string;

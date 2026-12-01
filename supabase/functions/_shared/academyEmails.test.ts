@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { formatSessionTime, renderAcademyEmail, type AcademyEmailContext } from './academyEmails.ts';
 import { runAcademyNotificationBatch, type ClaimedAcademyEvent } from './academyWorker.ts';
-import { ProviderError } from './trainingWorker.ts';
+import { ProviderError } from './emailDelivery.ts';
 
 const settings = { dashboardOrigin: 'https://www.muslimanacademy.com', supportEmail: 'musliman.link@gmail.com' };
 const token = 'a'.repeat(64);

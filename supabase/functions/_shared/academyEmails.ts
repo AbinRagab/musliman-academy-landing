@@ -7,7 +7,7 @@
 // The meeting link itself is never put in an email, so scanners and previews
 // cannot "join" on anyone's behalf.
 
-import { escapeHtml, resolveDashboardOrigin, resolveSupportEmail } from './trainingEmails.ts';
+import { escapeHtml, resolveDashboardOrigin, resolveSupportEmail } from './emailDelivery.ts';
 
 export { resolveDashboardOrigin, resolveSupportEmail };
 
