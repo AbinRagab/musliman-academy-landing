@@ -1,4 +1,5 @@
 import { trackGtmWhatsAppClick } from './googleTagManager';
+import { isProductionTrackingHost } from './trackingHost';
 
 type MetaEventParams = Record<string, unknown>;
 type MetaEventOptions = {
@@ -58,7 +59,7 @@ export function getMetaLeadTrackingData(): MetaLeadTrackingData {
 }
 
 export function trackMetaEvent(eventName: string, params?: MetaEventParams, options?: MetaEventOptions) {
-  if (typeof window === 'undefined' || typeof window.fbq !== 'function') {
+  if (typeof window === 'undefined' || !isProductionTrackingHost() || typeof window.fbq !== 'function') {
     return;
   }
 
