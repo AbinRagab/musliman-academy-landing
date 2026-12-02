@@ -1,4 +1,13 @@
 import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { ProviderError } from './emailDelivery.ts';
+import { DeliveryBlockedError, deliveryBlockReason, readDeliveryPolicy } from './deliveryPolicy.ts';
+
+// Last line of defence on every sending path: allowlist (staff test) mode is
+// enforced here as well as by each caller.
+function assertDeliveryAllowed(channel: 'email' | 'whatsapp', address: string) {
+  const reason = deliveryBlockReason(readDeliveryPolicy((name) => Deno.env.get(name)), channel, address);
+  if (reason) throw new DeliveryBlockedError(reason);
+}
 
 export type NotificationProfile = {
   id: string;
@@ -50,7 +59,20 @@ export async function sendInAppNotification(
   return { provider: 'in_app', providerMessageId: null } satisfies ProviderResult;
 }
 
-export async function sendEmailNotification(profile: NotificationProfile, subject: string, message: string) {
+export type EmailOptions = {
+  // A complete HTML document; defaults to the plain-text message as a paragraph.
+  html?: string;
+  replyTo?: string;
+  // Sent as the Idempotency-Key header so a retried request is not delivered
+  // twice by providers that honour it (Resend documents it; confirm on staging).
+  idempotencyKey?: string;
+};
+
+export function emailProviderConfigured() {
+  return Boolean(Deno.env.get('EMAIL_API_KEY') && Deno.env.get('EMAIL_FROM'));
+}
+
+export async function sendEmailNotification(profile: NotificationProfile, subject: string, message: string, options: EmailOptions = {}) {
   const apiKey = Deno.env.get('EMAIL_API_KEY');
   const emailFrom = Deno.env.get('EMAIL_FROM');
   const providerUrl = Deno.env.get('EMAIL_PROVIDER_URL') || 'https://api.resend.com/emails';
@@ -63,25 +85,35 @@ export async function sendEmailNotification(profile: NotificationProfile, subjec
     throw new Error('Recipient email is missing.');
   }
 
-  const response = await fetch(providerUrl, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from: emailFrom,
-      to: [profile.email],
-      subject,
-      text: message,
-      html: `<p>${escapeHtml(message).replace(/\n/g, '<br />')}</p>`,
-    }),
-  });
+  assertDeliveryAllowed('email', profile.email);
+
+  let response: Response;
+  try {
+    response = await fetch(providerUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+      },
+      body: JSON.stringify({
+        from: emailFrom,
+        to: [profile.email],
+        subject,
+        text: message,
+        html: options.html || `<p>${escapeHtml(message).replace(/\n/g, '<br />')}</p>`,
+        ...(options.replyTo ? { reply_to: options.replyTo } : {}),
+      }),
+    });
+  } catch (error) {
+    // Network failures carry no status and are retried.
+    throw new ProviderError(`Email provider unreachable: ${error instanceof Error ? error.message : 'network error'}`);
+  }
 
   const body = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(String(body.message || body.error || `Email provider failed with ${response.status}`));
+    throw new ProviderError(String(body.message || body.error || `Email provider failed with ${response.status}`), response.status);
   }
 
   return { provider: 'email', providerMessageId: String(body.id || '') } satisfies ProviderResult;
@@ -104,6 +136,8 @@ export async function sendWhatsAppTemplate(
   if (!profile.phone) {
     throw new Error('Recipient WhatsApp phone is missing.');
   }
+
+  assertDeliveryAllowed('whatsapp', profile.phone);
 
   const body = templateName
     ? {

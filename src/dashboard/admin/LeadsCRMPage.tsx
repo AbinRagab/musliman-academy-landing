@@ -1,10 +1,11 @@
+import { useSearchParams } from 'react-router-dom';
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Icon from '../../components/Icon';
 import ActionButton from '../components/ActionButton';
 import DashboardSkeleton from '../components/DashboardSkeleton';
 import DashboardActionMenu from '../components/DashboardActionMenu';
 import AssignTeacherModal from '../components/AssignTeacherModal';
-import ConvertLeadModal from '../components/ConvertLeadModal';
+import EnrollLearnerModal from '../components/academy/EnrollLearnerModal';
 import DashboardPageHeader from '../components/DashboardPageHeader';
 import DataTable, { type DataTableColumn } from '../components/DataTable';
 import EmptyState from '../components/EmptyState';
@@ -15,7 +16,7 @@ import LeadKanbanBoard from '../components/LeadKanbanBoard';
 import LeadStatusBadge from '../components/LeadStatusBadge';
 import LeadTypeBadge from '../components/LeadTypeBadge';
 import ProgramSelect from '../components/ProgramSelect';
-import ScheduleTrialModal from '../components/ScheduleTrialModal';
+import BookTrialModal from '../components/academy/BookTrialModal';
 import SectionCard from '../components/SectionCard';
 import StatCard from '../components/StatCard';
 import Toast, { type ToastMessage } from '../components/Toast';
@@ -25,13 +26,12 @@ import {
   addLeadFollowUp,
   assignLeadOwner,
   assignLeadTeacher,
-  convertLeadToStudent,
   createLead,
   fetchAssignableProfiles,
   fetchLeadActivity,
+  fetchLeadById,
   fetchLeads,
   fetchTeacherOptions,
-  scheduleFreeTrial,
   updateLead,
   updateLeadStatus,
   type LeadActivity,
@@ -211,7 +211,7 @@ function LeadActions({
               { label: 'Assign Teacher', onClick: onTeacher },
               { label: 'Schedule Trial', onClick: onTrial },
               { label: 'Add Follow-up', onClick: onFollowUp },
-              { label: 'Convert to Student', onClick: onConvert, hidden: lead.status === 'trial_completed' },
+              { label: 'Enroll', onClick: onConvert, hidden: lead.status === 'trial_completed' },
             ]),
         { label: 'Mark Lost', onClick: onLost, danger: true },
       ]}
@@ -251,6 +251,8 @@ export default function LeadsCRMPage() {
   const [trialLead, setTrialLead] = useState<LeadRecord | null>(null);
   const [followUpLead, setFollowUpLead] = useState<LeadRecord | null>(null);
   const [convertLead, setConvertLead] = useState<LeadRecord | null>(null);
+  const [convertTrialId, setConvertTrialId] = useState<string | null>(null);
+  const [opsRefreshKey, setOpsRefreshKey] = useState(0);
   const [lostLead, setLostLead] = useState<LeadRecord | null>(null);
   const [lostReason, setLostReason] = useState('');
   const [addLeadOpen, setAddLeadOpen] = useState(false);
@@ -303,6 +305,14 @@ export default function LeadsCRMPage() {
       localStorage.setItem('musliman-leads-view', view);
     }
   }, [view]);
+
+  const [searchParams] = useSearchParams();
+  const requestedLeadId = searchParams.get('lead');
+  useEffect(() => {
+    if (!requestedLeadId || selectedLead?.id === requestedLeadId) return;
+    fetchLeadById(requestedLeadId).then((lead) => openLead(lead)).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedLeadId]);
 
   async function openLead(lead: LeadRecord, mode: 'view' | 'edit' = 'view') {
     setSelectedLead(lead);
@@ -931,7 +941,12 @@ export default function LeadsCRMPage() {
           onScheduleTrial={() => setTrialLead(selectedLead)}
           onAddNote={handleAddNote}
           onMarkLost={() => setLostLead(selectedLead)}
-          onConvert={() => setConvertLead(selectedLead)}
+          onConvert={(trialId) => {
+            setConvertTrialId(trialId || null);
+            setConvertLead(selectedLead);
+          }}
+          opsRefreshKey={opsRefreshKey}
+          onNotify={(message, type = 'info') => setToast({ type, message })}
         />
       )}
 
@@ -954,27 +969,28 @@ export default function LeadsCRMPage() {
         <FollowUpModal lead={followUpLead} onClose={() => setFollowUpLead(null)} onSave={handleFollowUpSave} />
       )}
       {trialLead && (
-        <ScheduleTrialModal
+        <BookTrialModal
           lead={trialLead}
-          teachers={teachers}
           onClose={() => setTrialLead(null)}
-          onSave={async (payload) => {
-            await scheduleFreeTrial({ leadId: trialLead.id, ...payload });
+          onBooked={async (result) => {
             setTrialLead(null);
-            setToast({ type: 'success', message: t('Free trial scheduled.') });
+            setToast({ type: 'success', message: t(result.created ? 'Free trial booked.' : 'This booking already exists. Nothing was duplicated.') });
+            setOpsRefreshKey((key) => key + 1);
             await loadLeads();
           }}
         />
       )}
       {convertLead && (
-        <ConvertLeadModal
+        <EnrollLearnerModal
           lead={convertLead}
-          teachers={teachers}
-          onClose={() => setConvertLead(null)}
-          onSave={async (payload) => {
-            await convertLeadToStudent(convertLead.id, payload);
+          trialId={convertTrialId}
+          onClose={() => {
             setConvertLead(null);
-            setToast({ type: 'success', message: t('Lead converted to student.') });
+            setConvertTrialId(null);
+          }}
+          onEnrolled={async (result) => {
+            setToast({ type: 'success', message: t(result.created ? 'Learner enrolled.' : 'This lead is already enrolled. No second student record was created.') });
+            setOpsRefreshKey((key) => key + 1);
             await loadLeads();
           }}
         />

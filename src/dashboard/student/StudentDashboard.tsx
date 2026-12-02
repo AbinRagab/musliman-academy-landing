@@ -5,6 +5,7 @@ import ActionButton from '../components/ActionButton';
 import DashboardSkeleton from '../components/DashboardSkeleton';
 import ProgressBar from '../components/ProgressBar';
 import SectionCard from '../components/SectionCard';
+import LearnerHomePanel from './LearnerHomePanel';
 import {
   ComposeMessageModal,
   NextClassCard,
@@ -62,6 +63,7 @@ export default function StudentDashboard() {
 
   return (
     <div className="dashboard-page dashboard-page--management dashboard-page--student-dashboard">
+      <LearnerHomePanel onLearnerChange={() => window.location.reload()} />
       {compose && (
         <ComposeMessageModal
           to={compose.to}

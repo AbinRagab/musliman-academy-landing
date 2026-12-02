@@ -4,6 +4,7 @@ import ActionButton from './ActionButton';
 import LeadStatusBadge from './LeadStatusBadge';
 import LeadTypeBadge from './LeadTypeBadge';
 import LeadTimeline from './LeadTimeline';
+import LeadOperationsPanel from './academy/LeadOperationsPanel';
 import NotesBox from './NotesBox';
 import ProgramSelect from './ProgramSelect';
 import StatusBadge from './StatusBadge';
@@ -76,6 +77,8 @@ export default function LeadDetailDrawer({
   onAddNote,
   onMarkLost,
   onConvert,
+  opsRefreshKey = 0,
+  onNotify,
 }: {
   lead: LeadRecord;
   activities: LeadActivity[];
@@ -93,7 +96,9 @@ export default function LeadDetailDrawer({
   onScheduleTrial: () => void;
   onAddNote: (note: string) => Promise<void>;
   onMarkLost: () => void;
-  onConvert: () => void;
+  onConvert: (trialId?: string | null) => void;
+  opsRefreshKey?: number;
+  onNotify?: (message: string, type?: 'success' | 'error' | 'info') => void;
 }) {
   const { language, t } = useDashboardLanguage();
   const [editLeadType, setEditLeadType] = useState<LeadType>(lead.lead_type || 'student');
@@ -246,16 +251,14 @@ export default function LeadDetailDrawer({
                 </div>
               </div>
             ) : (
-              <div className="lead-drawer__section">
-                <div className="lead-drawer__section-header">
-                  <h3>{t('Trial Section')}</h3>
-                  <ActionButton variant="copper" onClick={onScheduleTrial}><DashboardText>Schedule Free Trial</DashboardText></ActionButton>
-                </div>
-                <div className="lead-trial-placeholder">
-                  <StatusBadge label={lead.status === 'trial_scheduled' ? 'scheduled' : 'not scheduled'} />
-                  <p>{t('Trial details appear here once a free trial is scheduled.')}</p>
-                </div>
-              </div>
+              <LeadOperationsPanel
+                leadId={lead.id}
+                learnerName={lead.full_name}
+                refreshKey={opsRefreshKey}
+                onBookTrial={onScheduleTrial}
+                onEnroll={(trialId) => onConvert(trialId)}
+                notify={(message, type) => onNotify?.(message, type)}
+              />
             )}
 
             {hasMarketingAttribution(lead) && (
@@ -285,7 +288,7 @@ export default function LeadDetailDrawer({
 
             <div className="lead-drawer__footer">
               <ActionButton variant="danger" onClick={onMarkLost}><DashboardText>Mark Lost</DashboardText></ActionButton>
-              {!isTeacherTraining && <ActionButton variant="copper" onClick={onConvert}><DashboardText>Convert to Student</DashboardText></ActionButton>}
+              {!isTeacherTraining && <ActionButton variant="copper" onClick={() => onConvert(null)}><DashboardText>Enroll</DashboardText></ActionButton>}
             </div>
           </>
         )}

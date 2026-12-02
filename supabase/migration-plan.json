@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "steps": [
+    {
+      "file": "supabase/tests/bootstrap/api_default_privileges.sql",
+      "phase": "local-bootstrap",
+      "sha256": "cdbfc59145a5dd8f7cd200e6e05e3bf66a9060fa77b4883f9ccb9e72104fa71c",
+      "transaction": true
+    },
+    {
+      "file": "supabase/schema.sql",
+      "phase": "baseline",
+      "sha256": "59f19f8ed7a972cc879b37850f8e1278d61601753d47334546bfe444dac83b97",
+      "transaction": true
+    },
+    {
+      "file": "supabase/seed.sql",
+      "phase": "seed",
+      "sha256": "dc6ddc52533a4de9cbd7f57150695c307e808ee82a5364b05c59ebb0491ef322",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260724_leads_crm_pipeline.sql",
+      "phase": "migration",
+      "sha256": "c21deac89e2cc3e9565b0a1af8d5f8aa3d38cc02de7fe651412be7d6aafe2e84",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260724_public_lead_types.sql",
+      "phase": "migration",
+      "sha256": "e21fa24d3a979b291da279efc551cff94520a80595f63530403af462fac1b9bf",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260726_private_storage_uploads.sql",
+      "phase": "migration",
+      "sha256": "60e8331558c1cc53418610abbd41e918afcfd438a6bf8b42983a7e3656c3278f",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260726_z_homework_upload_rls_fix.sql",
+      "phase": "migration",
+      "sha256": "6a5bb29b7717bdd53b6ba964a2aed278edbd11d8cb0d0b6f09acca3a97ea92c5",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260729_notifications_compliance.sql",
+      "phase": "migration",
+      "sha256": "367b832a163d601152f75831758cc4744a9dabb72442a0e80cd186ed0fb36056",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260809_programs_read_policies.sql",
+      "phase": "migration",
+      "sha256": "54e260967de2389d5de44f6205503750bbc172f569ef544a96f3c6e485cff58a",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260809_student_assignment_update_policy.sql",
+      "phase": "migration",
+      "sha256": "09dfa48cb9fadc5eb21e5720507d229ffadf8b6c25cd658b1dcea28fa194c031",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260809_teacher_assigned_class_updates.sql",
+      "phase": "migration",
+      "sha256": "d4a5b0eeac8e7ad8bb096e2bb25cdbdd7bbfbacffe1035e1fdd088c2123613e5",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260809_teacher_assignment_linking_fix.sql",
+      "phase": "migration",
+      "sha256": "1a34c47f9d7de74d6355655b9338f54b10b49d6df872dcde8d1dbee7aa847ea6",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260809_teacher_operational_ids.sql",
+      "phase": "migration",
+      "sha256": "d8c229f071b20dfcbadc99b648da34bc32984692a60d11f012716429a9e08d0a",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260810_class_schedules.sql",
+      "phase": "migration",
+      "sha256": "32b056f30664cf77a46bf7de65a9502724d810d0a8d42e5d0b0c6950e20519d4",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260816_marketing_attribution_fields.sql",
+      "phase": "migration",
+      "sha256": "ce83d686f839c7d073b699c02ef4a32e65dc7570f98e3cea4a43998de00a592c",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260823095000_reconcile_dashboard_prerequisites.sql",
+      "phase": "migration",
+      "sha256": "5d5eb0663ce29dcf6f60a066101a7d46903d9e67bda9a05e94db13879408543f",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260823100000_dashboard_data_contract_cleanup.sql",
+      "phase": "migration",
+      "sha256": "982d5a8084fac195a0768826fd35a94a630456f8a44856de97fd97e938d4e96f",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260823105000_class_status_live.sql",
+      "phase": "migration",
+      "sha256": "c4555ee6b7bb9e91e91d5b3a122062f23d90b3400c5f07403420f0499fdde87c",
+      "transaction": false
+    },
+    {
+      "file": "supabase/migrations/20260823110000_class_lifecycle_engine.sql",
+      "phase": "migration",
+      "sha256": "15d0cbc224eb6b55a02f31bdd19f5fccff9b4cd937361938fe392e645851abc3",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260823120000_admin_operations_completion.sql",
+      "phase": "migration",
+      "sha256": "eb010b88481a0cf2817c4e23bfeaf7034844786a5b02a0ef5242d885eb09a88e",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20260923231500_role_access_hardening.sql",
+      "phase": "migration",
+      "sha256": "bd37be62d2acdf6c30bccafecdfaad1ec5b4e87bef91520d86c87ab1f05dd003",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261201085000_academy_production_baseline.sql",
+      "phase": "migration",
+      "sha256": "65a1f8e7ea6f4902c7c44d9b2edac37b2f43aab6668bada304a3400ceb6616ab",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261201090000_academy_trial_status_cancelled.sql",
+      "phase": "migration",
+      "sha256": "83a6533d9ec2c4254b680fc5d72ca7ac65f186c9ad0e2485e2d038d1e1aa23d1",
+      "transaction": false
+    },
+    {
+      "file": "supabase/migrations/20261201100000_academy_sessions_core.sql",
+      "phase": "migration",
+      "sha256": "d863e80cc2c2e2a916888bd829913495ce25ef731cb80f2204eff1ed5f1f9fc7",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261201110000_academy_enrollment.sql",
+      "phase": "migration",
+      "sha256": "1ceebe3892b8ad2ed55fafdfc9854f234fe258934b60e29d51fd212f6e70acc4",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261201120000_academy_attendance_billing_payroll.sql",
+      "phase": "migration",
+      "sha256": "b4cc689453d4df7f69e94c7b00878e01bda530a8b59dd1a2a4d88b23661d3feb",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261201130000_academy_dashboards_reconciliation.sql",
+      "phase": "migration",
+      "sha256": "2751c38a2dd4529703439d495c0b474156f7dbf74a8f4aad564a84d4a8b9565e",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261201140000_academy_manual_delivery_email_review.sql",
+      "phase": "migration",
+      "sha256": "bf55cba73976ee8853845ab621f764cf1dac279c4d9b01eeaa776c0d4e75c46f",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261201150000_academy_production_compat.sql",
+      "phase": "migration",
+      "sha256": "f5a8e70e75d16fbe6902e25e85738a07334dc1ed88589f2af0af530b82708818",
+      "transaction": true
+    }
+  ]
+}

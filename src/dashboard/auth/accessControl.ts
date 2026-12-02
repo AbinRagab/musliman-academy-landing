@@ -13,7 +13,10 @@ export type AdminArea =
   | 'compliance'
   | 'payments'
   | 'reports'
-  | 'settings';
+  | 'settings'
+  | 'operations'
+  | 'sessions'
+  | 'payroll';
 
 export const adminAreaAccess: Record<AdminArea, readonly AuthRole[]> = {
   dashboard: ['super_admin', 'admin', 'academic_manager'],
@@ -29,6 +32,10 @@ export const adminAreaAccess: Record<AdminArea, readonly AuthRole[]> = {
   payments: ['super_admin', 'admin', 'finance'],
   reports: ['super_admin', 'admin', 'academic_manager', 'finance', 'viewer'],
   settings: ['super_admin', 'admin'],
+  // Academy operations board: each role sees only its own sections (enforced by the database).
+  operations: ['super_admin', 'admin', 'academic_manager', 'admissions', 'finance'],
+  sessions: ['super_admin', 'admin', 'academic_manager', 'admissions', 'finance'],
+  payroll: ['super_admin', 'admin', 'finance'],
 };
 
 export const adminPathArea: Record<string, AdminArea> = {
@@ -44,6 +51,8 @@ export const adminPathArea: Record<string, AdminArea> = {
   '/dashboard/admin/payments': 'payments',
   '/dashboard/admin/reports': 'reports',
   '/dashboard/admin/settings': 'settings',
+  '/dashboard/admin/operations': 'operations',
+  '/dashboard/admin/payroll': 'payroll',
 };
 
 export function canAccessAdminArea(role: AuthRole | null | undefined, area: AdminArea) {

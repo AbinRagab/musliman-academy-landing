@@ -54,6 +54,7 @@ export type LeadRecord = {
   lead_priority: LeadPriority | null;
   lost_reason: string | null;
   converted_student_id: string | null;
+  email?: string | null;
   created_at: string;
   updated_at: string;
   programName?: string;
@@ -128,29 +129,6 @@ export type UpdateLeadPayload = Partial<{
   lost_reason: string | null;
   notes: string | null;
 }>;
-
-export type ScheduleTrialPayload = {
-  leadId: string;
-  teacherId: string;
-  programId?: string | null;
-  trialDate: string;
-  trialTime: string;
-  meetingLink?: string;
-  notes?: string;
-};
-
-export type ConvertLeadPayload = {
-  student_name: string;
-  parent_name?: string;
-  whatsapp?: string;
-  country?: string;
-  age?: string;
-  program_id?: string | null;
-  level?: string;
-  assigned_teacher_id?: string | null;
-  schedule_notes?: string;
-  start_date?: string;
-};
 
 function requireSupabase() {
   if (!supabase) {
@@ -351,74 +329,10 @@ export async function assignLeadTeacher(leadId: string, teacherId: string | null
     throw error;
   }
 
-  await client.from('free_trials').update({ teacher_id: operationalTeacherId }).eq('lead_id', leadId);
-  if (data.converted_student_id) {
-    await client.from('classes').update({ teacher_id: operationalTeacherId }).eq('student_id', data.converted_student_id).is('teacher_id', null);
-  }
+  // The lead's preferred teacher only. Delivered trials keep the teacher who
+  // taught them; an upcoming trial is reassigned from its session page.
   await addActivity(leadId, 'assigned_teacher', 'Teacher assignment updated.', null, operationalTeacherId);
   return data as LeadRecord;
-}
-
-export async function scheduleFreeTrial(payload: ScheduleTrialPayload) {
-  const client = requireSupabase();
-  const operationalTeacherId = await resolveOperationalTeacherId(payload.teacherId);
-
-  if (!operationalTeacherId) {
-    throw new Error('Select a teacher before scheduling a trial.');
-  }
-
-  const { data, error } = await client
-    .from('free_trials')
-    .insert({
-      lead_id: payload.leadId,
-      teacher_id: operationalTeacherId,
-      program_id: payload.programId || null,
-      trial_date: payload.trialDate,
-      trial_time: payload.trialTime,
-      meeting_link: payload.meetingLink || null,
-      teacher_feedback: payload.notes || null,
-      status: 'scheduled',
-    })
-    .select('*')
-    .single();
-
-  if (error) {
-    throw error;
-  }
-
-  if (payload.trialDate && payload.trialTime) {
-    const { error: classError } = await client.from('classes').insert({
-      teacher_id: operationalTeacherId,
-      program_id: payload.programId || null,
-      class_date: payload.trialDate,
-      start_time: payload.trialTime,
-      end_time: calculateEndTime(payload.trialTime, 30),
-      duration_minutes: 30,
-      meeting_link: payload.meetingLink || null,
-      lesson_title: 'Free trial class',
-      status: 'scheduled',
-    });
-
-    if (classError && import.meta.env.DEV) {
-      console.error('Free trial class session creation failed:', classError);
-    }
-  }
-
-  await client
-    .from('leads')
-    .update({ status: 'trial_scheduled', assigned_teacher_id: operationalTeacherId })
-    .eq('id', payload.leadId);
-
-  await addActivity(payload.leadId, 'trial_scheduled', 'Free trial scheduled.', null, `${payload.trialDate} ${payload.trialTime}`);
-  return data;
-}
-
-function calculateEndTime(startTime: string, durationMinutes: number) {
-  const [hours = 0, minutes = 0] = startTime.split(':').map(Number);
-  const start = new Date();
-  start.setHours(hours, minutes, 0, 0);
-  start.setMinutes(start.getMinutes() + durationMinutes);
-  return start.toTimeString().slice(0, 8);
 }
 
 export async function addLeadNote(leadId: string, note: string) {
@@ -481,24 +395,6 @@ export async function fetchLeadActivity(leadId: string) {
   }
 
   return (data || []) as LeadActivity[];
-}
-
-export async function convertLeadToStudent(leadId: string, payload: ConvertLeadPayload) {
-  const client = requireSupabase();
-  const operationalTeacherId = await resolveOperationalTeacherId(payload.assigned_teacher_id);
-  const { data: student, error } = await client
-    .from('students')
-    .insert({ ...payload, assigned_teacher_id: operationalTeacherId })
-    .select('*')
-    .single();
-
-  if (error) {
-    throw error;
-  }
-
-  await client.from('leads').update({ status: 'enrolled', converted_student_id: student.id }).eq('id', leadId);
-  await addActivity(leadId, 'converted_to_student', 'Lead converted to student.', null, student.id);
-  return student;
 }
 
 export async function fetchPrograms() {

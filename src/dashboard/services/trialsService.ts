@@ -90,66 +90,55 @@ export async function fetchTeacherTrials(teacherId?: string | null) {
   }));
 }
 
+// Teachers record trial outcomes through the trial report RPC (direct trial
+// updates are reserved for admissions); admissions may still set a status.
 export async function updateTrialStatus(trialId: string, status: string, leadId?: string | null) {
   const client = requireSupabase();
-  const { data, error } = await client.from('free_trials').update({ status }).eq('id', trialId).select('*').single();
-
-  if (error) {
-    throw error;
+  if (status === 'no_show') {
+    const { data, error } = await client.rpc('submit_trial_feedback', { p_trial_id: trialId, p_payload: { held: 'no_show' } });
+    if (error) throw error;
+    return data;
   }
 
+  const { data, error } = await client.from('free_trials').update({ status }).eq('id', trialId).select('*').single();
+  if (error) throw error;
   if (leadId) {
     await client.from('lead_activity_logs').insert({
       lead_id: leadId,
-      action_type: status === 'no_show' ? 'trial_no_show' : 'trial_status_changed',
+      action_type: 'trial_status_changed',
       description: `Trial marked ${status}.`,
       new_value: status,
       created_by: await getCurrentUserId(),
     });
   }
-
   return data;
 }
 
+const recommendationByResult: Record<TrialResult, string | undefined> = {
+  recommended: 'enroll',
+  needs_follow_up: 'needs_follow_up',
+  not_suitable: 'not_suitable',
+  no_show: undefined,
+};
+
+// The teacher's assessment, stored in structured fields. Preparation notes and
+// the family's decision are never touched by it.
 export async function submitTrialFeedback(trialId: string, payload: TrialFeedbackPayload) {
   const client = requireSupabase();
-  const status = payload.result === 'no_show' ? 'no_show' : 'completed';
-  const teacherFeedback = [
-    `Recitation / reading level: ${payload.recitationLevel}`,
-    `Tajweed level: ${payload.tajweedLevel}`,
-    `Arabic level: ${payload.arabicLevel}`,
-    `Engagement: ${payload.engagement}`,
-    payload.recommendedLevel ? `Recommended level: ${payload.recommendedLevel}` : '',
-    payload.teacherFeedback ? `Teacher feedback: ${payload.teacherFeedback}` : '',
-    `Recommendation: ${payload.recommendation}`,
-    `Notes: ${payload.notes}`,
-  ].filter(Boolean).join('\n');
-
-  const { data, error } = await client
-    .from('free_trials')
-    .update({
-      status,
-      result: payload.result,
-      teacher_feedback: teacherFeedback,
-    })
-    .eq('id', trialId)
-    .select('*')
-    .single();
-
-  if (error) {
-    throw error;
-  }
-
-  if (payload.leadId) {
-    await client.from('leads').update({ status: status === 'completed' ? 'trial_completed' : 'no_response' }).eq('id', payload.leadId);
-    await client.from('lead_activity_logs').insert({
-      lead_id: payload.leadId,
-      action_type: status === 'completed' ? 'trial_completed' : 'trial_no_show',
-      description: `Teacher submitted trial feedback: ${payload.result}.`,
-      new_value: payload.result,
-      created_by: await getCurrentUserId(),
-    });
-  }
-
+  const held = payload.result === 'no_show' ? 'no_show' : 'held';
+  const { data, error } = await client.rpc('submit_trial_feedback', {
+    p_trial_id: trialId,
+    p_payload: {
+      held,
+      recitation_level: payload.recitationLevel,
+      tajweed_level: payload.tajweedLevel,
+      arabic_level: payload.arabicLevel,
+      engagement: payload.engagement,
+      recommended_level: payload.recommendedLevel,
+      recommendation: recommendationByResult[payload.result],
+      session_notes: [payload.teacherFeedback, payload.recommendation, payload.notes].filter(Boolean).join('\n'),
+    },
+  });
+  if (error) throw error;
   return data;
 }

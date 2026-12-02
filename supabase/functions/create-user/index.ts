@@ -8,6 +8,9 @@ type CreateUserPayload = {
   role?: string;
   phone?: string;
   status?: string;
+  // Enrolled learners: link this existing student record (and its siblings'
+  // shared guardian) instead of creating a new one.
+  link_student_id?: string;
 };
 
 const corsHeaders = {
@@ -54,8 +57,11 @@ function normalizePayload(payload: CreateUserPayload) {
     role: payload.role?.trim() || '',
     phone: payload.phone?.trim() || null,
     status: payload.status?.trim() || 'active',
+    link_student_id: payload.link_student_id?.trim() || null,
   };
 }
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -206,7 +212,30 @@ serve(async (req) => {
     }
   }
 
-  if (account.role === 'student') {
+  if (account.role === 'student' && account.link_student_id) {
+    if (!uuidPattern.test(account.link_student_id)) {
+      await supabaseAdmin.auth.admin.deleteUser(createdUserId);
+      return jsonResponse({ error: 'Student record id is not valid.', code: 'validation_error' }, 400);
+    }
+    // Link only an unlinked record; guardians' children share the account.
+    const { data: linked, error: linkError } = await supabaseAdmin
+      .from('students')
+      .update({ profile_id: createdUserId })
+      .eq('id', account.link_student_id)
+      .is('profile_id', null)
+      .select('id, guardian_id, learner_type')
+      .maybeSingle();
+
+    if (linkError || !linked) {
+      await supabaseAdmin.auth.admin.deleteUser(createdUserId);
+      return jsonResponse({ error: linkError?.message || 'The student record is already linked to an account.', code: 'student_link_failed' }, 400);
+    }
+
+    if (linked.guardian_id && linked.learner_type !== 'adult') {
+      await supabaseAdmin.from('guardians').update({ profile_id: createdUserId }).eq('id', linked.guardian_id).is('profile_id', null);
+      await supabaseAdmin.from('students').update({ profile_id: createdUserId }).eq('guardian_id', linked.guardian_id).is('profile_id', null);
+    }
+  } else if (account.role === 'student') {
     const { error: studentError } = await supabaseAdmin
       .from('students')
       .insert({
