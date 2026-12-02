@@ -128,6 +128,12 @@
       "transaction": true
     },
     {
+      "file": "supabase/migrations/20261201085000_academy_production_baseline.sql",
+      "phase": "migration",
+      "sha256": "65a1f8e7ea6f4902c7c44d9b2edac37b2f43aab6668bada304a3400ceb6616ab",
+      "transaction": true
+    },
+    {
       "file": "supabase/migrations/20261201090000_academy_trial_status_cancelled.sql",
       "phase": "migration",
       "sha256": "83a6533d9ec2c4254b680fc5d72ca7ac65f186c9ad0e2485e2d038d1e1aa23d1",
@@ -161,6 +167,12 @@
       "file": "supabase/migrations/20261201140000_academy_manual_delivery_email_review.sql",
       "phase": "migration",
       "sha256": "bf55cba73976ee8853845ab621f764cf1dac279c4d9b01eeaa776c0d4e75c46f",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261201150000_academy_production_compat.sql",
+      "phase": "migration",
+      "sha256": "cf63c950275da6f2c0229eb9a56004872ede4cbb020615eb197646b7ab00d892",
       "transaction": true
     }
   ]

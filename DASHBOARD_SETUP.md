@@ -83,11 +83,12 @@ Recurring schedules remain the source of timetable rules. Attendance, reports, h
 
 ## Payment Session Consumption
 
-Since the Academy Operations migrations, this rule is the default of the configurable `academy_operations_policy.student_package` and is applied automatically and idempotently whenever an outcome or attendance changes (see Academy Operations); `public.record_payment_session_usage(class_id)` runs the same sync. The original rule:
+Since the Academy Operations migrations, this rule is the default of the configurable `academy_operations_policy.student_package` and is applied automatically and idempotently whenever an outcome or attendance changes (see Academy Operations). `public.record_payment_session_usage(class_id)` keeps production's version: only server code may call it, and it runs `try_record_payment_session_usage`. The original rule:
 
 - Consumes one paid session for completed/present, completed/late, completed/absent, or `student_absent` class outcomes.
 - Does not consume a paid session for `cancelled`, `teacher_absent`, `rescheduled`, `excused`, or `cancelled` attendance.
-- Writes one row to `payment_session_usage` with `unique(payment_id, class_id)` so the same class cannot decrement a package twice.
+- Keeps one row per class in `payment_session_usage` (`unique(class_id)`, as in production). A reversal marks that row reversed and restores the session; a re-application clears the mark and uses the session again. Each actual reversal or re-application writes exactly one row to `payment_session_usage_adjustments`; repeating a request changes nothing.
+- Re-applies only to the original package. When that package has no session left, the result is `blocked`: no balance changes, no second usage row and no ledger entry (production's rule; charging another package would need a separate decision).
 - Decrements `payments.sessions_remaining` only after the usage ledger insert succeeds.
 
 ## Teacher IDs
@@ -158,7 +159,7 @@ Required Edge Function secrets by name only:
 
 ## Academy Operations (lead to paid teacher statement)
 
-Migrations `20261201090000` to `20261201140000` add the student operations workflow: booking a trial from a lead, invitations and reminders, guest Join, trial report and family decision, enrollment, attendance and package usage, teacher rates, monthly statements and the operations board. It ships on its own from origin/main; Teacher Training is a separate product (see Release order with Teacher Training).
+Migrations `20261201085000` to `20261201150000` add the student operations workflow: booking a trial from a lead, invitations and reminders, guest Join, trial report and family decision, enrollment, attendance and package usage, teacher rates, monthly statements and the operations board. It ships on its own from origin/main; Teacher Training is a separate product (see Release order with Teacher Training).
 
 ### Where staff find each action
 
@@ -323,13 +324,32 @@ This branch ships without Teacher Training. If Teacher Training is merged later:
 
 ### Rollout (staging first; production needs a separate decision)
 
-1. Back up, or confirm point-in-time recovery. Apply the six migrations in order (`20261201090000` runs in its own session; the replay tool shows the mode). They need only what is already on origin/main.
+1. Back up, or confirm point-in-time recovery. Apply the eight migrations in order (`20261201090000` runs in its own session; the replay tool shows the mode). They need only what is already on origin/main. `20261201085000` adds production's package ledger objects only where they are missing, and `20261201150000` keeps production's behaviour on top of Academy (see Production compatibility).
 2. Read the notices of the `do $$` blocks: if `free_trials_one_conversion_per_lead` or `payment_session_usage_one_active_per_class` were skipped, clean the duplicates listed by `select public.academy_reconciliation_report();` and create the index by rerunning that block.
 3. Deploy the dashboard build together with the migrations (teacher actions and the CRM call the new RPCs; the older `reschedule_class_occurrence`/`cancel_class_occurrence` keep working and delegate to the new ones).
 4. Deploy `process-scheduled-notifications`, `send-notification` and `create-user` (never `submit-lead`; see Edge Functions). Set the secrets with `ACADEMY_EMAIL_DELIVERY` unset (off), then schedule the worker.
 5. Choose the business settings and enter teacher rates with effective dates (legacy `teachers.hourly_rate` values are listed in Data Review; they are not used automatically because their currency and dates are unknown).
 6. Review Data Review: legacy trials without a calendar session, unlinked trial-like classes, duplicate students per lead, superseded "rescheduled" occurrences, unknown time zones.
 7. Verify with real accounts, test email in `allowlist` mode as above, review the backlog, apply the resend policy Ahmed chose, and only then consider `enabled`.
+
+### Production compatibility
+
+Production was changed directly in the past (no source in the repository). The export of 2026-12-02 is the baseline; `20261201150000_academy_production_compat.sql` keeps:
+
+- **Package corrections:** production's one-row-per-class ledger, each real reversal or re-application recorded once, and `blocked` (no change) when the original package is used up.
+- **`process_scheduled_notification_events`:** production's in-app processor (row locks with `skip locked`, in-app only, due events only, delivered with or without a recipient), plus the Academy/Training exclusion. Email and WhatsApp events are never touched by it.
+- **Roles:** reschedule and cancel from the classes page by `super_admin`, `admin`, `academic_manager`; trial conversion by `super_admin`, `admin`, `admissions`; schedule replacement by active `super_admin`, `admin`, `academic_manager` accounts.
+- **Class lifecycle:** live or completed classes cannot be rescheduled or cancelled from the classes page; teacher check-in refuses cancelled and teacher-absent classes and needs a signed-in teacher; completing still calls production's package function and returns `paymentSessionUsage`.
+- **`run_teacher_compliance_check`:** fixed (it failed with "cannot cast type record to classes" whenever a class was due, which stopped the whole SQL notification cycle).
+
+`20261201085000_academy_production_baseline.sql` creates the ledger table, the one-row-per-class rule, `try_record_payment_session_usage`, `reconcile_payment_session_usage` and the role helpers only where they are missing. The role helpers are reconstructed until production's exact definitions are exported.
+
+Owner decisions still open:
+
+- Replacing a schedule cancels its future classes (Academy) instead of marking them `rescheduled` (production). In Academy, `rescheduled` means the session still takes place, so those classes would keep their reminders and Join links.
+- An outcome correction whose re-application is blocked still records the corrected outcome, with the package marked `blocked`. Production's teacher-completion path refuses the whole action instead.
+- Academy's own `cancel_session` (sessions page) can cancel a live session; only the classes-page action keeps production's live restriction.
+- Once the SQL cycle runs again, the compliance check also queues the older reminders (teacher 10-minute, student 1-hour) for Academy sessions, which have their own reminders.
 
 ### Rollback
 

@@ -173,7 +173,7 @@ export default function SessionDetailPage() {
             <Fact label="Session completed" value={s.status === 'completed' ? 'completed' : s.outcome_recorded_at ? s.status : 'not yet'} />
             <Fact label="Minutes taught" value={s.completed_minutes ? String(s.completed_minutes) : '-'} tone="neutral" />
             {detail.earning && <Fact label="Payable minutes" value={detail.earning.payable_minutes === null ? 'policy needed' : String(detail.earning.payable_minutes)} tone={detail.earning.flag ? 'danger' : 'success'} />}
-            {!isTrial && <Fact label="Package" value={(s.package_status || 'pending').replace(/_/g, ' ')} tone={s.package_status === 'deducted' ? 'success' : s.package_status === 'no_package' || s.package_status === 'review_required' ? 'danger' : 'neutral'} />}
+            {!isTrial && <Fact label="Package" value={(s.package_status || 'pending').replace(/_/g, ' ')} tone={s.package_status === 'deducted' ? 'success' : s.package_status === 'no_package' || s.package_status === 'blocked' || s.package_status === 'review_required' ? 'danger' : 'neutral'} />}
             {!isTrial && <Fact label="Report" value={s.report_submitted_at ? 'submitted' : 'pending'} />}
           </div>
           {detail.can.correct_outcome && !s.legacy && new Date(s.starts_at) <= new Date() && (

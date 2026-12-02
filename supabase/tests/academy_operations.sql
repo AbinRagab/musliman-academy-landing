@@ -816,6 +816,164 @@ select tests.expect_denied('anonymous callers cannot book', 'permission denied',
 reset role; select tests.logout();
 
 -- ===========================================================================
+-- 9b. Production compatibility (baseline: production export of 2026-12-02)
+-- ===========================================================================
+insert into auth.users (id, email) values ('a0000000-0000-4000-8000-000000000031', 'suspended-admin@test.local');
+insert into public.profiles (id, full_name, email, role, status) values
+  ('a0000000-0000-4000-8000-000000000031', 'Suspended Admin', 'suspended-admin@test.local', 'admin', 'suspended');
+insert into public.students (id, student_name, program_id, assigned_teacher_id, status, learner_type, timezone) values
+  ('ac000000-0000-4000-8000-000000000001', 'Ledger Learner', 'c0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000013', 'active', 'adult', 'Africa/Cairo'),
+  ('ac000000-0000-4000-8000-000000000002', 'Ledger Learner Two', 'c0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000013', 'active', 'adult', 'Africa/Cairo');
+insert into public.payments (id, student_id, amount, currency, status, sessions_included, sessions_remaining, payment_date) values
+  ('ac000000-0000-4000-8000-000000000011', 'ac000000-0000-4000-8000-000000000001', 100, 'USD', 'paid', 4, 4, current_date - 30),
+  ('ac000000-0000-4000-8000-000000000013', 'ac000000-0000-4000-8000-000000000002', 100, 'USD', 'paid', 4, 4, current_date - 30);
+insert into public.classes (id, student_id, teacher_id, program_id, class_date, start_time, duration_minutes, timezone, meeting_link, status) values
+  ('ac000000-0000-4000-8000-000000000021', 'ac000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000013', 'c0000000-0000-4000-8000-000000000001',
+   current_setting('t.past_date')::date, current_setting('t.past_time')::time, 30, 'Africa/Cairo', 'https://zoom.us/j/12121', 'scheduled');
+create temporary table ledger_check (label text) on commit drop;
+create or replace function pg_temp.ledger(p_class uuid, p_payments uuid[]) returns text language sql as $$
+  select (select string_agg(sessions_remaining::text, ',' order by payment_date, id) from public.payments where id = any(p_payments))
+    || '|' || (select count(*) || ':' || count(*) filter (where reversed_at is null) from public.payment_session_usage where class_id = p_class)
+    || '|' || coalesce((select string_agg(adjustment_type || ':' || sessions_delta, ',' order by adjustment_type, sessions_delta) from public.payment_session_usage_adjustments where class_id = p_class), 'none')
+$$;
+
+select tests.login('a0000000-0000-4000-8000-000000000013');
+select tests.expect_ok('ledger: the teacher completes the class',
+  $$select public.record_session_outcome('ac000000-0000-4000-8000-000000000021', 'completed', 30, 'present', null, null, null)$$);
+reset role; select tests.logout();
+select tests.expect_value('ledger 4 -> 3: one usage row, no adjustment for the first deduction',
+  $$select pg_temp.ledger('ac000000-0000-4000-8000-000000000021', array['ac000000-0000-4000-8000-000000000011']::uuid[])$$, '3|1:1|none');
+
+select tests.login('a0000000-0000-4000-8000-000000000004');
+select tests.expect_ok('ledger: the manager corrects to teacher absent',
+  $$select public.record_session_outcome('ac000000-0000-4000-8000-000000000021', 'teacher_absent', null, null, null, 'Teacher missing', null)$$);
+select tests.expect_ok('ledger: the same correction again',
+  $$select public.record_session_outcome('ac000000-0000-4000-8000-000000000021', 'teacher_absent', null, null, null, 'Teacher missing (again)', null)$$);
+reset role; select tests.logout();
+select tests.expect_value('ledger 3 -> 4: the reversal is recorded once, repeated request changes nothing',
+  $$select pg_temp.ledger('ac000000-0000-4000-8000-000000000021', array['ac000000-0000-4000-8000-000000000011']::uuid[])$$, '4|1:0|reversed:1');
+
+select tests.login('a0000000-0000-4000-8000-000000000004');
+select tests.expect_ok('ledger: the manager corrects back to completed',
+  $$select public.record_session_outcome('ac000000-0000-4000-8000-000000000021', 'completed', 30, 'present', null, 'Teacher joined late', null)$$);
+select tests.expect_ok('ledger: the same correction again',
+  $$select public.record_session_outcome('ac000000-0000-4000-8000-000000000021', 'completed', 30, 'present', null, 'Teacher joined late (again)', null)$$);
+reset role; select tests.logout();
+select tests.expect_value('ledger 4 -> 3: same row re-applied, recorded once, repeated request changes nothing',
+  $$select pg_temp.ledger('ac000000-0000-4000-8000-000000000021', array['ac000000-0000-4000-8000-000000000011']::uuid[])$$, '3|1:1|reapplied:-1,reversed:1');
+
+-- Ledger entries are listed by type (they share one timestamp inside this test transaction).
+-- The original package is used up elsewhere before the correction back: production blocks the re-application.
+select tests.login('a0000000-0000-4000-8000-000000000004');
+select tests.expect_ok('ledger: reverse again',
+  $$select public.record_session_outcome('ac000000-0000-4000-8000-000000000021', 'teacher_absent', null, null, null, 'Teacher missing after all', null)$$);
+reset role; select tests.logout();
+update public.payments set sessions_remaining = 0 where id = 'ac000000-0000-4000-8000-000000000011';
+insert into public.payments (id, student_id, amount, currency, status, sessions_included, sessions_remaining, payment_date) values
+  ('ac000000-0000-4000-8000-000000000012', 'ac000000-0000-4000-8000-000000000001', 100, 'USD', 'paid', 5, 5, current_date - 5);
+select tests.login('a0000000-0000-4000-8000-000000000004');
+select tests.expect_value('ledger: re-application to a used-up original package is blocked',
+  $$select public.record_session_outcome('ac000000-0000-4000-8000-000000000021', 'completed', 30, 'present', null, 'Held after all', null) ->> 'package_status'$$, 'blocked');
+reset role; select tests.logout();
+select tests.expect_value('blocked: no balance change on either package, no second usage row, no adjustment',
+  $$select pg_temp.ledger('ac000000-0000-4000-8000-000000000021', array['ac000000-0000-4000-8000-000000000011', 'ac000000-0000-4000-8000-000000000012']::uuid[])
+      || '|' || (select package_status from public.classes where id = 'ac000000-0000-4000-8000-000000000021')$$,
+  '0,5|1:0|reapplied:-1,reversed:1,reversed:1|blocked');
+
+-- Production's own package functions, alongside Academy's: each change is still recorded once.
+insert into public.classes (id, student_id, teacher_id, program_id, class_date, start_time, duration_minutes, timezone, meeting_link, status) values
+  ('ac000000-0000-4000-8000-000000000022', 'ac000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000013', 'c0000000-0000-4000-8000-000000000001',
+   current_setting('t.past_date')::date, (current_setting('t.past_time')::time - interval '40 minutes'), 30, 'Africa/Cairo', 'https://zoom.us/j/12122', 'completed');
+insert into public.attendance (class_id, student_id, teacher_id, status) values
+  ('ac000000-0000-4000-8000-000000000022', 'ac000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000013', 'present');
+select tests.login_as('service_role');
+select tests.expect_value('production function: completion consumes once (already consumed by Academy is fine)',
+  $$select public.try_record_payment_session_usage('ac000000-0000-4000-8000-000000000022', true) ->> 'status'$$, 'already_consumed');
+reset role; select tests.logout();
+update public.classes set status = 'cancelled', cancellation_kind = 'academy' where id = 'ac000000-0000-4000-8000-000000000022';
+select tests.login_as('service_role');
+select tests.expect_value('production function after an Academy reversal reports it, without a second entry',
+  $$select public.try_record_payment_session_usage('ac000000-0000-4000-8000-000000000022', true) -> 'reversal' ->> 'status'$$, 'already_reversed');
+reset role; select tests.logout();
+update public.classes set status = 'completed' where id = 'ac000000-0000-4000-8000-000000000022';
+select tests.login_as('service_role');
+select tests.expect_value('production function after an Academy re-application: already consumed',
+  $$select public.try_record_payment_session_usage('ac000000-0000-4000-8000-000000000022', true) ->> 'status'$$, 'already_consumed');
+reset role; select tests.logout();
+select tests.expect_value('mixed path 4 -> 3 -> 4 -> 3 with one reversal and one re-application recorded',
+  $$select pg_temp.ledger('ac000000-0000-4000-8000-000000000022', array['ac000000-0000-4000-8000-000000000013']::uuid[])$$, '3|1:1|reapplied:-1,reversed:1');
+
+select tests.login('a0000000-0000-4000-8000-000000000003');
+select tests.expect_denied('no API role can call record_payment_session_usage (production access)', 'permission denied',
+  $$select public.record_payment_session_usage('ac000000-0000-4000-8000-000000000022')$$);
+reset role; select tests.logout();
+
+-- Classes page and check-in keep production's roles and restrictions.
+insert into public.classes (id, student_id, teacher_id, program_id, class_date, start_time, duration_minutes, timezone, meeting_link, status) values
+  ('ac000000-0000-4000-8000-000000000023', 'ac000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000013', 'c0000000-0000-4000-8000-000000000001',
+   current_date + 9, '10:00', 30, 'Africa/Cairo', 'https://zoom.us/j/12123', 'live'),
+  ('ac000000-0000-4000-8000-000000000024', 'ac000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000013', 'c0000000-0000-4000-8000-000000000001',
+   current_date + 9, '12:00', 30, 'Africa/Cairo', 'https://zoom.us/j/12124', 'scheduled'),
+  ('ac000000-0000-4000-8000-000000000025', 'ac000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000013', 'c0000000-0000-4000-8000-000000000001',
+   current_setting('t.past_date')::date, (current_setting('t.past_time')::time - interval '80 minutes'), 30, 'Africa/Cairo', 'https://zoom.us/j/12125', 'teacher_absent');
+select tests.login('a0000000-0000-4000-8000-000000000004');
+select tests.expect_denied('a live class cannot be cancelled from the classes page', 'Live or completed classes cannot be cancelled',
+  $$select public.cancel_class_occurrence('ac000000-0000-4000-8000-000000000023', 'test')$$, array['P0001']);
+select tests.expect_denied('a live class cannot be rescheduled from the classes page', 'Live or completed classes cannot be rescheduled',
+  $$select public.reschedule_class_occurrence('ac000000-0000-4000-8000-000000000023', current_date + 10, '10:00', 30, null, 'test')$$, array['P0001']);
+select tests.expect_denied('an academic manager cannot convert trials (admissions roles only)', 'Only admissions roles',
+  $$select public.convert_trial_to_student(gen_random_uuid())$$, array['P0001']);
+reset role; select tests.logout();
+select tests.login('a0000000-0000-4000-8000-000000000003');
+select tests.expect_denied('finance cannot cancel from the classes page', 'Only academic admin roles',
+  $$select public.cancel_class_occurrence('ac000000-0000-4000-8000-000000000024', 'test')$$, array['P0001']);
+reset role; select tests.logout();
+select tests.login('a0000000-0000-4000-8000-000000000002');
+select tests.expect_denied('admissions cannot reschedule from the classes page', 'Only academic admin roles',
+  $$select public.reschedule_class_occurrence('ac000000-0000-4000-8000-000000000024', current_date + 10, '12:00', 30, null, 'test')$$, array['P0001']);
+reset role; select tests.logout();
+select tests.login('a0000000-0000-4000-8000-000000000031');
+select tests.expect_denied('a suspended admin cannot replace schedules', 'Only academic admin roles',
+  $$select public.replace_student_class_schedules('ac000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000013', 'Africa/Cairo', '[{"dayOfWeek":"Monday","startTime":"10:00"}]'::jsonb, current_date, current_date + 7)$$, array['P0001']);
+reset role; select tests.logout();
+select tests.login('a0000000-0000-4000-8000-000000000013');
+select tests.expect_denied('a teacher-absent class cannot be started or ended', 'teacher-absent classes cannot be started',
+  $$select public.update_teacher_class_lifecycle('ac000000-0000-4000-8000-000000000025', 'live', null, null)$$, array['P0001']);
+reset role; select tests.logout();
+select tests.login_as('authenticated');
+select tests.expect_denied('check-in needs a signed-in teacher', 'Teacher session is required',
+  $$select public.update_teacher_class_lifecycle('ac000000-0000-4000-8000-000000000024', 'ready', null, null)$$, array['P0001']);
+reset role; select tests.logout();
+
+-- SQL notification processor: production's in-app processor plus the Academy exclusion.
+insert into public.notification_events (id, event_type, related_entity_type, recipient_id, recipient_role, channel, template_key, payload, scheduled_for, status) values
+  ('ac000000-0000-4000-8000-000000000041', 'class_reminder', 'class', 'a0000000-0000-4000-8000-000000000001', 'admin', 'in_app', 'teacher_class_reminder_10_min', '{}'::jsonb, now() - interval '1 minute', 'pending'),
+  ('ac000000-0000-4000-8000-000000000042', 'class_reminder', 'class', 'a0000000-0000-4000-8000-000000000001', 'admin', 'in_app', 'teacher_class_reminder_10_min', '{}'::jsonb, null, 'pending'),
+  ('ac000000-0000-4000-8000-000000000043', 'class_reminder', 'class', 'a0000000-0000-4000-8000-000000000001', 'admin', 'email', 'teacher_class_reminder_10_min', '{}'::jsonb, now() - interval '1 minute', 'pending'),
+  ('ac000000-0000-4000-8000-000000000044', 'class_reminder', 'class', 'a0000000-0000-4000-8000-000000000001', 'admin', 'whatsapp', 'teacher_class_reminder_10_min', '{}'::jsonb, now() - interval '1 minute', 'pending'),
+  ('ac000000-0000-4000-8000-000000000045', 'academy.session_reminder', 'class', 'a0000000-0000-4000-8000-000000000001', 'admin', 'in_app', 'teacher_class_reminder_10_min', '{}'::jsonb, now() - interval '1 minute', 'pending'),
+  ('ac000000-0000-4000-8000-000000000046', 'class_reminder', 'class', null, 'admin', 'in_app', 'teacher_class_reminder_10_min', '{}'::jsonb, now() - interval '1 minute', 'pending'),
+  ('ac000000-0000-4000-8000-000000000047', 'class_reminder', 'class', 'a0000000-0000-4000-8000-000000000001', 'admin', 'in_app', 'teacher_class_reminder_10_min', '{}'::jsonb, now() + interval '1 hour', 'pending');
+select tests.expect_ok('the SQL processor runs', $$select public.process_scheduled_notification_events(200)$$);
+select tests.expect_value('due in-app events are delivered once (with or without a recipient); everything else is untouched',
+  $$select string_agg(right(e.id::text, 2) || ':' || e.status || ':' || (select count(*) from public.in_app_notifications n where n.event_id = e.id)
+      || ':' || (select count(*) from public.notification_logs l where l.event_id = e.id) || ':' || (e.processed_at is not null), ',' order by e.id)
+    from public.notification_events e where e.id::text like 'ac000000-0000-4000-8000-00000000004%'$$,
+  '41:sent:1:1:true,42:pending:0:0:false,43:pending:0:0:false,44:pending:0:0:false,45:pending:0:0:false,46:sent:1:1:true,47:pending:0:0:false');
+
+-- The compliance check and the full SQL cycle with a class due within two days.
+insert into public.classes (id, student_id, teacher_id, program_id, class_date, start_time, duration_minutes, timezone, meeting_link, status)
+select 'ac000000-0000-4000-8000-000000000026', 'ac000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000013', 'c0000000-0000-4000-8000-000000000001',
+  ((now() + interval '5 minutes') at time zone 'Africa/Cairo')::date, ((now() + interval '5 minutes') at time zone 'Africa/Cairo')::time(0), 30, 'Africa/Cairo', 'https://zoom.us/j/12126', 'scheduled';
+select tests.expect_ok('the compliance check runs with a class due within two days', $$select public.run_teacher_compliance_check()$$);
+select tests.expect_ok('the full SQL notification cycle runs', $$select public.run_dashboard_notification_cycle()$$);
+select tests.expect_value('the due class got its check-in row and the teacher''s in-app reminder reached the teacher''s profile',
+  $$select (select count(*) from public.teacher_session_checkins where class_id = 'ac000000-0000-4000-8000-000000000026') || '|' ||
+      (select count(*) from public.in_app_notifications n join public.notification_events e on e.id = n.event_id
+        where e.related_entity_id = 'ac000000-0000-4000-8000-000000000026' and e.template_key = 'teacher_class_reminder_10_min' and n.recipient_id = 'a0000000-0000-4000-8000-000000000013')$$,
+  '1|1');
+
+-- ===========================================================================
 -- 10. Historical data stays readable and is never priced retroactively
 -- ===========================================================================
 update public.academy_settings set value = jsonb_build_object('date', to_char(current_date, 'YYYY-MM-DD')) where key = 'academy_operations_cutover';
