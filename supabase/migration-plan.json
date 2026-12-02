@@ -136,7 +136,7 @@
     {
       "file": "supabase/migrations/20261201100000_academy_sessions_core.sql",
       "phase": "migration",
-      "sha256": "4ff8359b3ed7f170fc078ac719b106bea0c379eb86d7ac047558d1c31e81e2fe",
+      "sha256": "d863e80cc2c2e2a916888bd829913495ce25ef731cb80f2204eff1ed5f1f9fc7",
       "transaction": true
     },
     {

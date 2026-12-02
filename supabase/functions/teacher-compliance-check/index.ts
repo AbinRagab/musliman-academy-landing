@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { bearerToken, isServiceRoleCaller } from '../_shared/deliveryPolicy.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -33,6 +34,25 @@ serve(async (req) => {
   const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+
+  // A scheduler with the service role key, or an active admin from the dashboard.
+  // It then runs the notification worker with the service role key, so it must
+  // not be open to the anon key or other users.
+  if (!isServiceRoleCaller(req.headers.get('Authorization'), serviceRoleKey)) {
+    const token = bearerToken(req.headers.get('Authorization'));
+    const { data: callerData, error: callerError } = token ? await supabaseAdmin.auth.getUser(token) : { data: { user: null }, error: null };
+    if (callerError || !callerData.user) {
+      return jsonResponse({ error: 'Invalid or expired authorization token.' }, 401);
+    }
+    const { data: callerProfile } = await supabaseAdmin
+      .from('profiles')
+      .select('role, status')
+      .eq('id', callerData.user.id)
+      .maybeSingle();
+    if (!callerProfile || !['super_admin', 'admin', 'academic_manager'].includes(callerProfile.role) || callerProfile.status !== 'active') {
+      return jsonResponse({ error: 'Only active admin accounts can run the compliance check.' }, 403);
+    }
+  }
 
   const { data, error } = await supabaseAdmin.rpc('run_teacher_compliance_check');
 

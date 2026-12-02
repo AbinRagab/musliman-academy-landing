@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { emailProviderConfigured, sendEmailNotification } from '../_shared/providers.ts';
 import { resolveDashboardOrigin, resolveSupportEmail } from '../_shared/emailDelivery.ts';
 import { runAcademyNotificationBatch, type ClaimedAcademyEvent } from '../_shared/academyWorker.ts';
+import { isServiceRoleCaller, readDeliveryPolicy } from '../_shared/deliveryPolicy.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -31,6 +32,12 @@ serve(async (req) => {
 
   if (!supabaseUrl || !serviceRoleKey) {
     return jsonResponse({ error: 'Missing required Supabase Edge Function environment variables.' }, 500);
+  }
+
+  // Trusted callers only: a scheduler or pg_net job, or teacher-compliance-check,
+  // each holding the service role key. The anon key and user sessions are refused.
+  if (!isServiceRoleCaller(req.headers.get('Authorization'), serviceRoleKey)) {
+    return jsonResponse({ error: 'Only trusted server callers may run the notification worker.' }, 403);
   }
 
   const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
@@ -80,9 +87,7 @@ serve(async (req) => {
   // ACADEMY_EMAIL_DELIVERY: 'enabled' sends to everyone; 'allowlist' sends only
   // to ACADEMY_EMAIL_ALLOWLIST (staff test mode; all other emails stay queued);
   // anything else sends nothing.
-  const academyMode = Deno.env.get('ACADEMY_EMAIL_DELIVERY') || 'disabled';
-  const academyAllowlist = (Deno.env.get('ACADEMY_EMAIL_ALLOWLIST') || '')
-    .split(',').map((value) => value.trim().toLowerCase()).filter((value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
+  const { academyMode, allowlist: academyAllowlist } = readDeliveryPolicy((name) => Deno.env.get(name));
   let academy: Record<string, unknown> = { skipped: 'ACADEMY_EMAIL_DELIVERY is not enabled' };
   if (academyMode === 'allowlist' && academyAllowlist.length === 0) {
     academy = { skipped: 'ACADEMY_EMAIL_DELIVERY=allowlist but ACADEMY_EMAIL_ALLOWLIST has no valid address' };

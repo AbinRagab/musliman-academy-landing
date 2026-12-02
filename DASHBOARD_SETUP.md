@@ -122,17 +122,22 @@ TODO: Historical storage RLS still needs a dedicated audit. This Phase 1 patch d
 
 ## Edge Functions
 
-Deploy the account creation and public lead functions:
+Deploy the account creation and notification functions:
 
 ```bash
 npx supabase functions deploy create-user
-npx supabase functions deploy submit-lead
 npx supabase functions deploy teacher-compliance-check
 npx supabase functions deploy process-scheduled-notifications
 npx supabase functions deploy send-notification
 npx supabase functions deploy send-test-notification
 npx supabase functions deploy notification-provider-status
 ```
+
+**Do not deploy `submit-lead` from this branch to production.** Production runs the hardened `submit-lead` v10, built from commit `f7cd8f8` on `security/submit-lead-hardening` (deployed 2026-11-03). The copy in this repository is the older version; deploying it would undo that hardening. Change `submit-lead` only through that branch.
+
+Callers: `process-scheduled-notifications` and `send-notification` accept only the service role key (a scheduler, `pg_net`, or another function); the anon key and user sessions get 403. `teacher-compliance-check` accepts the service role key or an active `super_admin`, `admin` or `academic_manager` session. `send-notification` takes the recipient only from database records (the recipient's profile, or for a student class message that class's student record), never from the event payload.
+
+When `ACADEMY_EMAIL_DELIVERY=allowlist`, every email from these functions, academy or not, goes only to `ACADEMY_EMAIL_ALLOWLIST`, and no WhatsApp message is sent. The provider helpers enforce this as well as the callers.
 
 Supabase provides reserved runtime values such as `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. Do not add service role keys to the Vite app.
 
@@ -227,7 +232,7 @@ select cron.schedule('musliman-academy-email-worker', '* * * * *', $job$
 $job$);
 ```
 
-The existing `pg_cron` jobs (`musliman-dashboard-notification-cycle`, `musliman-process-scheduled-notifications`) only run the SQL processor, which skips academy emails. The function itself does not check who calls it beyond the gateway's JWT verification; a run only processes emails that are already due.
+The existing `pg_cron` jobs (`musliman-dashboard-notification-cycle`, `musliman-process-scheduled-notifications`) only run the SQL processor, which skips academy emails. The function refuses any caller that does not present the service role key, and a run only processes emails that are already due.
 
 ### Staging email procedure (staff mailbox only)
 
@@ -321,7 +326,7 @@ This branch ships without Teacher Training. If Teacher Training is merged later:
 1. Back up, or confirm point-in-time recovery. Apply the six migrations in order (`20261201090000` runs in its own session; the replay tool shows the mode). They need only what is already on origin/main.
 2. Read the notices of the `do $$` blocks: if `free_trials_one_conversion_per_lead` or `payment_session_usage_one_active_per_class` were skipped, clean the duplicates listed by `select public.academy_reconciliation_report();` and create the index by rerunning that block.
 3. Deploy the dashboard build together with the migrations (teacher actions and the CRM call the new RPCs; the older `reschedule_class_occurrence`/`cancel_class_occurrence` keep working and delegate to the new ones).
-4. Deploy `process-scheduled-notifications`, `send-notification` and `create-user`. Set the secrets with `ACADEMY_EMAIL_DELIVERY` unset (off), then schedule the worker.
+4. Deploy `process-scheduled-notifications`, `send-notification` and `create-user` (never `submit-lead`; see Edge Functions). Set the secrets with `ACADEMY_EMAIL_DELIVERY` unset (off), then schedule the worker.
 5. Choose the business settings and enter teacher rates with effective dates (legacy `teachers.hourly_rate` values are listed in Data Review; they are not used automatically because their currency and dates are unknown).
 6. Review Data Review: legacy trials without a calendar session, unlinked trial-like classes, duplicate students per lead, superseded "rescheduled" occurrences, unknown time zones.
 7. Verify with real accounts, test email in `allowlist` mode as above, review the backlog, apply the resend policy Ahmed chose, and only then consider `enabled`.

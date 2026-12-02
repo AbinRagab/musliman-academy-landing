@@ -2078,7 +2078,10 @@ begin
     'academy_event_recipient_email(public.notification_events)',
     'complete_academy_notification(uuid, text, text, text)', 'fail_academy_notification(uuid, text, text, boolean)',
     'academy_record_join(public.classes, text, text, text)', 'academy_assert_can_change_session(public.classes)',
-    'academy_join_window(public.classes)'
+    'academy_join_window(public.classes)',
+    -- The operations policy (package and teacher-pay rules) is read only by the
+    -- functions above as owner; guests get their join window from get_guest_session.
+    'academy_policy(text[])'
   ] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', v_name);
   end loop;

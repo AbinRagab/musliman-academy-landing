@@ -139,8 +139,10 @@ select tests.expect_value('the lead moved to trial_scheduled with the trial teac
 
 select tests.expect_value('the invitation is queued once and reminders are queued for the current version',
   $$select (select count(*) from public.notification_events where related_entity_id = current_setting('t.class1')::uuid and event_type = 'academy.trial_invitation' and status = 'pending')
-      || '|' || (select count(*) from public.notification_events where related_entity_id = current_setting('t.class1')::uuid and event_type = 'academy.session_reminder' and session_version = 1)$$,
-  '1|2');
+      || '|' || ((select count(*) from public.notification_events where related_entity_id = current_setting('t.class1')::uuid and event_type = 'academy.session_reminder' and session_version = 1)
+        -- learner and teacher, for each reminder offset still ahead (depends on the time of day the suite runs)
+        = 2 * (select count(*) from public.classes c, unnest(array[1440, 60]) o where c.id = current_setting('t.class1')::uuid and c.starts_at - make_interval(mins => o) > now()))::text$$,
+  '1|true');
 
 select tests.expect_value('the lead record shows the trial stage and invitation status',
   $$select (public.get_lead_operations('d0000000-0000-4000-8000-000000000001') -> 'trials' -> 0 ->> 'stage') || '|' ||
@@ -178,6 +180,10 @@ select tests.expect_value('the guest landing page shows only what the guest need
 select tests.expect_value('a wrong token reveals nothing', $$select public.get_guest_session(repeat('0', 64)) ->> 'state'$$, 'not_found');
 select tests.expect_denied('anonymous callers cannot read guest links directly', 'permission denied',
   $$select token from public.session_guest_links$$);
+select tests.expect_denied('anonymous callers cannot read the operations policy', 'permission denied',
+  $$select public.academy_policy(array['teacher_pay'])$$);
+select tests.expect_value('the guest page still shows its join window',
+  $$select (s ? 'join_opens_at')::text || '|' || (s ? 'join_closes_at')::text from public.get_guest_session(current_setting('t.token2')) s$$, 'true|true');
 reset role; select tests.logout();
 
 select tests.expect_value('opening or previewing the link recorded nothing',
@@ -798,6 +804,8 @@ reset role; select tests.logout();
 select tests.login('a0000000-0000-4000-8000-000000000002');
 select tests.expect_denied('admissions cannot approve teacher statements', 'Only finance',
   $$select public.approve_teacher_statement(gen_random_uuid(), false)$$);
+select tests.expect_denied('signed-in staff cannot call the operations policy directly', 'permission denied',
+  $$select public.academy_policy(array['teacher_pay'])$$);
 select tests.expect_value('admissions cannot read teacher earnings',
   $$select count(*)::text from public.teacher_earning_entries$$, '0');
 reset role; select tests.logout();

@@ -7,6 +7,7 @@ import {
   sendWhatsAppTemplate,
   type NotificationProfile,
 } from '../_shared/providers.ts';
+import { deliveryBlockReason, isServiceRoleCaller, readDeliveryPolicy } from '../_shared/deliveryPolicy.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -41,6 +42,14 @@ serve(async (req) => {
     return jsonResponse({ error: 'Method not allowed.' }, 405);
   }
 
+  const { supabaseUrl, serviceRoleKey } = requireEnv();
+
+  // Only trusted server code (process-scheduled-notifications,
+  // send-test-notification) calls this function, with the service role key.
+  if (!isServiceRoleCaller(req.headers.get('Authorization'), serviceRoleKey)) {
+    return jsonResponse({ error: 'Only trusted server callers may send notifications.' }, 403);
+  }
+
   let eventId = '';
 
   try {
@@ -54,7 +63,6 @@ serve(async (req) => {
     return jsonResponse({ error: 'event_id is required.' }, 400);
   }
 
-  const { supabaseUrl, serviceRoleKey } = requireEnv();
   const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
@@ -79,6 +87,24 @@ serve(async (req) => {
     return jsonResponse({ success: true, skipped: true, status: event.status });
   }
 
+  // Recipients come only from database records (the recipient's profile, or
+  // for a student class message the class's student record), never from the
+  // event payload.
+  const recipient = await resolveRecipient(supabaseAdmin, event);
+  const payload = (event.payload || {}) as Record<string, unknown>;
+
+  if (event.channel === 'email' || event.channel === 'whatsapp') {
+    const blocked = deliveryBlockReason(
+      readDeliveryPolicy((name) => Deno.env.get(name)),
+      event.channel,
+      event.channel === 'email' ? String(recipient.email || '') : String(recipient.phone || ''),
+    );
+    if (blocked) {
+      // Left pending and untouched: delivery mode, not the event, is the reason.
+      return jsonResponse({ success: true, skipped: true, reason: 'not_allowlisted' });
+    }
+  }
+
   await supabaseAdmin.from('notification_events').update({ status: 'processing' }).eq('id', eventId);
 
   const { data: template, error: templateError } = await supabaseAdmin
@@ -94,17 +120,7 @@ serve(async (req) => {
     return jsonResponse({ error: 'Template not found or inactive.' }, 400);
   }
 
-  const { data: profile } = event.recipient_id
-    ? await supabaseAdmin.from('profiles').select('id, full_name, email, phone, role').eq('id', event.recipient_id).maybeSingle<NotificationProfile>()
-    : { data: null };
-
-  const payload = (event.payload || {}) as Record<string, unknown>;
-  const deliveryProfile = {
-    ...(profile || {}),
-    email: String(payload.recipient_email || profile?.email || ''),
-    phone: String(payload.recipient_phone || profile?.phone || ''),
-    full_name: String(payload.recipient_name || profile?.full_name || event.recipient_role || 'Recipient'),
-  } as NotificationProfile;
+  const deliveryProfile = recipient;
   const message = renderTemplate(String(template.body || ''), payload);
   const subject = renderTemplate(String(template.title || event.event_type || 'Musliman Academy notification'), payload);
 
@@ -139,6 +155,34 @@ serve(async (req) => {
     return jsonResponse({ error: messageText }, 500);
   }
 });
+
+async function resolveRecipient(supabaseAdmin: ReturnType<typeof createClient>, event: Record<string, unknown>): Promise<NotificationProfile> {
+  const { data: profile } = event.recipient_id
+    ? await supabaseAdmin.from('profiles').select('id, full_name, email, phone, role').eq('id', event.recipient_id).maybeSingle<NotificationProfile>()
+    : { data: null };
+
+  let student: { student_name?: string | null; email?: string | null; whatsapp?: string | null; phone?: string | null } | null = null;
+  if (event.recipient_role === 'student' && event.related_entity_type === 'class' && event.related_entity_id) {
+    const { data: classRow } = await supabaseAdmin.from('classes').select('student_id').eq('id', event.related_entity_id).maybeSingle();
+    if (classRow?.student_id) {
+      const { data } = await supabaseAdmin
+        .from('students')
+        .select('student_name, email, whatsapp, phone, profile_id')
+        .eq('id', classRow.student_id)
+        .maybeSingle();
+      // A profile-addressed event must belong to that class's student.
+      if (data && (!event.recipient_id || data.profile_id === event.recipient_id)) student = data;
+    }
+  }
+
+  return {
+    id: String(profile?.id || ''),
+    role: profile?.role || String(event.recipient_role || ''),
+    email: String(profile?.email || student?.email || ''),
+    phone: String(student?.whatsapp || student?.phone || profile?.phone || ''),
+    full_name: String(profile?.full_name || student?.student_name || event.recipient_role || 'Recipient'),
+  };
+}
 
 async function markFailed(supabaseAdmin: ReturnType<typeof createClient>, event: Record<string, unknown>, errorMessage: string) {
   await supabaseAdmin.from('notification_events').update({

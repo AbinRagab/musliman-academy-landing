@@ -1,5 +1,13 @@
 import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { ProviderError } from './emailDelivery.ts';
+import { DeliveryBlockedError, deliveryBlockReason, readDeliveryPolicy } from './deliveryPolicy.ts';
+
+// Last line of defence on every sending path: allowlist (staff test) mode is
+// enforced here as well as by each caller.
+function assertDeliveryAllowed(channel: 'email' | 'whatsapp', address: string) {
+  const reason = deliveryBlockReason(readDeliveryPolicy((name) => Deno.env.get(name)), channel, address);
+  if (reason) throw new DeliveryBlockedError(reason);
+}
 
 export type NotificationProfile = {
   id: string;
@@ -77,6 +85,8 @@ export async function sendEmailNotification(profile: NotificationProfile, subjec
     throw new Error('Recipient email is missing.');
   }
 
+  assertDeliveryAllowed('email', profile.email);
+
   let response: Response;
   try {
     response = await fetch(providerUrl, {
@@ -126,6 +136,8 @@ export async function sendWhatsAppTemplate(
   if (!profile.phone) {
     throw new Error('Recipient WhatsApp phone is missing.');
   }
+
+  assertDeliveryAllowed('whatsapp', profile.phone);
 
   const body = templateName
     ? {
