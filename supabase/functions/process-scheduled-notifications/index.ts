@@ -1,7 +1,7 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { emailProviderConfigured, sendEmailNotification } from '../_shared/providers.ts';
-import { resolveDashboardOrigin, resolveSupportEmail } from '../_shared/emailDelivery.ts';
+import { resolveDashboardOrigin, resolveSupportEmail, safeErrorMessage } from '../_shared/emailDelivery.ts';
 import { runAcademyNotificationBatch, type ClaimedAcademyEvent } from '../_shared/academyWorker.ts';
 import { isServiceRoleCaller, readDeliveryPolicy, serviceCallerEnv } from '../_shared/deliveryPolicy.ts';
 
@@ -19,6 +19,16 @@ function jsonResponse(body: Record<string, unknown>, status = 200) {
 }
 
 serve(async (req) => {
+  try {
+    return await handle(req);
+  } catch (error) {
+    // Never an unexplained 500: report a safe message (no URLs, keys or tokens).
+    console.error('process-scheduled-notifications failed', safeErrorMessage(error));
+    return jsonResponse({ error: safeErrorMessage(error) }, 500);
+  }
+});
+
+async function handle(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders });
   }
@@ -164,4 +174,4 @@ serve(async (req) => {
     results,
     academy,
   });
-});
+}
