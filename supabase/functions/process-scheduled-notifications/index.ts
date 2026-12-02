@@ -80,17 +80,24 @@ async function handle(req: Request): Promise<Response> {
   const results: Array<{ event_id: string; ok: boolean; status: number }> = [];
 
   for (const event of events || []) {
-    const response = await fetch(functionUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${serviceRoleKey}`,
-        apikey: serviceRoleKey,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ event_id: event.id }),
-    });
-
-    results.push({ event_id: event.id, ok: response.ok, status: response.status });
+    // One failed legacy call (for example the platform's function-to-function rate limit)
+    // must not stop the rest of the run, in particular the academy emails below.
+    try {
+      const response = await fetch(functionUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${serviceRoleKey}`,
+          apikey: serviceRoleKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ event_id: event.id }),
+      });
+      await response.body?.cancel();
+      results.push({ event_id: event.id, ok: response.ok, status: response.status });
+    } catch (legacyError) {
+      console.error('legacy notification call failed', safeErrorMessage(legacyError));
+      results.push({ event_id: event.id, ok: false, status: 0 });
+    }
   }
 
   // Academy session emails (trial invitations, reminders, change notices).
