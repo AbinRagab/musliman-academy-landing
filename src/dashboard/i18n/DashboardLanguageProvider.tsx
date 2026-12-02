@@ -1650,6 +1650,7 @@ const arabic: Record<string, string> = {
   "Not set": "غير محدد",
   "Not submitted yet": "لم يُرسل بعد",
   "Note (optional)": "ملاحظة (اختياري)",
+  "Outcome saved, but the package deduction is blocked: the original package has no session left. No balance was changed. It is listed under Operations, Sessions needing a package decision.": "تم حفظ النتيجة، لكن خصم الباقة متوقف: لم يتبقَّ في الباقة الأصلية أي حصة. لم يتغيّر أي رصيد. تظهر الحصة في صفحة العمليات ضمن \"حصص تحتاج قرارًا بشأن الباقة\".",
   "Nothing due": "لا يوجد مستحق",
   "Nothing waiting. Thank you!": "لا يوجد ما ينتظر. شكرًا لك!",
   "Only administrators can change these policies.": "يغيّر المديرون فقط هذه السياسات.",

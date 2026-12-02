@@ -344,12 +344,12 @@ Production was changed directly in the past (no source in the repository). The e
 
 `20261201085000_academy_production_baseline.sql` creates the ledger table, the one-row-per-class rule, `try_record_payment_session_usage`, `reconcile_payment_session_usage` and the role helpers only where they are missing. The role helpers are reconstructed until production's exact definitions are exported.
 
-Owner decisions still open:
+Owner decisions (2026-12-02):
 
-- Replacing a schedule cancels its future classes (Academy) instead of marking them `rescheduled` (production). In Academy, `rescheduled` means the session still takes place, so those classes would keep their reminders and Join links.
-- An outcome correction whose re-application is blocked still records the corrected outcome, with the package marked `blocked`. Production's teacher-completion path refuses the whole action instead.
-- Academy's own `cancel_session` (sessions page) can cancel a live session; only the classes-page action keeps production's live restriction.
-- Once the SQL cycle runs again, the compliance check also queues the older reminders (teacher 10-minute, student 1-hour) for Academy sessions, which have their own reminders.
+- **Replacing a schedule** cancels its superseded future classes (`cancellation_kind = academy`, reason "Recurring schedule replaced.", recorded in the class history) and cancels their pending Academy and legacy reminders. Their guest links show "cancelled" and cannot join. The replacement classes are ordinary scheduled classes.
+- **An outcome correction whose re-application is blocked** (original package used up) saves the corrected outcome, changes no balance and writes no ledger entry, also on retries. The outcome dialog says so, the session shows the package as `blocked`, and Operations lists it under "Sessions needing a package decision". Charging another package would need a separate decision. Teacher completion through check-in keeps production's behaviour.
+- **Live sessions** cannot be cancelled from either the Classes page or the Sessions page; the server refuses both.
+- **Legacy reminders** (teacher 10-minute, student 1-hour from the compliance check) skip Academy sessions: trials, and classes Academy has queued its own emails for. Other classes keep them. Check-in rows and missed-check-in warnings are unchanged. This applies to newly created events only; events already queued are not changed.
 
 ### Rollback
 

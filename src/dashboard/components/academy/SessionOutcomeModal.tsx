@@ -28,19 +28,25 @@ export default function SessionOutcomeModal({ classId, title, sessionType, durat
   const [payable, setPayable] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // The outcome was saved but the package deduction could not be re-applied (original package used up).
+  const [blocked, setBlocked] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
     setError('');
     try {
-      await recordSessionOutcome({
+      const result = await recordSessionOutcome({
         classId, outcome,
         completedMinutes: outcome === 'completed' ? Number(minutes) : null,
         studentAttendance: sessionType === 'regular' && outcome !== 'teacher_absent' ? (outcome === 'completed' ? attendance : 'absent') : null,
         note, reason: mode === 'admin' ? reason : undefined,
         payableMinutesOverride: mode === 'admin' && payable !== '' ? Number(payable) : null,
       });
+      if (result?.package_status === 'blocked') {
+        setBlocked(true);
+        return;
+      }
       onSaved();
     } catch (saveError) {
       setError(toAcademyError(saveError).message);
@@ -84,9 +90,12 @@ export default function SessionOutcomeModal({ classId, title, sessionType, durat
         )}
         <p className="academy-note">{t('A join click is not attendance. Record what actually happened.')}</p>
         {error && <div className="dashboard-inline-error" role="alert">{error}</div>}
+        {blocked && <div className="dashboard-inline-error" role="alert">{t('Outcome saved, but the package deduction is blocked: the original package has no session left. No balance was changed. It is listed under Operations, Sessions needing a package decision.')}</div>}
         <div className="dashboard-form-actions">
-          <ActionButton type="submit" variant="copper" disabled={saving}>{t(saving ? 'Saving...' : 'Save Outcome')}</ActionButton>
-          <ActionButton type="button" variant="secondary" onClick={onClose}>{t('Cancel')}</ActionButton>
+          {blocked
+            ? <ActionButton type="button" variant="copper" onClick={onSaved}>{t('Close')}</ActionButton>
+            : <ActionButton type="submit" variant="copper" disabled={saving}>{t(saving ? 'Saving...' : 'Save Outcome')}</ActionButton>}
+          {!blocked && <ActionButton type="button" variant="secondary" onClick={onClose}>{t('Cancel')}</ActionButton>}
         </div>
       </form>
     </DashboardModal>

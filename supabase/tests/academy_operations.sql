@@ -987,6 +987,96 @@ select tests.expect_value('the due class got its check-in row and the teacher''s
   '1|1');
 
 -- ===========================================================================
+-- 9c. Owner decisions of 2026-12-02
+-- ===========================================================================
+-- Replacing a schedule cancels the superseded future classes with the reason; they cannot be joined and send nothing.
+insert into public.students (id, student_name, program_id, assigned_teacher_id, status, learner_type, timezone, email) values
+  ('ac000000-0000-4000-8000-000000000003', 'Schedule Learner', 'c0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000013', 'active', 'adult', 'Africa/Cairo', 'schedule.learner@test.local');
+select set_config('t.sday', trim(to_char(current_date + 3, 'Day')), true);
+select tests.login('a0000000-0000-4000-8000-000000000004');
+select tests.expect_ok('the first schedule is set',
+  $$select public.replace_student_class_schedules('ac000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000013', 'Africa/Cairo',
+      jsonb_build_array(jsonb_build_object('dayOfWeek', current_setting('t.sday'), 'startTime', '06:00', 'durationMinutes', 30, 'meetingLink', 'https://zoom.us/j/31313')), current_date + 1, current_date + 15)$$);
+select set_config('t.sx', (select id::text from public.classes where student_id = 'ac000000-0000-4000-8000-000000000003' and status = 'scheduled' order by class_date limit 1), true);
+select tests.expect_ok('the first class gets Academy reminders (its meeting link changes)',
+  $$select public.set_session_meeting_link(current_setting('t.sx')::uuid, 'https://zoom.us/j/31314')$$);
+select tests.expect_ok('and a guest link',
+  $$select set_config('t.sxtoken', public.get_session_guest_link(current_setting('t.sx')::uuid), true)$$);
+reset role; select tests.logout();
+insert into public.notification_events (id, event_type, related_entity_type, related_entity_id, recipient_id, recipient_role, channel, template_key, payload, scheduled_for, status)
+values ('ac000000-0000-4000-8000-000000000051', 'class_reminder', 'class', current_setting('t.sx')::uuid, 'a0000000-0000-4000-8000-000000000013', 'teacher', 'in_app',
+  'teacher_class_reminder_10_min', '{}'::jsonb, now() + interval '3 days', 'pending');
+select tests.expect_value('before the replacement the class has pending Academy reminders',
+  $$select (count(*) > 0)::text from public.notification_events where related_entity_id = current_setting('t.sx')::uuid and event_type like 'academy.%' and status = 'pending'$$, 'true');
+
+select tests.login('a0000000-0000-4000-8000-000000000004');
+select tests.expect_ok('the schedule is replaced (new time)',
+  $$select public.replace_student_class_schedules('ac000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000013', 'Africa/Cairo',
+      jsonb_build_array(jsonb_build_object('dayOfWeek', current_setting('t.sday'), 'startTime', '07:00', 'durationMinutes', 30, 'meetingLink', 'https://zoom.us/j/31315')), current_date + 1, current_date + 15)$$);
+reset role; select tests.logout();
+select tests.expect_value('superseded class: cancelled by the academy with the reason, and the reason is in its history',
+  $$select status || '|' || cancellation_kind || '|' || cancellation_reason || '|' ||
+      (select count(*) from public.class_occurrence_events e where e.class_id = c.id and e.event_type = 'cancelled' and e.reason = 'Recurring schedule replaced.')
+    from public.classes c where c.id = current_setting('t.sx')::uuid$$, 'cancelled|academy|Recurring schedule replaced.|1');
+select tests.expect_value('superseded class: no reminder can send (Academy and legacy reminders cancelled with the reason)',
+  $$select (select count(*) from public.notification_events where related_entity_id = current_setting('t.sx')::uuid and status in ('pending', 'processing')) || '|' ||
+      ((select count(*) from public.notification_events where related_entity_id = current_setting('t.sx')::uuid and event_type like 'academy.%'
+        and status = 'cancelled' and cancel_reason = 'Recurring schedule replaced.') > 0)::text || '|' ||
+      (select status || ':' || cancel_reason from public.notification_events where id = 'ac000000-0000-4000-8000-000000000051')$$,
+  '0|true|cancelled:Recurring schedule replaced.');
+select tests.login_as('anon');
+select tests.expect_value('superseded class: the guest page says cancelled', $$select public.get_guest_session(current_setting('t.sxtoken')) ->> 'state'$$, 'cancelled');
+select tests.expect_denied('superseded class: the guest link cannot join', 'CANCELLED', $$select public.guest_join_session(current_setting('t.sxtoken'))$$, array['55000']);
+reset role; select tests.logout();
+select tests.expect_value('replacement classes exist at the new time, scheduled, from the new schedule',
+  $$select (count(*) > 0)::text || '|' || string_agg(distinct c.status::text, ',') || '|' || string_agg(distinct to_char(c.start_time, 'HH24:MI'), ',')
+    from public.classes c join public.class_schedules s on s.id = c.schedule_id
+    where c.student_id = 'ac000000-0000-4000-8000-000000000003' and s.status = 'active'$$, 'true|scheduled|07:00');
+select set_config('t.sy', (select c.id::text from public.classes c join public.class_schedules s on s.id = c.schedule_id
+  where c.student_id = 'ac000000-0000-4000-8000-000000000003' and s.status = 'active' order by c.class_date limit 1), true);
+select tests.login('a0000000-0000-4000-8000-000000000004');
+select tests.expect_ok('a replacement class gets a guest link and Academy reminders',
+  $$select set_config('t.sytoken', public.get_session_guest_link(current_setting('t.sy')::uuid), true), public.set_session_meeting_link(current_setting('t.sy')::uuid, 'https://zoom.us/j/31316')$$);
+reset role; select tests.logout();
+select tests.login_as('anon');
+select tests.expect_value('a replacement class opens for guests (Join opens shortly before it starts)', $$select public.get_guest_session(current_setting('t.sytoken')) ->> 'state'$$, 'not_open');
+reset role; select tests.logout();
+select tests.expect_value('a replacement class has pending Academy reminders',
+  $$select (count(*) > 0)::text from public.notification_events where related_entity_id = current_setting('t.sy')::uuid and event_type like 'academy.%' and status = 'pending'$$, 'true');
+
+-- A blocked deduction is visible to finance with the other package decisions.
+select tests.login('a0000000-0000-4000-8000-000000000003');
+select tests.expect_value('the operations board lists the blocked deduction',
+  $$select (public.academy_ops_overview() -> 'sessions_without_package') @> '[{"class_id": "ac000000-0000-4000-8000-000000000021", "package_status": "blocked"}]'::jsonb$$, 'true');
+reset role; select tests.logout();
+
+-- Live sessions cannot be cancelled from the Sessions action either.
+select tests.login('a0000000-0000-4000-8000-000000000004');
+select tests.expect_denied('a live session cannot be cancelled from the Sessions action', 'Live sessions cannot be cancelled',
+  $$select public.cancel_session('ac000000-0000-4000-8000-000000000023', 'academy', 'test')$$, array['P0001']);
+reset role; select tests.logout();
+
+-- Legacy reminders skip Academy sessions; other classes keep them.
+insert into public.classes (id, student_id, teacher_id, program_id, class_date, start_time, duration_minutes, timezone, meeting_link, status)
+select 'ac000000-0000-4000-8000-000000000027', 'ac000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000012', 'c0000000-0000-4000-8000-000000000001',
+  ((now() + interval '5 minutes') at time zone 'Africa/Cairo')::date, ((now() + interval '5 minutes') at time zone 'Africa/Cairo')::time(0), 30, 'Africa/Cairo', 'https://zoom.us/j/12127', 'scheduled';
+select set_config('musliman.academy_notifications', 'on', true);
+insert into public.notification_events (event_type, related_entity_type, related_entity_id, recipient_role, channel, template_key, payload, scheduled_for, status)
+values ('academy.session_reminder', 'class', 'ac000000-0000-4000-8000-000000000027', 'teacher', 'email', 'academy', '{}'::jsonb, now() - interval '1 hour', 'sent');
+select set_config('musliman.academy_notifications', '', true);
+insert into public.classes (id, lead_id, teacher_id, program_id, class_date, start_time, duration_minutes, timezone, meeting_link, status, session_type)
+select 'ac000000-0000-4000-8000-000000000028', 'd0000000-0000-4000-8000-000000000004', 'b0000000-0000-4000-8000-000000000011', 'c0000000-0000-4000-8000-000000000001',
+  ((now() + interval '5 minutes') at time zone 'Africa/Cairo')::date, ((now() + interval '5 minutes') at time zone 'Africa/Cairo')::time(0), 30, 'Africa/Cairo', 'https://zoom.us/j/12128', 'scheduled', 'trial';
+select tests.expect_ok('the compliance check runs again', $$select public.run_teacher_compliance_check()$$);
+select tests.expect_value('no legacy teacher or student reminder for the Academy class or the trial; the plain class keeps its reminders',
+  $$select (select count(*) from public.notification_events where related_entity_id = 'ac000000-0000-4000-8000-000000000027' and template_key in ('teacher_class_reminder_10_min', 'student_class_reminder_1_hour')) || '|' ||
+      (select count(*) from public.notification_events where related_entity_id = 'ac000000-0000-4000-8000-000000000028' and template_key in ('teacher_class_reminder_10_min', 'student_class_reminder_1_hour')) || '|' ||
+      ((select count(*) from public.notification_events where related_entity_id = 'ac000000-0000-4000-8000-000000000026' and template_key in ('teacher_class_reminder_10_min', 'student_class_reminder_1_hour')) > 0)::text$$,
+  '0|0|true');
+select tests.expect_value('Academy sessions still get their check-in rows',
+  $$select count(*)::text from public.teacher_session_checkins where class_id in ('ac000000-0000-4000-8000-000000000027', 'ac000000-0000-4000-8000-000000000028')$$, '2');
+
+-- ===========================================================================
 -- 10. Historical data stays readable and is never priced retroactively
 -- ===========================================================================
 update public.academy_settings set value = jsonb_build_object('date', to_char(current_date, 'YYYY-MM-DD')) where key = 'academy_operations_cutover';

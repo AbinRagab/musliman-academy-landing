@@ -172,7 +172,7 @@
     {
       "file": "supabase/migrations/20261201150000_academy_production_compat.sql",
       "phase": "migration",
-      "sha256": "abca24b5d82e4b6e9049337adb838d913570b455ddeb1071493393f6a7c16352",
+      "sha256": "f5a8e70e75d16fbe6902e25e85738a07334dc1ed88589f2af0af530b82708818",
       "transaction": true
     }
   ]

@@ -5,6 +5,7 @@ import * as ops from '../../services/academyOpsService';
 import BookTrialModal from './BookTrialModal';
 import EnrollLearnerModal from './EnrollLearnerModal';
 import JoinSessionButton from './JoinSessionButton';
+import SessionOutcomeModal from './SessionOutcomeModal';
 
 vi.mock('../../../lib/supabaseClient', () => ({ supabase: null, isSupabaseConfigured: false, supabaseConfigMessage: '' }));
 vi.mock('../../../shared/services/programsService', () => ({
@@ -20,6 +21,7 @@ vi.mock('../../services/academyOpsService', async (importOriginal) => {
     getLeadOperations: vi.fn(),
     enrollLearner: vi.fn(),
     joinClassSession: vi.fn(),
+    recordSessionOutcome: vi.fn(),
   };
 });
 
@@ -132,5 +134,32 @@ describe('Join button', () => {
     expect(mocked.joinClassSession).toHaveBeenCalledWith('class-1');
     expect(tab.opener).toBeNull();
     open.mockRestore();
+  });
+});
+
+describe('outcome correction', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('saves the corrected outcome and shows a blocked package deduction until the admin closes it', async () => {
+    mocked.recordSessionOutcome.mockResolvedValue({ status: 'completed', changed: true, package_status: 'blocked' });
+    const onSaved = vi.fn();
+    render(<SessionOutcomeModal classId="class-1" title="Class" sessionType="regular" durationMinutes={30} currentStatus="teacher_absent" mode="admin" onClose={vi.fn()} onSaved={onSaved} />);
+    fireEvent.change(screen.getByLabelText('Outcome'), { target: { value: 'completed' } });
+    fireEvent.change(screen.getByLabelText('Reason for this change'), { target: { value: 'Teacher joined late' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Outcome' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/package deduction is blocked/);
+    expect(mocked.recordSessionOutcome).toHaveBeenCalledTimes(1);
+    expect(onSaved).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes straight away when the deduction is not blocked', async () => {
+    mocked.recordSessionOutcome.mockResolvedValue({ status: 'completed', changed: true, package_status: 'deducted' });
+    const onSaved = vi.fn();
+    render(<SessionOutcomeModal classId="class-1" title="Class" sessionType="regular" durationMinutes={30} mode="teacher" onClose={vi.fn()} onSaved={onSaved} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save Outcome' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
