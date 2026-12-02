@@ -719,3 +719,14 @@ begin
   );
 end;
 $$;
+
+-- 9. Access as in production (C1 containment): never wider than the export of 2026-12-02.
+--    The SQL processor, compliance check and cycle are for server code only; schedule replacement needs a session.
+revoke all on function public.process_scheduled_notification_events(integer) from public, anon, authenticated;
+grant execute on function public.process_scheduled_notification_events(integer) to service_role;
+revoke all on function public.run_teacher_compliance_check() from public, anon, authenticated;
+grant execute on function public.run_teacher_compliance_check() to service_role;
+revoke all on function public.run_dashboard_notification_cycle() from public, anon, authenticated;
+grant execute on function public.run_dashboard_notification_cycle() to service_role;
+revoke all on function public.replace_student_class_schedules(uuid, uuid, uuid, text, jsonb, date, date) from public, anon;
+grant execute on function public.replace_student_class_schedules(uuid, uuid, uuid, text, jsonb, date, date) to authenticated, service_role;

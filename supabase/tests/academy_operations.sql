@@ -961,6 +961,19 @@ select tests.expect_value('due in-app events are delivered once (with or without
     from public.notification_events e where e.id::text like 'ac000000-0000-4000-8000-00000000004%'$$,
   '41:sent:1:1:true,42:pending:0:0:false,43:pending:0:0:false,44:pending:0:0:false,45:pending:0:0:false,46:sent:1:1:true,47:pending:0:0:false');
 
+select tests.login('a0000000-0000-4000-8000-000000000001');
+select tests.expect_denied('signed-in users cannot run the SQL processor (production access)', 'permission denied',
+  $$select public.process_scheduled_notification_events(10)$$);
+select tests.expect_denied('signed-in users cannot run the compliance check directly (production access)', 'permission denied',
+  $$select public.run_teacher_compliance_check()$$);
+select tests.expect_denied('signed-in users cannot run the SQL cycle directly (production access)', 'permission denied',
+  $$select public.run_dashboard_notification_cycle()$$);
+reset role; select tests.logout();
+select tests.login_as('anon');
+select tests.expect_denied('anonymous callers cannot replace schedules (production access)', 'permission denied',
+  $$select public.replace_student_class_schedules('ac000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000013', 'Africa/Cairo', '[]'::jsonb, current_date, current_date)$$);
+reset role; select tests.logout();
+
 -- The compliance check and the full SQL cycle with a class due within two days.
 insert into public.classes (id, student_id, teacher_id, program_id, class_date, start_time, duration_minutes, timezone, meeting_link, status)
 select 'ac000000-0000-4000-8000-000000000026', 'ac000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000013', 'c0000000-0000-4000-8000-000000000001',
