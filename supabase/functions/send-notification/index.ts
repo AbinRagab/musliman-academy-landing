@@ -7,7 +7,7 @@ import {
   sendWhatsAppTemplate,
   type NotificationProfile,
 } from '../_shared/providers.ts';
-import { deliveryBlockReason, isServiceRoleCaller, readDeliveryPolicy } from '../_shared/deliveryPolicy.ts';
+import { deliveryBlockReason, isServiceRoleCaller, readDeliveryPolicy, serviceCallerEnv } from '../_shared/deliveryPolicy.ts';
 
 // deno-lint-ignore no-explicit-any
 type AdminClient = SupabaseClient<any, any, any>;
@@ -50,7 +50,7 @@ serve(async (req) => {
 
   // Only trusted server code (process-scheduled-notifications,
   // send-test-notification) calls this function, with the service role key.
-  if (!isServiceRoleCaller(req.headers.get('Authorization'), serviceRoleKey)) {
+  if (!await isServiceRoleCaller(req.headers.get('Authorization'), serviceCallerEnv((name) => Deno.env.get(name), fetch))) {
     return jsonResponse({ error: 'Only trusted server callers may send notifications.' }, 403);
   }
 

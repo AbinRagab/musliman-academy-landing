@@ -1,6 +1,6 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { bearerToken, isServiceRoleCaller } from '../_shared/deliveryPolicy.ts';
+import { bearerToken, isServiceRoleCaller, serviceCallerEnv } from '../_shared/deliveryPolicy.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -38,7 +38,7 @@ serve(async (req) => {
   // A scheduler with the service role key, or an active admin from the dashboard.
   // It then runs the notification worker with the service role key, so it must
   // not be open to the anon key or other users.
-  if (!isServiceRoleCaller(req.headers.get('Authorization'), serviceRoleKey)) {
+  if (!await isServiceRoleCaller(req.headers.get('Authorization'), serviceCallerEnv((name) => Deno.env.get(name), fetch))) {
     const token = bearerToken(req.headers.get('Authorization'));
     const { data: callerData, error: callerError } = token ? await supabaseAdmin.auth.getUser(token) : { data: { user: null }, error: null };
     if (callerError || !callerData.user) {

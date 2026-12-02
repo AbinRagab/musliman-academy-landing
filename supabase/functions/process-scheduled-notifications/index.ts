@@ -3,7 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { emailProviderConfigured, sendEmailNotification } from '../_shared/providers.ts';
 import { resolveDashboardOrigin, resolveSupportEmail } from '../_shared/emailDelivery.ts';
 import { runAcademyNotificationBatch, type ClaimedAcademyEvent } from '../_shared/academyWorker.ts';
-import { isServiceRoleCaller, readDeliveryPolicy } from '../_shared/deliveryPolicy.ts';
+import { isServiceRoleCaller, readDeliveryPolicy, serviceCallerEnv } from '../_shared/deliveryPolicy.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -35,8 +35,8 @@ serve(async (req) => {
   }
 
   // Trusted callers only: a scheduler or pg_net job, or teacher-compliance-check,
-  // each holding the service role key. The anon key and user sessions are refused.
-  if (!isServiceRoleCaller(req.headers.get('Authorization'), serviceRoleKey)) {
+  // each holding the service role key or a secret key. The anon key and user sessions are refused.
+  if (!await isServiceRoleCaller(req.headers.get('Authorization'), serviceCallerEnv((name) => Deno.env.get(name), fetch))) {
     return jsonResponse({ error: 'Only trusted server callers may run the notification worker.' }, 403);
   }
 

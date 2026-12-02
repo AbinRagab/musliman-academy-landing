@@ -19,11 +19,65 @@ export function sameSecret(a: string, b: string): boolean {
   return diff === 0;
 }
 
+export type ServiceCallerEnv = {
+  supabaseUrl: string;
+  // SUPABASE_SERVICE_ROLE_KEY as the function sees it: on projects with the new
+  // API keys this is an sb_secret_ key, not the legacy service-role JWT.
+  serviceRoleKey?: string;
+  // SUPABASE_SECRET_KEYS: a JSON object of named sb_secret_ keys.
+  secretKeysJson?: string;
+  fetch: (input: string, init?: RequestInit) => Promise<Response>;
+};
+
+function jwtRole(token: string): string {
+  const part = token.split('.')[1];
+  if (!part || token.split('.').length !== 3) return '';
+  try {
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '='));
+    const role = JSON.parse(json)?.role;
+    return typeof role === 'string' ? role : '';
+  } catch {
+    return '';
+  }
+}
+
+function projectSecretKeys(env: ServiceCallerEnv): string[] {
+  const keys = [env.serviceRoleKey || ''];
+  try {
+    const parsed = JSON.parse(env.secretKeysJson || '{}');
+    if (parsed && typeof parsed === 'object') keys.push(...Object.values(parsed).filter((v): v is string => typeof v === 'string'));
+  } catch {
+    // Not set or not JSON: only SUPABASE_SERVICE_ROLE_KEY counts.
+  }
+  return keys.filter(Boolean);
+}
+
 // The workers are invoked only by trusted server code (a scheduler, pg_net or
-// another function) holding this project's service role key. The anon key and
-// user sessions pass the gateway's JWT check but are refused here.
-export function isServiceRoleCaller(authorization: string | null | undefined, serviceRoleKey: string | undefined): boolean {
-  return sameSecret(bearerToken(authorization), serviceRoleKey || '');
+// another function) holding this project's service role key or a secret key.
+// The anon key and user sessions pass the gateway's JWT check but are refused.
+// 1. The function's own secret keys are compared directly.
+// 2. A JWT that claims the service_role is confirmed by Auth itself (an admin
+//    lookup of a nil user answers 404 only to a genuine service-role key), so a
+//    forged token fails even if the function is deployed without JWT checks.
+// Nothing else causes a network call.
+export async function isServiceRoleCaller(authorization: string | null | undefined, env: ServiceCallerEnv): Promise<boolean> {
+  const token = bearerToken(authorization);
+  if (!token) return false;
+  if (projectSecretKeys(env).some((key) => sameSecret(token, key))) return true;
+  if (jwtRole(token) !== 'service_role' || !env.supabaseUrl) return false;
+  try {
+    const response = await env.fetch(`${env.supabaseUrl}/auth/v1/admin/users/00000000-0000-0000-0000-000000000000`, {
+      headers: { apikey: token, Authorization: `Bearer ${token}` },
+    });
+    await response.body?.cancel();
+    return response.status === 404 || response.status === 200;
+  } catch {
+    return false;
+  }
+}
+
+export function serviceCallerEnv(get: (name: string) => string | undefined, fetcher: ServiceCallerEnv['fetch']): ServiceCallerEnv {
+  return { supabaseUrl: get('SUPABASE_URL') || '', serviceRoleKey: get('SUPABASE_SERVICE_ROLE_KEY'), secretKeysJson: get('SUPABASE_SECRET_KEYS'), fetch: fetcher };
 }
 
 // ---------------------------------------------------------------------------
