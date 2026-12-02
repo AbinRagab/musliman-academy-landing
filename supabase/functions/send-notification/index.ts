@@ -1,5 +1,5 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {
   renderTemplate,
   sendEmailNotification,
@@ -8,6 +8,10 @@ import {
   type NotificationProfile,
 } from '../_shared/providers.ts';
 import { deliveryBlockReason, isServiceRoleCaller, readDeliveryPolicy } from '../_shared/deliveryPolicy.ts';
+
+// deno-lint-ignore no-explicit-any
+type AdminClient = SupabaseClient<any, any, any>;
+type StudentContact = { student_name: string | null; email: string | null; whatsapp: string | null; phone: string | null; profile_id: string | null };
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -156,12 +160,12 @@ serve(async (req) => {
   }
 });
 
-async function resolveRecipient(supabaseAdmin: ReturnType<typeof createClient>, event: Record<string, unknown>): Promise<NotificationProfile> {
+async function resolveRecipient(supabaseAdmin: AdminClient, event: Record<string, unknown>): Promise<NotificationProfile> {
   const { data: profile } = event.recipient_id
     ? await supabaseAdmin.from('profiles').select('id, full_name, email, phone, role').eq('id', event.recipient_id).maybeSingle<NotificationProfile>()
     : { data: null };
 
-  let student: { student_name?: string | null; email?: string | null; whatsapp?: string | null; phone?: string | null } | null = null;
+  let student: StudentContact | null = null;
   if (event.recipient_role === 'student' && event.related_entity_type === 'class' && event.related_entity_id) {
     const { data: classRow } = await supabaseAdmin.from('classes').select('student_id').eq('id', event.related_entity_id).maybeSingle();
     if (classRow?.student_id) {
@@ -169,7 +173,7 @@ async function resolveRecipient(supabaseAdmin: ReturnType<typeof createClient>, 
         .from('students')
         .select('student_name, email, whatsapp, phone, profile_id')
         .eq('id', classRow.student_id)
-        .maybeSingle();
+        .maybeSingle<StudentContact>();
       // A profile-addressed event must belong to that class's student.
       if (data && (!event.recipient_id || data.profile_id === event.recipient_id)) student = data;
     }
@@ -184,11 +188,11 @@ async function resolveRecipient(supabaseAdmin: ReturnType<typeof createClient>, 
   };
 }
 
-async function markFailed(supabaseAdmin: ReturnType<typeof createClient>, event: Record<string, unknown>, errorMessage: string) {
+async function markFailed(supabaseAdmin: AdminClient, event: Record<string, unknown>, errorMessage: string) {
   await supabaseAdmin.from('notification_events').update({
     status: 'failed',
     processed_at: new Date().toISOString(),
-  }).eq('id', event.id);
+  }).eq('id', String(event.id));
 
   await supabaseAdmin.from('notification_logs').insert({
     event_id: event.id,
