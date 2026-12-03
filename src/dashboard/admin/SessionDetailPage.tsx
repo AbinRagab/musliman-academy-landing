@@ -27,6 +27,7 @@ import {
   type TrialTeacherOption,
 } from '../services/academyOpsService';
 import { formatMoney, guestJoinUrl } from '../services/sessionTime';
+import TeacherSetupStatus from '../components/scheduling/TeacherSetupStatus';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 type Panel = 'reschedule' | 'cancel' | 'reassign' | 'link' | 'outcome' | 'decision' | null;
@@ -374,6 +375,7 @@ export default function SessionDetailPage() {
                 </select>
               </label>
             )}
+            {panel === 'reassign' && form.teacherId && <TeacherSetupStatus teacherId={form.teacherId} programId={s.program_id} />}
             {panel === 'link' && (
               <label><span>{t('Meeting link')}</span><input type="url" value={form.link} onChange={(event) => setForm((current) => ({ ...current, link: event.target.value }))} placeholder="https://zoom.us/j/..." /></label>
             )}

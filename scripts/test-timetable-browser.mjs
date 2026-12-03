@@ -48,7 +48,7 @@ const fixtures = await seedTimetableFixtures(env);
 const admin = await signIn(env, 'ops.admin@demo.test');
 
 // Reruns: release earlier bookings for the two walkthrough leads.
-for (const leadId of [fixtures.leads.maryam, fixtures.leads.fatima]) {
+for (const leadId of [fixtures.leads.maryam, fixtures.leads.fatima, fixtures.leads.noor]) {
   const open = await must(env.service.from('classes').select('id').eq('lead_id', leadId).in('status', ['scheduled', 'rescheduled']), 'open trials');
   for (const row of open) await must(admin.rpc('cancel_session', { p_class_id: row.id, p_kind: 'academy', p_reason: 'Reset for the browser test' }), 'reset');
   await env.service.from('learner_availability').delete().eq('lead_id', leadId);
@@ -269,6 +269,67 @@ await teacher.page.goto(`${base}/dashboard/teacher/timetable?${weekParam}`);
 await teacher.page.locator('.timetable-grid .timetable-event').first().waitFor();
 const teacherRows = await teacher.page.locator('.timetable-grid .timetable-event').allTextContents();
 check('a teacher\'s timetable shows only their own sessions', teacherRows.every((text) => text.includes('Amina Hassan')), teacherRows);
+
+// ---------------------------------------------------------------------------
+console.log('Prepare mode: readiness, manual choice for incomplete teacher data, back to enforced');
+const owner = await session('ops.admin@demo.test');
+await owner.page.goto(`${base}/dashboard/admin/timetable?${weekParam}`);
+await owner.page.getByText('Scheduling rules: enforced').waitFor();
+await owner.page.getByRole('button', { name: 'Switch back to preparation…' }).click();
+await dialog(owner.page).getByRole('button', { name: 'Switch to preparation' }).click();
+await owner.page.getByText('Back in preparation mode. Teacher setup, appointments and guest links are unchanged.').waitFor();
+await owner.page.getByText('Teachers who still need setup').click();
+const readinessText = await owner.page.locator('.scheduling-mode').textContent();
+check('an administrator switches to preparation from the dashboard; readiness names the incomplete teacher and what is missing',
+  readinessText.includes('Hana Ali') && readinessText.includes('No teaching hours recorded'), readinessText.slice(0, 400));
+await owner.page.locator('.timetable-page .dashboard-card').first().screenshot({ path: path.join(shots, '09-scheduling-readiness.png') });
+
+const prep = await session('sara.admissions@demo.test');
+check('staff without the administrator role see no mode switch', await (async () => {
+  await prep.page.goto(`${base}/dashboard/admin/timetable?${weekParam}`);
+  await prep.page.getByText('Scheduling rules: preparation mode').waitFor();
+  return await prep.page.getByRole('button', { name: 'Enforce the rules…' }).count() === 0;
+})());
+await prep.page.goto(`${base}/dashboard/admin/leads?lead=${fixtures.leads.noor}`);
+await prep.page.getByRole('button', { name: 'Book Free Trial' }).click();
+const pw = dialog(prep.page);
+await pw.getByText('Preparation mode').first().waitFor();
+await pw.getByRole('button', { name: 'Continue' }).click();
+await pw.getByRole('button', { name: 'Find teachers' }).click();
+await toDemoWeek(pw);
+await pw.getByText('Confirmed matches').waitFor();
+const manualCard = pw.locator('.eligible-teacher--manual', { hasText: 'Hana Ali' });
+check('confirmed matches come first; the incomplete teacher is a labelled manual choice with what is missing',
+  await pw.locator('.eligible-teachers').first().locator('.eligible-teacher', { hasText: 'Amina Hassan' }).count() === 1
+  && (await manualCard.textContent()).includes('No teaching hours recorded'));
+await manualCard.click();
+await pw.getByText('Teacher availability unconfirmed').waitFor();
+check('no time is offered as free for a teacher without hours', await pw.locator('.slot-picker__week .slot-chip').count() === 0);
+await pw.getByLabel('Date (Europe/London)').fill(fixtures.sunday);
+await pw.getByLabel('Start time (Europe/London)').fill('15:00');
+await pw.getByRole('button', { name: 'Check this time' }).click();
+await pw.getByText('Not a confirmed free slot.').waitFor();
+const manualText = await pw.locator('.manual-time__result').textContent();
+check('the manual time lists exactly what is unconfirmed', manualText.includes('Teacher hours not recorded') && manualText.includes('Learner availability not recorded'), manualText);
+await prep.page.screenshot({ path: path.join(shots, '10-unconfirmed-availability.png') });
+await pw.getByRole('button', { name: 'Use this time (unconfirmed)' }).click();
+await pw.getByRole('button', { name: 'Review booking' }).click();
+await pw.getByText('Booking with unconfirmed details').waitFor();
+check('confirming needs an explicit acknowledgement', await pw.getByRole('button', { name: 'Confirm booking' }).isDisabled());
+await prep.page.screenshot({ path: path.join(shots, '11-unconfirmed-summary.png') });
+await pw.getByLabel('I have confirmed this time with the teacher.').check();
+await pw.getByRole('button', { name: 'Confirm booking' }).click();
+await pw.getByText('Booking confirmed.').waitFor();
+check('a trial with a teacher whose hours are not recorded is booked in preparation mode', true);
+
+await owner.page.reload();
+await owner.page.getByRole('button', { name: 'Enforce the rules…' }).click();
+const enforce = dialog(owner.page);
+check('enforcing with open items needs the acknowledgement', await enforce.getByRole('button', { name: 'Enforce now' }).isDisabled());
+await enforce.getByLabel('I understand: incomplete teachers cannot be booked until their records are complete.').check();
+await enforce.getByRole('button', { name: 'Enforce now' }).click();
+await owner.page.getByText('The scheduling rules are now enforced.').waitFor();
+check('the administrator enforces the rules from the dashboard', true);
 
 await browser.close();
 console.log(`Browser checks passed: ${passed}. Screenshots: ${shots}`);

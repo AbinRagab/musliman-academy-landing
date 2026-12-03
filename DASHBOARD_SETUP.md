@@ -361,10 +361,32 @@ Migration `20261204100000_academy_timetable_availability.sql` adds the weekly ti
 availability and program/language matching. It changes no existing appointment: every class and every legacy
 trial stays visible on the timetable, even for a teacher with no hours or qualifications yet.
 
-### Minimum setup before staff make new bookings
+### Preparation mode, then enforced rules
 
-New bookings (free trials, regular sessions, weekly schedules, reschedules and teacher reassignments) are refused
-by the database until the chosen teacher has all of the following. Existing bookings are not affected.
+The migration installs **preparation mode**. Nothing is blocked by missing teacher data, so bookings keep working
+from the moment the migration is applied, with the current dashboard and with the new one:
+
+- Teacher hours and program/teaching-language qualifications are recorded and shown, but do not block a booking.
+  The booking flow lists **confirmed matches** first, then a labelled **manual choice** for teachers whose setup is
+  incomplete, naming exactly what is missing. A time typed in by staff is checked against both calendars and is
+  never shown as a confirmed free slot; the summary repeats what is unconfirmed and needs an explicit tick.
+- Teacher and learner **double-booking is refused in both modes**.
+- Sidebar → **Timetable** → *Scheduling rules* lists the active teachers who still need a time zone, hours or a
+  qualification, and the upcoming appointments whose teacher would not satisfy the rules.
+
+An **administrator** (super admin or admin) switches to **enforced** from that panel when the data is ready. With
+open items the switch needs an explicit confirmation. Switching back to preparation is always allowed; neither
+switch changes teacher setup, appointments or guest links, and every change is logged
+(`academy_scheduling_mode_history`). The same switch exists as `set_scheduling_mode` for the release kit.
+
+The migration file can be applied again to a database that already has an earlier revision of it (staging): it
+upgrades the functions in place and enters preparation mode.
+
+### Minimum setup before the rules are enforced
+
+Once the rules are enforced, new bookings (free trials, regular sessions, weekly schedules, enrollment schedules,
+reschedules and teacher reassignments) are refused by the database until the chosen teacher has all of the
+following. Existing bookings are not affected.
 
 1. **Teacher time zone and weekly hours** — Teachers → *Teaching Hours and Qualifications* (teacher record,
    "Teaching hours"). Several windows per day are allowed. Until this is saved the teacher shows

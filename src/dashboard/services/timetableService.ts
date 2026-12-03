@@ -114,6 +114,11 @@ export type LearnerSchedulingProfile = {
   active_schedule: Array<{ day_of_week: string; start_time: string; duration_minutes: number; timezone: string; teacher_profile_id: string | null }>;
 };
 
+export type SchedulingMode = 'prepare' | 'enforced';
+
+// What a teacher's setup still lacks.
+export type SetupGap = 'timezone' | 'hours' | 'qualification';
+
 export type EligibleTeacher = {
   id: string;
   profile_id: string | null;
@@ -123,19 +128,78 @@ export type EligibleTeacher = {
   next_slot: string | null;
   program_id: string;
   language_code: string;
+  missing: SetupGap[];
+};
+
+export type IncompleteTeacher = {
+  id: string;
+  profile_id: string | null;
+  full_name: string;
+  timezone: string | null;
+  configured: boolean;
+  missing: SetupGap[];
 };
 
 export type EligibleTeachersResult = {
+  mode: SchedulingMode;
   qualified_count: number;
   configured_count: number;
   with_slot_count: number;
   teachers: EligibleTeacher[];
+  unqualified: IncompleteTeacher[];
+};
+
+// Rules a manually chosen time could not be confirmed against.
+export type UnconfirmedCode =
+  | 'TEACHER_TIMEZONE_MISSING' | 'TEACHER_HOURS_MISSING' | 'TEACHER_NOT_QUALIFIED' | 'OUTSIDE_TEACHER_HOURS' | 'TEACHER_TIME_OFF'
+  | 'LEARNER_AVAILABILITY_UNKNOWN' | 'OUTSIDE_LEARNER_AVAILABILITY';
+
+export type ManualSlotAssessment = {
+  mode: SchedulingMode;
+  starts_at: string;
+  conflict: { kind: 'teacher' | 'learner'; starts_at: string; ends_at: string; timezone: string; session_type: 'trial' | 'regular' } | null;
+  unconfirmed: UnconfirmedCode[];
+  blocking: boolean;
+};
+
+export type ReadinessTeacher = { id: string; full_name: string; timezone: string | null; has_account: boolean; missing: SetupGap[]; upcoming: number };
+
+export type ReadinessAppointment = {
+  appointment_id: string;
+  class_id: string | null;
+  trial_id: string | null;
+  session_type: 'trial' | 'regular';
+  starts_at: string;
+  ends_at: string;
+  timezone: string;
+  teacher_id: string;
+  teacher_name: string | null;
+  learner_name: string | null;
+  program: string | null;
+  problems: string[];
+};
+
+export type SchedulingReadiness = {
+  mode: SchedulingMode;
+  changed_at: string | null;
+  changed_by: string | null;
+  note: string | null;
+  can_change: boolean;
+  window_to: string;
+  active_teachers: number;
+  teachers_ready: number;
+  teachers: ReadinessTeacher[];
+  appointments_to_review: number;
+  appointments: ReadinessAppointment[];
+  history: Array<{ mode: SchedulingMode; previous_mode: SchedulingMode | null; changed_at: string; changed_by: string | null; note: string | null; open_items: { teachers: number; appointments: number } | null }>;
 };
 
 export type SlotSearchResult = {
   teacher_id: string;
   teacher_timezone: string | null;
   teacher_configured: boolean;
+  teacher_missing: SetupGap[];
+  mode: SchedulingMode;
   learner_known: boolean;
   learner_timezone: string | null;
   duration_minutes: number;
@@ -153,9 +217,10 @@ export type RecurringIssue = {
   conflict_class_id: string | null;
   conflict_starts_at: string | null;
   conflict_timezone: string | null;
+  blocking: boolean;
 };
 
-export type RecurringPreview = { occurrences: number; qualified: boolean; issues: RecurringIssue[] };
+export type RecurringPreview = { occurrences: number; mode: SchedulingMode; qualified: boolean; issues: RecurringIssue[] };
 
 export type ScheduleAttention = {
   schedule_id: string;
@@ -297,4 +362,35 @@ export function replaceRecurringSchedule(input: {
     p_schedules: input.schedules.map((row) => ({ dayOfWeek: row.dayOfWeek, startTime: row.startTime, durationMinutes: row.durationMinutes, platform: 'Zoom', meetingLink: row.meetingLink || '' })),
     p_from_date: input.fromDate, p_to_date: input.toDate, p_teaching_language: input.language,
   });
+}
+
+// ---------------------------------------------------------------------------
+// Prepare / enforced
+// ---------------------------------------------------------------------------
+
+export function assessManualSlot(input: {
+  teacherId: string; startsAt: string; durationMinutes: number; programId?: string | null; language?: string | null;
+  studentId?: string | null; leadId?: string | null; excludeClassId?: string | null;
+}) {
+  return rpc<ManualSlotAssessment>('assess_manual_slot', {
+    p_teacher_id: input.teacherId, p_starts_at: input.startsAt, p_duration_minutes: input.durationMinutes,
+    p_program_id: input.programId || null, p_language: input.language || null,
+    p_student_id: input.studentId || null, p_lead_id: input.studentId ? null : input.leadId || null, p_exclude_class_id: input.excludeClassId || null,
+  });
+}
+
+export const getSchedulingReadiness = (weeks = 12) => rpc<SchedulingReadiness>('get_scheduling_readiness', { p_weeks: weeks });
+
+export const setSchedulingMode = (mode: SchedulingMode, note: string, acknowledgeOpenItems: boolean) =>
+  rpc<{ mode: SchedulingMode; changed: boolean }>('set_scheduling_mode', { p_mode: mode, p_note: note || null, p_acknowledge_open_items: acknowledgeOpenItems });
+
+export const getTeacherSetupStatus = (teacherId: string, programId?: string | null, language?: string | null) =>
+  rpc<{ mode: SchedulingMode; teacher_id: string; missing: SetupGap[] }>('get_teacher_setup_status', {
+    p_teacher_id: teacherId, p_program_id: programId || null, p_language: language || null,
+  });
+
+export async function getSchedulingMode(): Promise<SchedulingMode> {
+  if (!supabase) return 'prepare';
+  const { data } = await supabase.from('academy_scheduling_mode').select('mode').maybeSingle();
+  return (data?.mode as SchedulingMode) || 'prepare';
 }

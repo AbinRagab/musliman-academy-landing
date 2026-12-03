@@ -130,7 +130,12 @@ export async function seedTimetableFixtures(env) {
     khadija: await lead('Khadija Rahman', { email: 'khadija.family@demo.test', teaching_language: 'en', timezone: 'Africa/Cairo' }),
     idris: await lead('Idris Mensah', { email: 'idris.family@demo.test', teaching_language: 'en', timezone: 'Africa/Cairo' }),
     fatima: await lead('Fatima Zahra', { email: 'fatima.family@demo.test', teaching_language: 'en', timezone: 'Europe/London' }),
+    noor: await lead('Noor Haddad', { email: 'noor.family@demo.test', teaching_language: 'en', timezone: 'Europe/London' }),
   };
+
+  // These tests check the enforced rules; the prepare-mode checks switch modes themselves.
+  const adminClient = await signIn(env, 'ops.admin@demo.test');
+  await must(adminClient.rpc('set_scheduling_mode', { p_mode: 'enforced', p_note: 'Local test fixtures', p_acknowledge_open_items: true }), 'enforce rules');
 
   let { data: student } = await service.from('students').select('id').eq('student_name', 'Ibrahim Noor').maybeSingle();
   if (!student) {

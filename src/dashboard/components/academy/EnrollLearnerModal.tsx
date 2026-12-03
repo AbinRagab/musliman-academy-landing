@@ -15,6 +15,7 @@ import {
 } from '../../services/academyOpsService';
 import { timezoneOptions } from '../../services/sessionTime';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
+import TeacherSetupStatus from '../scheduling/TeacherSetupStatus';
 
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -232,6 +233,7 @@ export default function EnrollLearnerModal({ lead, trialId, onClose, onEnrolled 
                 {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.full_name}{teacher.id === trial?.teacher_id ? ` (${t('trial teacher')})` : ''}</option>)}
               </select>
             </label>
+            {form.teacher_id && <div className="convert-form-grid__wide"><TeacherSetupStatus teacherId={form.teacher_id} programId={form.program_id || null} /></div>}
             <label><span>{t('Meeting link')}</span><input type="url" value={form.meeting_link} onChange={(event) => set('meeting_link')(event.target.value)} placeholder="https://zoom.us/j/..." /></label>
           </div>
           <div className="academy-schedule-rows">

@@ -80,6 +80,9 @@ insert into public.students (id, profile_id, student_name, program_id, status, l
   ('e5000000-0000-4000-8000-000000000002', null, 'Student Two', 'e3000000-0000-4000-8000-000000000001', 'active', 'adult', 'Africa/Cairo', 'ar'),
   ('e5000000-0000-4000-8000-000000000003', null, 'Student Three', 'e3000000-0000-4000-8000-000000000001', 'active', 'adult', 'Africa/Cairo', 'en');
 
+-- Sections 1-12 check the enforced rules; section 13 switches modes itself.
+update public.academy_scheduling_mode set mode = 'enforced', note = 'test' where id;
+
 -- The next Sunday at least three days ahead, and the weeks after it (Cairo dates).
 select set_config('t.sunA', to_char((current_date + 3) + ((7 - extract(dow from current_date + 3)::integer) % 7), 'YYYY-MM-DD'), true);
 select set_config('t.monA', to_char(current_setting('t.sunA')::date + 1, 'YYYY-MM-DD'), true);
@@ -464,6 +467,153 @@ select tests.expect_value('a window ending at 24:00 offers its last 30-minute sl
   $$select max(to_char((s ->> 'starts_at')::timestamptz at time zone 'America/Los_Angeles', 'HH24:MI'))
     from jsonb_array_elements(public.find_available_slots('e2000000-0000-4000-8000-000000000017', '2027-03-21 07:00+00', '2027-03-22 08:00+00', 30, null, null) -> 'slots') s$$, '23:30');
 reset role; select tests.logout();
+
+-- ===========================================================================
+-- 13. Prepare and enforced modes
+-- ===========================================================================
+insert into auth.users (id, email) values ('e1000000-0000-4000-8000-000000000001', 'tt-admin@test.local');
+insert into public.profiles (id, full_name, email, role, status) values ('e1000000-0000-4000-8000-000000000001', 'TT Admin', 'tt-admin@test.local', 'admin', 'active');
+insert into public.leads (id, full_name, whatsapp, country, program_id, program_name, source, form_type, lead_type, status, email, teaching_language, timezone) values
+  ('e4000000-0000-4000-8000-000000000011', 'Prepare Lead One', '+201000001011', 'Egypt', 'e3000000-0000-4000-8000-000000000001', 'TT Quran Reading', 'website', 'free_trial', 'student', 'new', 'p1@test.local', 'en', 'America/New_York'),
+  ('e4000000-0000-4000-8000-000000000012', 'Prepare Lead Two', '+201000001012', 'Egypt', 'e3000000-0000-4000-8000-000000000001', 'TT Quran Reading', 'website', 'free_trial', 'student', 'new', 'p2@test.local', 'en', 'America/New_York'),
+  ('e4000000-0000-4000-8000-000000000013', 'Prepare Lead No Language', '+201000001013', 'Egypt', 'e3000000-0000-4000-8000-000000000001', 'TT Quran Reading', 'website', 'free_trial', 'student', 'new', null, null, null),
+  ('e4000000-0000-4000-8000-000000000014', 'Enforced Lead No Language', '+201000001014', 'Egypt', 'e3000000-0000-4000-8000-000000000001', 'TT Quran Reading', 'website', 'free_trial', 'student', 'new', null, null, null);
+insert into public.students (id, profile_id, student_name, program_id, status, learner_type, timezone, teaching_language) values
+  ('e5000000-0000-4000-8000-000000000011', null, 'Prepare Student', 'e3000000-0000-4000-8000-000000000001', 'active', 'adult', 'Africa/Cairo', 'en'),
+  ('e5000000-0000-4000-8000-000000000012', null, 'Prepare Student Two', 'e3000000-0000-4000-8000-000000000001', 'active', 'adult', 'Africa/Cairo', 'en');
+select set_config('t.sunP', to_char(current_setting('t.sunA')::date + 35, 'YYYY-MM-DD'), true);
+select set_config('t.monP', to_char(current_setting('t.sunA')::date + 36, 'YYYY-MM-DD'), true);
+
+select tests.login('e1000000-0000-4000-8000-000000000004');
+select tests.expect_denied('an academic manager cannot change the scheduling mode', 'Only administrators',
+  $$select public.set_scheduling_mode('prepare', null, false)$$);
+reset role; select tests.logout();
+select tests.login('e1000000-0000-4000-8000-000000000002');
+select tests.expect_denied('admissions cannot change the scheduling mode', 'Only administrators',
+  $$select public.set_scheduling_mode('prepare', null, false)$$);
+reset role; select tests.logout();
+select tests.login('e1000000-0000-4000-8000-000000000012');
+select tests.expect_denied('a teacher cannot change the scheduling mode', 'Only administrators',
+  $$select public.set_scheduling_mode('prepare', null, false)$$);
+select tests.expect_denied('a teacher cannot read the readiness report', 'Not allowed',
+  $$select public.get_scheduling_readiness(12)$$);
+reset role; select tests.logout();
+select tests.login_as('anon');
+select tests.expect_denied('anonymous callers cannot change the scheduling mode', 'permission denied',
+  $$select public.set_scheduling_mode('prepare', null, false)$$);
+reset role; select tests.logout();
+
+select tests.login('e1000000-0000-4000-8000-000000000001');
+select tests.expect_value('an administrator switches back to prepare',
+  $$select public.set_scheduling_mode('prepare', 'Preparing teacher data', false) ->> 'mode'$$, 'prepare');
+select tests.expect_value('readiness names what each incomplete active teacher lacks',
+  $$select string_agg((t ->> 'full_name') || ':' || (t -> 'missing')::text, '; ' order by t ->> 'full_name') from jsonb_array_elements(public.get_scheduling_readiness(12) -> 'teachers') t
+    where t ->> 'full_name' in ('Dina Teacher', 'Free Text Only')$$,
+  'Dina Teacher:["hours"]; Free Text Only:["hours", "qualification"]');
+reset role; select tests.logout();
+
+select tests.login('e1000000-0000-4000-8000-000000000002');
+select tests.expect_value('prepare: slot search never invents free times for a teacher without hours',
+  $$select (r ->> 'mode') || ' ' || (r ->> 'teacher_configured') || ' ' || jsonb_array_length(r -> 'slots') || ' ' || (r -> 'teacher_missing')::text
+    from public.find_available_slots('e2000000-0000-4000-8000-000000000014', tests.week(current_setting('t.sunP')), tests.week(current_setting('t.sunP')) + interval '7 days', 30) r$$,
+  'prepare false 0 ["hours"]');
+select tests.expect_value('prepare: matching lists confirmed teachers, and incomplete ones with what is missing',
+  $$select (r ->> 'mode') || ' | ' || (select string_agg((t ->> 'full_name') || '=' || (t ->> 'configured'), ',' order by t ->> 'full_name') from jsonb_array_elements(r -> 'teachers') t
+      where t ->> 'full_name' in ('Amal Teacher', 'Dina Teacher')) || ' | ' ||
+    (select string_agg((t ->> 'full_name') || ':' || (t -> 'missing')::text, ',') from jsonb_array_elements(r -> 'unqualified') t where t ->> 'full_name' = 'Free Text Only')
+    from public.find_eligible_teachers('e3000000-0000-4000-8000-000000000001', 'en', tests.week(current_setting('t.sunP')), tests.week(current_setting('t.sunP')) + interval '7 days', 30) r$$,
+  'prepare | Amal Teacher=true,Dina Teacher=false | Free Text Only:["hours", "qualification"]');
+select tests.expect_value('prepare: a manual time lists exactly what is unconfirmed and does not block',
+  $$select (r -> 'unconfirmed')::text || ' ' || (r ->> 'blocking') from public.assess_manual_slot('e2000000-0000-4000-8000-000000000018',
+      (current_setting('t.sunP') || ' 12:00')::timestamp at time zone 'Africa/Cairo', 30, 'e3000000-0000-4000-8000-000000000001', 'en', null, 'e4000000-0000-4000-8000-000000000011') r$$,
+  '["TEACHER_HOURS_MISSING", "TEACHER_NOT_QUALIFIED", "LEARNER_AVAILABILITY_UNKNOWN"] false');
+select tests.expect_ok('prepare: a trial with a teacher whose hours are not set up is booked',
+  $$select set_config('t.prepTrial', public.book_trial_session('e4000000-0000-4000-8000-000000000011', 'e2000000-0000-4000-8000-000000000014', 'e3000000-0000-4000-8000-000000000001',
+      current_setting('t.sunP')::date, '10:00', 'America/New_York', 30, null, null, 'tt-prep-trial-1', 'en') ->> 'class_id', true)$$);
+select tests.expect_ok('prepare: a lead with no teaching language on record can still be booked (as with the current dashboard)',
+  $$select public.book_trial_session('e4000000-0000-4000-8000-000000000013', 'e2000000-0000-4000-8000-000000000018', 'e3000000-0000-4000-8000-000000000001',
+      current_setting('t.monP')::date, '15:00', 'Africa/Cairo', 30, null, null, 'tt-prep-nolang', null)$$);
+select tests.expect_value('prepare: the manual check reports the teacher conflict and blocks',
+  $$select (r -> 'conflict' ->> 'kind') || ' ' || (r ->> 'blocking') from public.assess_manual_slot('e2000000-0000-4000-8000-000000000014',
+      (current_setting('t.sunP') || ' 10:15')::timestamp at time zone 'America/New_York', 30, 'e3000000-0000-4000-8000-000000000001', 'en', null, 'e4000000-0000-4000-8000-000000000012') r$$,
+  'teacher true');
+select tests.expect_denied('prepare: teacher double-booking is still refused', 'TEACHER_CONFLICT',
+  $$select public.book_trial_session('e4000000-0000-4000-8000-000000000012', 'e2000000-0000-4000-8000-000000000014', 'e3000000-0000-4000-8000-000000000001',
+      current_setting('t.sunP')::date, '10:15', 'America/New_York', 30, null, null, 'tt-prep-trial-2', 'en')$$, array['P0001']);
+select tests.expect_ok('prepare: a trial can be rescheduled with a teacher whose hours are not set up',
+  $$select public.reschedule_session(current_setting('t.prepTrial')::uuid, current_setting('t.sunP')::date, '11:00', 'America/New_York', 30, null, 'family asked', null)$$);
+reset role; select tests.logout();
+
+select tests.login('e1000000-0000-4000-8000-000000000004');
+select tests.expect_ok('prepare: a regular session with an unqualified teacher without hours is booked',
+  $$select set_config('t.prepReg', public.book_regular_session('e5000000-0000-4000-8000-000000000011', 'e2000000-0000-4000-8000-000000000018', 'e3000000-0000-4000-8000-000000000001',
+      'en', current_setting('t.sunP')::date, '12:00', 'Africa/Cairo', 30, null, 'tt-prep-reg-1') ->> 'class_id', true)$$);
+select tests.expect_denied('prepare: learner double-booking is still refused', 'STUDENT_CONFLICT',
+  $$select public.book_regular_session('e5000000-0000-4000-8000-000000000011', 'e2000000-0000-4000-8000-000000000014', 'e3000000-0000-4000-8000-000000000001',
+      'en', current_setting('t.sunP')::date, '12:15', 'Africa/Cairo', 30, null, 'tt-prep-reg-2')$$, array['P0001']);
+select tests.expect_ok('prepare: the teacher can be changed to one whose hours are not set up',
+  $$select public.reassign_session_teacher(current_setting('t.prepReg')::uuid, 'e2000000-0000-4000-8000-000000000014', 'cover')$$);
+select tests.expect_value('prepare: the weekly preview lists the unconfirmed dates as non-blocking',
+  $$select string_agg(distinct (i ->> 'problem') || '/' || (i ->> 'blocking'), ',') from jsonb_array_elements(public.preview_recurring_schedule('e5000000-0000-4000-8000-000000000011',
+      'e2000000-0000-4000-8000-000000000014', 'e3000000-0000-4000-8000-000000000001', 'en', 'America/New_York',
+      '[{"dayOfWeek":"Monday","startTime":"09:00","durationMinutes":30}]'::jsonb, current_setting('t.monP')::date, current_setting('t.monP')::date + 20) -> 'issues') i$$,
+  'AVAILABILITY_NOT_CONFIGURED/false');
+select tests.expect_ok('prepare: a weekly schedule with a teacher whose hours are not set up is saved',
+  $$select public.replace_student_class_schedules('e5000000-0000-4000-8000-000000000011', 'e3000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000014',
+      'America/New_York', '[{"dayOfWeek":"Monday","startTime":"09:00","durationMinutes":30}]'::jsonb, current_setting('t.monP')::date, current_setting('t.monP')::date + 20, 'en')$$);
+select tests.expect_denied('prepare: a weekly schedule that collides on a date is still refused with that date', 'RECURRING_CONFLICT: ' || current_setting('t.monP') || ' 09:00',
+  $$select public.replace_student_class_schedules('e5000000-0000-4000-8000-000000000012', 'e3000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000014',
+      'America/New_York', '[{"dayOfWeek":"Monday","startTime":"09:00","durationMinutes":30}]'::jsonb, current_setting('t.monP')::date, current_setting('t.monP')::date + 20, 'en')$$, array['P0001']);
+reset role; select tests.logout();
+select tests.expect_value('prepare: enrollment schedule generation accepts a teacher whose hours are not set up',
+  $$select (public.academy_materialize_student_schedule('e5000000-0000-4000-8000-000000000011', current_setting('t.monP')::date, current_setting('t.monP')::date + 20) >= 0)::text$$, 'true');
+
+select tests.login('e1000000-0000-4000-8000-000000000001');
+select tests.expect_value('readiness lists the upcoming appointments that need review, with the reason',
+  $$select string_agg(distinct (a ->> 'learner_name') || ':' || (a -> 'problems')::text, '; ' order by (a ->> 'learner_name') || ':' || (a -> 'problems')::text) from jsonb_array_elements(public.get_scheduling_readiness(12) -> 'appointments') a
+    where a ->> 'learner_name' in ('Prepare Lead One', 'Prepare Lead No Language')$$,
+  'Prepare Lead No Language:["AVAILABILITY_NOT_CONFIGURED", "TEACHER_NOT_QUALIFIED"]; Prepare Lead One:["AVAILABILITY_NOT_CONFIGURED"]');
+select tests.expect_denied('enforcing with open items needs an explicit confirmation', 'READINESS_OPEN_ITEMS',
+  $$select public.set_scheduling_mode('enforced', null, false)$$, array['P0001']);
+select tests.expect_value('with the confirmation the administrator enforces the rules',
+  $$select public.set_scheduling_mode('enforced', 'Owner approved', true) ->> 'mode'$$, 'enforced');
+reset role; select tests.logout();
+
+select tests.login('e1000000-0000-4000-8000-000000000002');
+select tests.expect_denied('enforced: the same teacher without hours is refused', 'AVAILABILITY_NOT_CONFIGURED',
+  $$select public.book_trial_session('e4000000-0000-4000-8000-000000000012', 'e2000000-0000-4000-8000-000000000014', 'e3000000-0000-4000-8000-000000000001',
+      current_setting('t.sunP')::date, '13:00', 'America/New_York', 30, null, null, 'tt-enf-trial', 'en')$$, array['P0001']);
+select tests.expect_denied('enforced: a lead without a teaching language is refused', 'LANGUAGE_REQUIRED',
+  $$select public.book_trial_session('e4000000-0000-4000-8000-000000000014', 'e2000000-0000-4000-8000-000000000011', 'e3000000-0000-4000-8000-000000000001',
+      current_setting('t.sunP')::date, '17:00', 'Africa/Cairo', 30, null, null, 'tt-enf-nolang', null)$$, array['22023']);
+select tests.expect_value('enforced: the manual check blocks on the missing hours',
+  $$select (r ->> 'blocking') || ' ' || coalesce(r ->> 'conflict', 'no-conflict') from public.assess_manual_slot('e2000000-0000-4000-8000-000000000014',
+      (current_setting('t.sunP') || ' 13:00')::timestamp at time zone 'America/New_York', 30, 'e3000000-0000-4000-8000-000000000001', 'en', null, 'e4000000-0000-4000-8000-000000000012') r$$,
+  'true no-conflict');
+select tests.expect_denied('enforced: rescheduling with a teacher without hours is refused', 'AVAILABILITY_NOT_CONFIGURED',
+  $$select public.reschedule_session(current_setting('t.prepTrial')::uuid, current_setting('t.sunP')::date, '11:30', 'America/New_York', 30, null, 'again', null)$$, array['P0001']);
+reset role; select tests.logout();
+select tests.expect_denied('enforced: enrollment schedule generation is refused for a teacher without hours', 'RECURRING_CONFLICT',
+  $$select public.academy_materialize_student_schedule('e5000000-0000-4000-8000-000000000011', current_setting('t.monP')::date, current_setting('t.monP')::date + 20)$$, array['P0001']);
+
+select set_config('t.beforeSwitch', (select count(*) || '/' || (select count(*) from public.teacher_weekly_availability) || '/' || (select count(*) from public.teacher_program_languages)
+  from public.classes), true);
+select tests.login('e1000000-0000-4000-8000-000000000001');
+select tests.expect_value('switching back to prepare is always allowed',
+  $$select public.set_scheduling_mode('prepare', 'Back to preparation', false) ->> 'mode'$$, 'prepare');
+select tests.expect_value('every change is logged with who and the open items',
+  $$select string_agg(h ->> 'mode', ',') || ' ' || (public.get_scheduling_readiness(12) -> 'history' -> 1 -> 'open_items' ->> 'teachers' is not null)::text
+    from jsonb_array_elements(public.get_scheduling_readiness(12) -> 'history') h$$, 'prepare,enforced,prepare true');
+reset role; select tests.logout();
+select tests.expect_value('switching modes changed no appointment, teacher hours or qualification',
+  $$select (select count(*) || '/' || (select count(*) from public.teacher_weekly_availability) || '/' || (select count(*) from public.teacher_program_languages) from public.classes)$$,
+  current_setting('t.beforeSwitch'));
+select tests.login('e1000000-0000-4000-8000-000000000002');
+select tests.expect_ok('back in prepare: the same booking goes through again',
+  $$select public.book_trial_session('e4000000-0000-4000-8000-000000000012', 'e2000000-0000-4000-8000-000000000014', 'e3000000-0000-4000-8000-000000000001',
+      current_setting('t.sunP')::date, '13:00', 'America/New_York', 30, null, null, 'tt-enf-trial', 'en')$$);
+reset role; select tests.logout();
+update public.academy_scheduling_mode set mode = 'enforced' where id;
 
 -- ===========================================================================
 -- 12. Who sees what

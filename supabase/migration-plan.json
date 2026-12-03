@@ -178,7 +178,7 @@
     {
       "file": "supabase/migrations/20261204100000_academy_timetable_availability.sql",
       "phase": "migration",
-      "sha256": "4cba41134931a50dd57b499e20b0f0ddae21645c9751dc45df27055929d60e54",
+      "sha256": "18d8f20900dd22770e92e834e6b851f43f2886e4933fc5ccc475e760a7d0081d",
       "transaction": true
     }
   ]

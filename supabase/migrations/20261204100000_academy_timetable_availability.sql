@@ -19,6 +19,12 @@
 -- * Bookings are serialized per teacher and per learner with transaction
 --   advisory locks, so two concurrent bookings cannot both pass.
 -- * Existing appointments are never changed or hidden by this migration.
+-- * The migration installs PREPARE mode: hours and qualifications are recorded
+--   and shown but do not block bookings until an administrator switches to
+--   enforced (set_scheduling_mode). Double-booking is refused in both modes.
+-- * Re-runnable: applying this file to a database that already has an earlier
+--   revision of it upgrades that database in place (staging) without touching
+--   appointments, teacher setup or guest links.
 -- Requires the Academy Operations migrations (20261201085000..20261201150000).
 
 -- ---------------------------------------------------------------------------
@@ -177,6 +183,51 @@ as $$ select public.academy_has_role(array['super_admin', 'admin', 'academic_man
 create or replace function public.academy_can_book()
 returns boolean language sql stable security definer set search_path = public, pg_temp
 as $$ select public.academy_can_manage_trials() or public.academy_can_manage_classes() or public.academy_can_enroll(); $$;
+
+-- ---------------------------------------------------------------------------
+-- 2b. Scheduling rules mode: prepare, then enforced
+-- ---------------------------------------------------------------------------
+
+-- prepare (the state this migration installs): teacher hours, program and
+--   teaching-language qualifications are recorded, shown and checked, but do
+--   not block a booking; staff make an explicit manual choice instead.
+-- enforced: they block every booking entry point.
+-- Teacher and learner double-booking is refused in both modes. Only an
+-- administrator changes the mode (set_scheduling_mode), and every change is
+-- logged. A missing row means prepare.
+create table if not exists public.academy_scheduling_mode (
+  id boolean primary key default true check (id),
+  mode text not null default 'prepare' check (mode in ('prepare', 'enforced')),
+  changed_by uuid references public.profiles(id) on delete set null,
+  changed_at timestamptz not null default now(),
+  note text
+);
+insert into public.academy_scheduling_mode (id, mode, note) values (true, 'prepare', 'Installed by the timetable migration')
+on conflict (id) do nothing;
+
+create table if not exists public.academy_scheduling_mode_history (
+  id uuid primary key default gen_random_uuid(),
+  mode text not null check (mode in ('prepare', 'enforced')),
+  previous_mode text,
+  changed_by uuid references public.profiles(id) on delete set null,
+  changed_at timestamptz not null default now(),
+  note text,
+  open_items jsonb
+);
+
+alter table public.academy_scheduling_mode enable row level security;
+alter table public.academy_scheduling_mode_history enable row level security;
+revoke all on table public.academy_scheduling_mode, public.academy_scheduling_mode_history from public, anon, authenticated;
+grant select on table public.academy_scheduling_mode, public.academy_scheduling_mode_history to authenticated;
+drop policy if exists "Signed-in users read the scheduling mode" on public.academy_scheduling_mode;
+create policy "Signed-in users read the scheduling mode" on public.academy_scheduling_mode for select to authenticated using (true);
+drop policy if exists "Administrators read scheduling mode history" on public.academy_scheduling_mode_history;
+create policy "Administrators read scheduling mode history" on public.academy_scheduling_mode_history for select to authenticated
+  using (public.academy_has_role(array['super_admin', 'admin']));
+
+create or replace function public.academy_scheduling_enforced()
+returns boolean language sql stable security definer set search_path = public, pg_temp
+as $$ select coalesce((select m.mode = 'enforced' from public.academy_scheduling_mode m where m.id), false); $$;
 
 -- ---------------------------------------------------------------------------
 -- 3. Time ranges
@@ -547,9 +598,31 @@ as $$
   );
 $$;
 
+-- What a teacher's setup still lacks: 'timezone', 'hours' (no weekly window and
+-- no extra window from today on) and 'qualification' (for this program and
+-- language; with no program, no qualification at all). Empty when complete.
+create or replace function public.academy_teacher_setup_missing(p_teacher_id uuid, p_program_id uuid default null, p_language text default null)
+returns text[]
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select array_remove(array[
+    case when t.timezone is null or not public.academy_valid_timezone(t.timezone) then 'timezone' end,
+    case when not exists (select 1 from public.teacher_weekly_availability w where w.teacher_id = t.id)
+      and not exists (select 1 from public.teacher_availability_exceptions e where e.teacher_id = t.id and e.kind = 'extra' and e.exception_date >= current_date - 1)
+      then 'hours' end,
+    case when p_program_id is null and not exists (select 1 from public.teacher_program_languages q where q.teacher_id = t.id) then 'qualification'
+      when p_program_id is not null and not public.academy_teacher_qualified(t.id, p_program_id, p_language) then 'qualification' end
+  ], null)
+  from public.teachers t where t.id = p_teacher_id;
+$$;
+
 -- Everything a new booking must satisfy, in the order staff would fix it.
 -- p_language null with p_require_language false accepts any qualified language
 -- (enrollment of a learner whose language was never recorded).
+-- In prepare mode only the active teacher and the two calendars are checked.
 create or replace function public.academy_assert_bookable(
   p_teacher_id uuid, p_program_id uuid, p_language text, p_student_id uuid, p_lead_id uuid,
   p_starts_at timestamptz, p_duration integer, p_exclude_class_id uuid, p_require_language boolean default true
@@ -570,14 +643,19 @@ begin
      or exists (select 1 from public.profiles p where p.id = v_teacher.profile_id and p.status <> 'active') then
     raise exception 'Select an active teacher.' using errcode = '22023';
   end if;
+  if p_language is not null and not exists (select 1 from public.teaching_languages where code = p_language and active) then
+    raise exception 'Unknown teaching language: %.', p_language using errcode = '22023';
+  end if;
+  if not public.academy_scheduling_enforced() then
+    perform public.academy_assert_teacher_free(p_teacher_id, p_starts_at, p_duration, p_exclude_class_id);
+    perform public.academy_assert_learner_free(p_student_id, p_lead_id, p_starts_at, p_duration, p_exclude_class_id);
+    return;
+  end if;
   if p_program_id is null then
     raise exception 'PROGRAM_REQUIRED: Choose the program first.' using errcode = '22023';
   end if;
   if p_language is null and p_require_language then
     raise exception 'LANGUAGE_REQUIRED: Choose the teaching language first.' using errcode = '22023';
-  end if;
-  if p_language is not null and not exists (select 1 from public.teaching_languages where code = p_language and active) then
-    raise exception 'Unknown teaching language: %.', p_language using errcode = '22023';
   end if;
   if not public.academy_teacher_qualified(p_teacher_id, p_program_id, p_language) then
     select coalesce(p.full_name, v_teacher.full_name) into v_name from public.profiles p where p.id = v_teacher.profile_id;
@@ -795,6 +873,8 @@ begin
     'teacher_id', v_teacher.id,
     'teacher_timezone', v_teacher.timezone,
     'teacher_configured', v_ranges is not null,
+    'teacher_missing', to_jsonb(array_remove(public.academy_teacher_setup_missing(v_teacher.id), 'qualification')),
+    'mode', case when public.academy_scheduling_enforced() then 'enforced' else 'prepare' end,
     'learner_known', v_learner is not null,
     'learner_timezone', v_learner_tz,
     'duration_minutes', p_duration_minutes,
@@ -862,13 +942,24 @@ begin
       from qualified q
     )
     select jsonb_build_object(
+      'mode', case when public.academy_scheduling_enforced() then 'enforced' else 'prepare' end,
       'qualified_count', (select count(*) from ranked),
       'configured_count', (select count(*) from ranked where configured),
       'with_slot_count', (select count(*) from ranked where next_slot is not null),
       'teachers', coalesce((select jsonb_agg(jsonb_build_object(
           'id', r.id, 'profile_id', r.profile_id, 'full_name', r.full_name, 'timezone', r.timezone, 'configured', r.configured, 'next_slot', r.next_slot,
-          'program_id', p_program_id, 'language_code', p_language
-        ) order by r.next_slot nulls last, r.full_name) from ranked r), '[]'::jsonb)
+          'program_id', p_program_id, 'language_code', p_language, 'missing', to_jsonb(public.academy_teacher_setup_missing(r.id, p_program_id, p_language))
+        ) order by r.next_slot nulls last, r.full_name) from ranked r), '[]'::jsonb),
+      -- Active teachers not set up for this program and language: offered only
+      -- as a labelled manual choice while the academy is in prepare mode.
+      'unqualified', coalesce((select jsonb_agg(jsonb_build_object(
+          'id', t.id, 'profile_id', t.profile_id, 'full_name', coalesce(p.full_name, t.full_name), 'timezone', t.timezone,
+          'configured', public.academy_teacher_available_ranges(t.id, p_from, p_to) is not null,
+          'missing', to_jsonb(public.academy_teacher_setup_missing(t.id, p_program_id, p_language))
+        ) order by coalesce(p.full_name, t.full_name))
+        from public.teachers t left join public.profiles p on p.id = t.profile_id
+        where coalesce(t.status, 'active') = 'active' and (p.id is null or p.status = 'active')
+          and not exists (select 1 from ranked r where r.id = t.id)), '[]'::jsonb)
     )
   );
 end;
@@ -1640,7 +1731,8 @@ begin
     raise exception 'A reason is required to reschedule.' using errcode = '22023';
   end if;
 
-  if v_class.teacher_id is not null and (v_starts_at, v_duration) is distinct from (v_class.starts_at, v_class.duration_minutes) then
+  if v_class.teacher_id is not null and (v_starts_at, v_duration) is distinct from (v_class.starts_at, v_class.duration_minutes)
+     and public.academy_scheduling_enforced() then
     perform public.academy_assert_teacher_hours(v_class.teacher_id, v_starts_at, v_duration);
   end if;
   perform public.academy_assert_teacher_free(v_class.teacher_id, v_starts_at, v_duration, v_class.id);
@@ -1812,9 +1904,9 @@ begin
   )
   select o.d, o.s, o.duration,
     case
-      when v_hours is null then 'AVAILABILITY_NOT_CONFIGURED'
       when tb.class_id is not null or tb.starts_at is not null then 'TEACHER_CONFLICT'
       when lb.starts_at is not null then 'STUDENT_CONFLICT'
+      when v_hours is null then 'AVAILABILITY_NOT_CONFIGURED'
       when not v_hours @> tstzrange(o.s, o.s + make_interval(mins => o.duration), '[)') then
         case when coalesce(v_weekly @> tstzrange(o.s, o.s + make_interval(mins => o.duration), '[)'), false) then 'TEACHER_TIME_OFF' else 'OUTSIDE_TEACHER_HOURS' end
     end,
@@ -1868,9 +1960,10 @@ begin
 
   return jsonb_build_object(
     'occurrences', v_occurrences,
+    'mode', case when public.academy_scheduling_enforced() then 'enforced' else 'prepare' end,
     'qualified', public.academy_teacher_qualified(p_teacher_id, p_program_id, p_teaching_language),
     'issues', coalesce((select jsonb_agg(jsonb_build_object('class_date', i.class_date, 'starts_at', i.starts_at, 'duration_minutes', i.duration_minutes,
-        'problem', i.problem, 'conflict_class_id', i.conflict_class_id, 'conflict_starts_at', i.conflict_starts_at, 'conflict_timezone', i.conflict_timezone) order by i.starts_at)
+        'problem', i.problem, 'blocking', i.problem in ('TEACHER_CONFLICT', 'STUDENT_CONFLICT') or public.academy_scheduling_enforced(), 'conflict_class_id', i.conflict_class_id, 'conflict_starts_at', i.conflict_starts_at, 'conflict_timezone', i.conflict_timezone) order by i.starts_at)
       from public.academy_schedule_occurrence_issues(p_student_id, p_teacher_id, p_timezone, p_schedules, p_from_date, p_to_date) i), '[]'::jsonb)
   );
 end;
@@ -1960,6 +2053,7 @@ declare
   v_timezone text := coalesce(nullif(p_timezone, ''), 'Africa/Cairo');
   v_issue record;
   v_issue_count integer;
+  v_enforced boolean;
 begin
   if not public.current_user_has_role(array['super_admin', 'admin', 'academic_manager']) then
     raise exception 'Only academic admin roles can replace student schedules.';
@@ -2015,10 +2109,12 @@ begin
   end if;
 
   -- Teacher eligibility, then every occurrence, before anything is written.
-  if v_language is null then
+  -- In prepare mode only calendar conflicts block; hours and qualification do not.
+  v_enforced := public.academy_scheduling_enforced();
+  if v_language is null and v_enforced then
     raise exception 'LANGUAGE_REQUIRED: Choose the teaching language first.' using errcode = '22023';
   end if;
-  if not public.academy_teacher_qualified(v_teacher_id, p_program_id, v_language) then
+  if v_enforced and not public.academy_teacher_qualified(v_teacher_id, p_program_id, v_language) then
     raise exception 'TEACHER_NOT_QUALIFIED: % is not set up to teach % in %.',
       coalesce((select full_name from public.profiles where id = p_teacher_profile_id), 'This teacher'),
       coalesce((select name from public.programs where id = p_program_id), 'this program'),
@@ -2027,10 +2123,12 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended('academy-teacher-slot:' || v_teacher_id::text, 0));
   select count(*) into v_issue_count
-  from public.academy_schedule_occurrence_issues(p_student_id, v_teacher_id, v_timezone, p_schedules, greatest(p_from_date, current_date), p_to_date);
+  from public.academy_schedule_occurrence_issues(p_student_id, v_teacher_id, v_timezone, p_schedules, greatest(p_from_date, current_date), p_to_date) i
+  where v_enforced or i.problem in ('TEACHER_CONFLICT', 'STUDENT_CONFLICT');
   if v_issue_count > 0 then
     select * into v_issue
-    from public.academy_schedule_occurrence_issues(p_student_id, v_teacher_id, v_timezone, p_schedules, greatest(p_from_date, current_date), p_to_date)
+    from public.academy_schedule_occurrence_issues(p_student_id, v_teacher_id, v_timezone, p_schedules, greatest(p_from_date, current_date), p_to_date) i
+    where v_enforced or i.problem in ('TEACHER_CONFLICT', 'STUDENT_CONFLICT')
     limit 1;
     perform public.academy_raise_schedule_issue(v_issue.starts_at, v_issue.problem, v_issue.conflict_starts_at, v_issue.conflict_timezone, v_timezone, v_issue_count);
   end if;
@@ -2201,7 +2299,7 @@ begin
   if v_ids is null then
     return 0;
   end if;
-  if not public.academy_teacher_qualified(v_teacher_id, v_student.program_id, v_student.teaching_language) then
+  if public.academy_scheduling_enforced() and not public.academy_teacher_qualified(v_teacher_id, v_student.program_id, v_student.teaching_language) then
     raise exception 'TEACHER_NOT_QUALIFIED: The permanent teacher is not set up to teach this program%.',
       case when v_student.teaching_language is null then '' else ' in ' || coalesce((select name_en from public.teaching_languages where code = v_student.teaching_language), v_student.teaching_language) end
       using errcode = 'P0001', hint = v_teacher_id::text;
@@ -2209,6 +2307,9 @@ begin
 
   update public.class_schedules set teaching_language = coalesce(teaching_language, v_student.teaching_language) where id = any(v_ids);
   v_count := public.academy_materialize_schedules(v_ids, p_from, p_to);
+  if not public.academy_scheduling_enforced() then
+    return v_count;
+  end if;
 
   select c.starts_at, c.timezone, public.academy_teacher_hours_problem(c.teacher_id, c.starts_at, c.duration_minutes) as problem
   into v_bad
@@ -2255,6 +2356,232 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
+-- 12b. Prepare / enforced: manual choices, readiness and the switch
+-- ---------------------------------------------------------------------------
+
+-- A time staff typed in themselves. Never reports a time as confirmed free: it
+-- lists every rule that could not be confirmed, and the conflict (teacher or
+-- learner, without the other learner's details) that would refuse it.
+-- blocking: a conflict, or (in enforced mode) any teacher-side gap.
+create or replace function public.assess_manual_slot(
+  p_teacher_id uuid, p_starts_at timestamptz, p_duration_minutes integer,
+  p_program_id uuid default null, p_language text default null,
+  p_student_id uuid default null, p_lead_id uuid default null, p_exclude_class_id uuid default null
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_duration interval;
+  v_slot tstzrange;
+  v_scope record;
+  v_missing text[];
+  v_problem text;
+  v_learner tstzmultirange;
+  v_unconfirmed text[] := array[]::text[];
+  v_conflict jsonb;
+  v_enforced boolean := public.academy_scheduling_enforced();
+begin
+  if not public.academy_can_book() then
+    raise exception 'Not allowed.' using errcode = '42501';
+  end if;
+  if p_teacher_id is null or p_starts_at is null then
+    raise exception 'Choose a teacher, a date and a time.' using errcode = '22023';
+  end if;
+  if coalesce(p_duration_minutes, 0) not between 10 and 240 then
+    raise exception 'Duration must be between 10 and 240 minutes.' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.teachers where id = p_teacher_id) then
+    raise exception 'Teacher not found.' using errcode = 'P0002';
+  end if;
+  v_duration := make_interval(mins => p_duration_minutes);
+  v_slot := tstzrange(p_starts_at, p_starts_at + v_duration, '[)');
+  select * into v_scope from public.academy_learner_scope(p_student_id, p_lead_id);
+
+  select jsonb_build_object('kind', case when a.teacher_id = p_teacher_id then 'teacher' else 'learner' end,
+      'starts_at', a.starts_at, 'ends_at', a.ends_at, 'timezone', a.timezone, 'session_type', a.session_type)
+  into v_conflict
+  from public.academy_appointments(p_starts_at - interval '1 day', p_starts_at + v_duration + interval '1 day') a
+  where a.active and (p_exclude_class_id is null or a.class_id is distinct from p_exclude_class_id)
+    and a.starts_at < p_starts_at + v_duration and p_starts_at < a.ends_at
+    and (a.teacher_id = p_teacher_id
+      or ((p_student_id is not null or p_lead_id is not null)
+        and (a.student_id = any(v_scope.student_ids)
+          or (a.lead_id = any(v_scope.lead_ids) and (p_student_id is null or a.student_id is null or a.student_id = any(v_scope.student_ids))))))
+  order by (a.teacher_id = p_teacher_id) desc, a.starts_at
+  limit 1;
+
+  v_missing := public.academy_teacher_setup_missing(p_teacher_id, p_program_id, p_language);
+  if 'timezone' = any(v_missing) then v_unconfirmed := array_append(v_unconfirmed, 'TEACHER_TIMEZONE_MISSING'); end if;
+  if 'hours' = any(v_missing) then v_unconfirmed := array_append(v_unconfirmed, 'TEACHER_HOURS_MISSING'); end if;
+  if p_program_id is not null and 'qualification' = any(v_missing) then v_unconfirmed := array_append(v_unconfirmed, 'TEACHER_NOT_QUALIFIED'); end if;
+  if not ('timezone' = any(v_missing) or 'hours' = any(v_missing)) then
+    v_problem := public.academy_teacher_hours_problem(p_teacher_id, p_starts_at, p_duration_minutes);
+    if v_problem is not null then
+      v_unconfirmed := array_append(v_unconfirmed, case when v_problem = 'AVAILABILITY_NOT_CONFIGURED' then 'TEACHER_HOURS_MISSING' else v_problem end);
+    end if;
+  end if;
+  if p_student_id is not null or p_lead_id is not null then
+    v_learner := public.academy_learner_available_ranges(p_student_id, p_lead_id, p_starts_at - interval '1 day', p_starts_at + v_duration + interval '1 day');
+    if v_learner is null then
+      v_unconfirmed := array_append(v_unconfirmed, 'LEARNER_AVAILABILITY_UNKNOWN');
+    elsif not v_learner @> v_slot then
+      v_unconfirmed := array_append(v_unconfirmed, 'OUTSIDE_LEARNER_AVAILABILITY');
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'mode', case when v_enforced then 'enforced' else 'prepare' end,
+    'starts_at', p_starts_at,
+    'conflict', v_conflict,
+    'unconfirmed', to_jsonb(v_unconfirmed),
+    'blocking', v_conflict is not null
+      or (v_enforced and v_unconfirmed && array['TEACHER_TIMEZONE_MISSING', 'TEACHER_HOURS_MISSING', 'TEACHER_NOT_QUALIFIED', 'OUTSIDE_TEACHER_HOURS', 'TEACHER_TIME_OFF'])
+  );
+end;
+$$;
+
+-- One teacher's setup against a program and language, for screens that pick a
+-- teacher from a plain list (teacher change, enrollment).
+create or replace function public.get_teacher_setup_status(p_teacher_id uuid, p_program_id uuid default null, p_language text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if not public.academy_can_book() then
+    raise exception 'Not allowed.' using errcode = '42501';
+  end if;
+  return jsonb_build_object(
+    'mode', case when public.academy_scheduling_enforced() then 'enforced' else 'prepare' end,
+    'teacher_id', p_teacher_id,
+    'missing', coalesce(to_jsonb(public.academy_teacher_setup_missing(p_teacher_id, p_program_id, p_language)), '[]'::jsonb)
+  );
+end;
+$$;
+
+-- What still has to be prepared before the rules are enforced: active
+-- teachers with no time zone, no hours or no qualification at all, and
+-- upcoming appointments whose teacher would not satisfy the rules for them.
+create or replace function public.get_scheduling_readiness(p_weeks integer default 12)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_mode public.academy_scheduling_mode%rowtype;
+  v_is_admin boolean := public.academy_has_role(array['super_admin', 'admin']);
+  v_to timestamptz := now() + make_interval(days => 7 * least(greatest(coalesce(p_weeks, 12), 1), 46));
+begin
+  if not (public.academy_can_book() or public.academy_can_manage_teacher_hours()) then
+    raise exception 'Not allowed.' using errcode = '42501';
+  end if;
+  select * into v_mode from public.academy_scheduling_mode where id;
+
+  return (
+    with teachers as (
+      select t.id, coalesce(p.full_name, t.full_name) as full_name, t.timezone, t.profile_id,
+        public.academy_teacher_setup_missing(t.id) as missing
+      from public.teachers t left join public.profiles p on p.id = t.profile_id
+      where coalesce(t.status, 'active') = 'active' and (p.id is null or p.status = 'active')
+    ),
+    appts as (
+      select a.*, array_remove(array[
+          public.academy_teacher_hours_problem(a.teacher_id, a.starts_at, a.duration_minutes),
+          case when a.program_id is null then 'PROGRAM_MISSING'
+            when not public.academy_teacher_qualified(a.teacher_id, a.program_id, a.teaching_language) then 'TEACHER_NOT_QUALIFIED' end
+        ], null) as problems
+      from public.academy_appointments(now(), v_to) a
+      where a.active and a.teacher_id is not null and a.starts_at >= now()
+    ),
+    review as (
+      select a.*, coalesce(tp.full_name, t.full_name) as teacher_name,
+        coalesce(s.student_name, l.full_name) as learner_name, pr.name as program
+      from appts a
+      join public.teachers t on t.id = a.teacher_id
+      left join public.profiles tp on tp.id = t.profile_id
+      left join public.students s on s.id = a.student_id
+      left join public.leads l on l.id = a.lead_id
+      left join public.programs pr on pr.id = a.program_id
+      where cardinality(a.problems) > 0
+    )
+    select jsonb_build_object(
+      'mode', coalesce(v_mode.mode, 'prepare'),
+      'changed_at', v_mode.changed_at,
+      'changed_by', (select full_name from public.profiles where id = v_mode.changed_by),
+      'note', v_mode.note,
+      'can_change', v_is_admin,
+      'window_to', v_to,
+      'active_teachers', (select count(*) from teachers),
+      'teachers_ready', (select count(*) from teachers where cardinality(missing) = 0),
+      'teachers', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'full_name', t.full_name, 'timezone', t.timezone,
+          'has_account', t.profile_id is not null, 'missing', to_jsonb(t.missing),
+          'upcoming', (select count(*) from appts a where a.teacher_id = t.id)) order by t.full_name)
+        from teachers t where cardinality(t.missing) > 0), '[]'::jsonb),
+      'appointments_to_review', (select count(*) from review),
+      'appointments', coalesce((select jsonb_agg(jsonb_build_object('appointment_id', r.appointment_id, 'class_id', r.class_id, 'trial_id', r.trial_id,
+          'session_type', r.session_type, 'starts_at', r.starts_at, 'ends_at', r.ends_at, 'timezone', r.timezone, 'teacher_id', r.teacher_id,
+          'teacher_name', r.teacher_name, 'learner_name', r.learner_name, 'program', r.program, 'problems', to_jsonb(r.problems)) order by r.starts_at)
+        from (select * from review order by starts_at limit 300) r), '[]'::jsonb),
+      'history', case when v_is_admin then coalesce((select jsonb_agg(jsonb_build_object('mode', h.mode, 'previous_mode', h.previous_mode, 'changed_at', h.changed_at,
+          'changed_by', (select full_name from public.profiles where id = h.changed_by), 'note', h.note, 'open_items', h.open_items) order by h.changed_at desc)
+        from (select * from public.academy_scheduling_mode_history order by changed_at desc limit 10) h), '[]'::jsonb) else '[]'::jsonb end
+    )
+  );
+end;
+$$;
+
+-- The explicit administrator decision. Enforcing while items are still open
+-- needs p_acknowledge_open_items; going back to prepare is always allowed.
+-- Nothing else changes: teacher setup, appointments, guest links and the
+-- double-booking rule stay exactly as they are.
+create or replace function public.set_scheduling_mode(p_mode text, p_note text default null, p_acknowledge_open_items boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_current public.academy_scheduling_mode%rowtype;
+  v_readiness jsonb;
+  v_open jsonb;
+begin
+  if not public.academy_has_role(array['super_admin', 'admin']) then
+    raise exception 'Only administrators can change the scheduling rules.' using errcode = '42501';
+  end if;
+  if p_mode not in ('prepare', 'enforced') then
+    raise exception 'Choose prepare or enforced.' using errcode = '22023';
+  end if;
+  insert into public.academy_scheduling_mode (id, mode) values (true, 'prepare') on conflict (id) do nothing;
+  select * into v_current from public.academy_scheduling_mode where id for update;
+  if v_current.mode = p_mode then
+    return jsonb_build_object('mode', p_mode, 'changed', false);
+  end if;
+
+  v_readiness := public.get_scheduling_readiness(12);
+  v_open := jsonb_build_object('teachers', jsonb_array_length(v_readiness -> 'teachers'), 'appointments', (v_readiness ->> 'appointments_to_review')::integer);
+  if p_mode = 'enforced' and ((v_open ->> 'teachers')::integer > 0 or (v_open ->> 'appointments')::integer > 0) and not coalesce(p_acknowledge_open_items, false) then
+    raise exception 'READINESS_OPEN_ITEMS: % active teacher(s) still need setup and % upcoming appointment(s) need review. Confirm to enforce anyway.',
+      v_open ->> 'teachers', v_open ->> 'appointments' using errcode = 'P0001';
+  end if;
+
+  update public.academy_scheduling_mode
+  set mode = p_mode, changed_by = auth.uid(), changed_at = now(), note = nullif(btrim(coalesce(p_note, '')), '')
+  where id;
+  insert into public.academy_scheduling_mode_history (mode, previous_mode, changed_by, note, open_items)
+  values (p_mode, v_current.mode, auth.uid(), nullif(btrim(coalesce(p_note, '')), ''), v_open);
+  return jsonb_build_object('mode', p_mode, 'changed', true, 'open_items', v_open);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- 13. Access
 -- ---------------------------------------------------------------------------
 
@@ -2287,7 +2614,8 @@ begin
     'academy_schedule_occurrence_issues(uuid, uuid, text, jsonb, date, date)',
     'academy_materialize_schedules(uuid[], date, date)',
     'academy_raise_schedule_issue(timestamptz, text, timestamptz, text, text, integer)',
-    'academy_materialize_student_schedule(uuid, date, date)'
+    'academy_materialize_student_schedule(uuid, date, date)',
+    'academy_teacher_setup_missing(uuid, uuid, text)'
   ] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', v_name);
   end loop;
@@ -2312,7 +2640,12 @@ begin
     'reassign_session_teacher(uuid, uuid, text)',
     'preview_recurring_schedule(uuid, uuid, uuid, text, text, jsonb, date, date)',
     'replace_student_class_schedules(uuid, uuid, uuid, text, jsonb, date, date, text)',
-    'list_schedule_attention()'
+    'list_schedule_attention()',
+    'academy_scheduling_enforced()',
+    'assess_manual_slot(uuid, timestamptz, integer, uuid, text, uuid, uuid, uuid)',
+    'get_scheduling_readiness(integer)',
+    'get_teacher_setup_status(uuid, uuid, text)',
+    'set_scheduling_mode(text, text, boolean)'
   ] loop
     execute format('revoke all on function public.%s from public, anon', v_name);
     execute format('grant execute on function public.%s to authenticated', v_name);

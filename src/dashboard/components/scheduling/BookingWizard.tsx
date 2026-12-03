@@ -19,9 +19,11 @@ import {
   weekStartInZone,
   zonedParts,
 } from '../../services/schedulingTime';
+import { gapsAsUnconfirmed, setupGapLabels, unconfirmedLabels } from './schedulingLabels';
 import {
   bookRegularSession,
   findEligibleTeachers,
+  getSchedulingMode,
   getLearnerSchedulingProfile,
   listTeachingLanguages,
   previewRecurringSchedule,
@@ -30,7 +32,10 @@ import {
   type EligibleTeachersResult,
   type LearnerSchedulingProfile,
   type RecurringPreview,
+  type SchedulingMode,
+  type SetupGap,
   type TeachingLanguage,
+  type UnconfirmedCode,
 } from '../../services/timetableService';
 
 export type BookingMode = 'trial' | 'regular' | 'recurring' | 'reschedule';
@@ -53,7 +58,8 @@ export type RescheduleTarget = {
 };
 
 type Step = 'learner' | 'program' | 'teacher' | 'slot' | 'summary' | 'done';
-type ChosenTeacher = { id: string; profile_id: string | null; full_name: string; timezone: string | null };
+// manual: chosen from the incomplete-setup list (prepare mode); missing says what.
+type ChosenTeacher = { id: string; profile_id: string | null; full_name: string; timezone: string | null; missing?: SetupGap[]; manual?: boolean };
 
 const stepOrder: Step[] = ['learner', 'program', 'teacher', 'slot', 'summary'];
 const stepLabels: Record<Step, string> = {
@@ -124,6 +130,10 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
   const [busy, setBusy] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [result, setResult] = useState<{ classId: string | null; created: boolean; count?: number } | null>(null);
+  const [schedulingMode, setSchedulingMode] = useState<SchedulingMode | null>(null);
+  const [acknowledged, setAcknowledged] = useState(false);
+
+  useEffect(() => { getSchedulingMode().then(setSchedulingMode).catch(() => setSchedulingMode(null)); }, []);
 
   useEffect(() => {
     listTeachingLanguages().then(setLanguages).catch(() => setLanguages([]));
@@ -206,6 +216,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
       }
     }
     if (next === 'slot') setPicked([]);
+    if (next === 'summary') setAcknowledged(false);
     setStep(next);
   }
 
@@ -280,6 +291,15 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
     { key: 'Learner', zone: learnerZone || null },
   ], locale) : [];
   const learnerName = profile?.full_name || session?.learner_name || '';
+  const manualTeachers = eligible ? [...eligible.teachers.filter((item) => !item.configured), ...(eligible.unqualified || [])] : [];
+  // Everything the summary must repeat before staff confirm.
+  const summaryUnconfirmed: UnconfirmedCode[] = [...new Set([
+    ...(teacher?.manual ? gapsAsUnconfirmed(teacher.missing || []) : []),
+    ...picked.flatMap((slot) => slot.unconfirmed || []),
+  ])];
+  const needsAcknowledgement = summaryUnconfirmed.some((code) => !code.startsWith('LEARNER') && code !== 'OUTSIDE_LEARNER_AVAILABILITY') || picked.some((slot) => slot.manual);
+  const blockingIssues = preview ? preview.issues.filter((issue) => issue.blocking !== false) : [];
+  const unconfirmedIssues = preview ? preview.issues.filter((issue) => issue.blocking === false) : [];
 
   return (
     <DashboardModal title={titles[mode]} subtitle={learnerName} onClose={onClose} wide>
@@ -291,6 +311,11 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
         ))}
       </ol>
 
+      {schedulingMode === 'prepare' && (
+        <p className="scheduling-mode-banner" role="note">
+          <strong>{t('Preparation mode')}</strong>: {t('teacher hours and program–language qualifications are shown but do not block bookings yet. Double-booking is always refused.')}
+        </p>
+      )}
       {error && <div className="dashboard-inline-error" role="alert">{error}</div>}
 
       {step === 'learner' && (
@@ -380,11 +405,15 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
                   <ActionButton type="button" variant="ghost" onClick={() => goTo('program')}>{t('Change criteria')}</ActionButton>
                 </div>
               )}
+              {eligible.mode === 'prepare' && <h4 className="eligible-teachers__heading">{t('Confirmed matches')}</h4>}
+              {eligible.mode === 'prepare' && !eligible.teachers.some((item) => item.configured) && (
+                <p className="academy-muted">{t('No teacher has complete records for this program and language yet. Use a manual choice below.')}</p>
+              )}
               <ul className="eligible-teachers">
-                {eligible.teachers.map((item) => (
+                {eligible.teachers.filter((item) => eligible.mode !== 'prepare' || item.configured).map((item) => (
                   <li key={item.id}>
                     <button type="button" className={`eligible-teacher${teacher?.id === item.id ? ' is-selected' : ''}`} disabled={!item.configured}
-                      onClick={() => { setTeacher(item); setStep('slot'); setPicked([]); }}>
+                      onClick={() => { setTeacher({ ...item, manual: false }); setStep('slot'); setPicked([]); }}>
                       <strong>{item.full_name}</strong>
                       <span>{programName || ''} · {languageName(item.language_code)} · {item.timezone || t('No time zone')}</span>
                       <span>
@@ -397,6 +426,25 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
                   </li>
                 ))}
               </ul>
+              {eligible.mode === 'prepare' && manualTeachers.length > 0 && (
+                <section className="eligible-teachers--manual" aria-label={t('Manual choice: teacher setup incomplete')}>
+                  <h4 className="eligible-teachers__heading">{t('Manual choice: teacher setup incomplete')}</h4>
+                  <p className="academy-muted">{t('These teachers can be booked while the academy is preparing, but their records do not confirm the items listed. You choose the time; the summary repeats what is unconfirmed.')}</p>
+                  <ul className="eligible-teachers">
+                    {manualTeachers.map((item) => (
+                      <li key={item.id}>
+                        <button type="button" className={`eligible-teacher eligible-teacher--manual${teacher?.id === item.id ? ' is-selected' : ''}`}
+                          onClick={() => { setTeacher({ ...item, manual: true }); setStep('slot'); setPicked([]); }}>
+                          <strong>{item.full_name}</strong>
+                          <span>{item.timezone || t('No time zone')}</span>
+                          <span className="eligible-teacher__unconfirmed">{t('Unconfirmed')}: {item.missing.map((gap) => t(setupGapLabels[gap])).join(' · ')}</span>
+                        </button>
+                        <Link to={`/dashboard/admin/teachers/${item.id}#availability`}>{t('Complete setup')}</Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
             </>
           )}
           <div className="dashboard-form-actions">
@@ -440,6 +488,9 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
             multiple={mode === 'recurring'}
             refreshKey={refreshKey}
             onTeacherSetup={() => window.open(`/dashboard/admin/teachers/${teacher.id}#availability`, '_blank')}
+            programId={mode === 'reschedule' ? session?.program_id || null : programId}
+            language={mode === 'reschedule' ? null : teachingLanguage}
+            teacherGaps={teacher.manual ? (teacher.missing || []).filter((gap) => gap === 'qualification') : []}
           />
           <div className="dashboard-form-actions">
             <ActionButton type="button" variant="copper" disabled={!picked.length} onClick={() => goTo('summary')}>{t('Review booking')}</ActionButton>
@@ -492,11 +543,20 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
           </dl>
 
           {mode === 'recurring' && (
-            !preview ? <div className="dashboard-loading" role="status">{t('Checking every date')}</div> : preview.issues.length ? (
+            !preview ? <div className="dashboard-loading" role="status">{t('Checking every date')}</div> : blockingIssues.length ? (
               <div className="dashboard-inline-error" role="alert">
-                <strong>{t('{{count}} of {{total}} dates cannot be booked. Nothing will be saved until every date fits.', { count: preview.issues.length, total: preview.occurrences })}</strong>
+                <strong>{t('{{count}} of {{total}} dates cannot be booked. Nothing will be saved until every date fits.', { count: blockingIssues.length, total: preview.occurrences })}</strong>
                 <ul>
-                  {preview.issues.slice(0, 10).map((issue) => (
+                  {blockingIssues.slice(0, 10).map((issue) => (
+                    <li key={issue.starts_at}>{issue.class_date} {formatTime(issue.starts_at, scheduleZone, locale)} ({scheduleZone}): {t(issueLabels[issue.problem] || issue.problem)}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : unconfirmedIssues.length ? (
+              <div className="unconfirmed-panel" role="status">
+                <strong>{t('{{count}} of {{total}} dates are not confirmed by the teacher\'s records (allowed in preparation mode). No date clashes with another booking.', { count: unconfirmedIssues.length, total: preview.occurrences })}</strong>
+                <ul>
+                  {unconfirmedIssues.slice(0, 5).map((issue) => (
                     <li key={issue.starts_at}>{issue.class_date} {formatTime(issue.starts_at, scheduleZone, locale)} ({scheduleZone}): {t(issueLabels[issue.problem] || issue.problem)}</li>
                   ))}
                 </ul>
@@ -504,7 +564,21 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
             ) : <p className="academy-note" role="status">{t('All {{count}} dates fit the teacher\'s hours and both calendars.', { count: preview.occurrences })}</p>
           )}
 
-          {picked.some((slot) => !slot.learnerConfirmed) && <p className="academy-warning-inline">{t('Learner availability unconfirmed')}</p>}
+          {summaryUnconfirmed.length > 0 && (
+            <div className="unconfirmed-panel" role="note">
+              <strong>{t('Booking with unconfirmed details')}</strong>
+              <ul>{summaryUnconfirmed.map((code) => <li key={code}>{t(unconfirmedLabels[code])}</li>)}</ul>
+              {picked.some((slot) => slot.manual) && <p>{t('The time was chosen manually; it was checked only against existing bookings.')}</p>}
+              {needsAcknowledgement && (
+                <label className="unconfirmed-panel__ack">
+                  <input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />
+                  <span>{t('I have confirmed this time with the teacher.')}</span>
+                </label>
+              )}
+            </div>
+          )}
+
+          {!summaryUnconfirmed.length && picked.some((slot) => !slot.learnerConfirmed) && <p className="academy-warning-inline">{t('Learner availability unconfirmed')}</p>}
 
           <div className="convert-form-grid">
             {mode !== 'reschedule' && (
@@ -529,7 +603,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
 
           <div className="dashboard-form-actions">
             <ActionButton type="button" variant="copper" onClick={confirm}
-              disabled={busy || (mode === 'reschedule' && !reason.trim()) || (mode === 'recurring' && (!preview || preview.issues.length > 0))}>
+              disabled={busy || (mode === 'reschedule' && !reason.trim()) || (mode === 'recurring' && (!preview || blockingIssues.length > 0)) || (needsAcknowledgement && !acknowledged)}>
               {t(busy ? 'Saving...' : 'Confirm booking')}
             </ActionButton>
             <ActionButton type="button" variant="ghost" onClick={() => setStep('slot')}>{t('Back')}</ActionButton>

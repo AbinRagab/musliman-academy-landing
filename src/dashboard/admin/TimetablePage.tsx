@@ -5,6 +5,7 @@ import DashboardPageHeader from '../components/DashboardPageHeader';
 import ProgramSelect from '../components/ProgramSelect';
 import SectionCard from '../components/SectionCard';
 import WeekTimetable, { statusLabels } from '../components/timetable/WeekTimetable';
+import SchedulingModePanel from '../components/scheduling/SchedulingModePanel';
 import { useAuth } from '../auth/AuthProvider';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import {
@@ -138,6 +139,8 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
         subtitle="Every free trial and regular session for the week, from the same records the booking screens use."
         action={scope === 'staff' ? <Link className="dashboard-action dashboard-action--secondary" to="/dashboard/admin/leads">{t('Book from the CRM')}</Link> : undefined}
       />
+
+      {scope === 'staff' && <SchedulingModePanel />}
 
       <SectionCard>
         <div className="timetable-toolbar">

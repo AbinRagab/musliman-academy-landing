@@ -523,3 +523,59 @@
   }
 }
 
+
+/* Prepare / enforced: unconfirmed details are amber, never styled as a free slot. */
+.scheduling-mode-banner {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff7e6;
+  border: 1px solid #f0d49b;
+  color: #6b4a00;
+  font-size: 0.9rem;
+}
+.unconfirmed-panel {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fff7e6;
+  border: 1px solid #f0d49b;
+  color: #5c4100;
+}
+.unconfirmed-panel ul { margin: 6px 0; padding-inline-start: 20px; }
+.unconfirmed-panel p { margin: 6px 0 0; }
+.unconfirmed-panel__ack { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-weight: 600; }
+.unconfirmed-panel__ack input { margin-top: 3px; }
+.manual-time {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px dashed #d3a84f;
+  border-radius: 8px;
+  background: var(--dashboard-white, #fff);
+}
+.manual-time__title { margin: 0 0 8px; }
+.manual-time__fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.manual-time__fields label { display: grid; gap: 4px; font-size: 0.85rem; }
+.manual-time__result { margin-top: 10px; }
+.manual-time__unconfirmed { margin: 4px 0 10px; padding-inline-start: 20px; }
+.slot-picker__manual { margin-top: 12px; }
+.slot-picker__manual summary { cursor: pointer; color: var(--dashboard-copper, #c48a54); font-weight: 600; }
+.slot-picker__manual-picks { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.slot-chip--manual { border-style: dashed; background: #fff7e6; color: #5c4100; }
+.eligible-teachers__heading { margin: 14px 0 6px; font-size: 0.95rem; }
+.eligible-teachers--manual { margin-top: 8px; padding-top: 4px; border-top: 1px dashed #e3c98a; }
+.eligible-teacher--manual { border-style: dashed; background: #fffaf0; }
+.eligible-teacher__unconfirmed { color: #7a5200; }
+.scheduling-mode__summary { margin: 0 0 8px; }
+.scheduling-mode__badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: #fff1d6;
+  color: #6b4a00;
+}
+.scheduling-mode--enforced .scheduling-mode__badge { background: #e3f1ea; color: #1d5b3c; }
+.scheduling-mode details { margin-top: 6px; }
+.scheduling-mode summary { cursor: pointer; font-weight: 600; }
