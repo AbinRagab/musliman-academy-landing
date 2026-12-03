@@ -8,6 +8,7 @@ import SectionCard from '../components/SectionCard';
 import StatusBadge from '../components/StatusBadge';
 import Toast, { type ToastMessage } from '../components/Toast';
 import RescheduleSessionModal from '../components/academy/RescheduleSessionModal';
+import BookingWizard from '../components/scheduling/BookingWizard';
 import SessionOutcomeModal from '../components/academy/SessionOutcomeModal';
 import ManualDeliveryControl from '../components/academy/ManualDeliveryControl';
 import SessionTimeText from '../components/academy/SessionTimeText';
@@ -302,7 +303,24 @@ export default function SessionDetailPage() {
         </ul>
       </SectionCard>
 
-      {panel === 'reschedule' && (
+      {panel === 'reschedule' && s.teacher_id && (
+        <BookingWizard
+          mode="reschedule"
+          session={{
+            id: s.id, version: s.version, starts_at: s.starts_at, timezone: s.timezone, duration_minutes: s.duration_minutes, session_type: s.session_type,
+            teacher_id: s.teacher_id, teacher_name: s.teacher_name, teacher_timezone: s.teacher_timezone, program_id: s.program_id, program: s.program,
+            student_id: s.student_id, lead_id: s.lead_id, learner_name: s.learner_name,
+          }}
+          onClose={() => { setPanel(null); load(); }}
+          onDone={() => {
+            setPanel(null);
+            notify(t('Session rescheduled. Old reminders were stopped and new ones queued.'), 'success');
+            load();
+          }}
+        />
+      )}
+      {/* Sessions without a teacher keep the plain form (no teacher hours to search). */}
+      {panel === 'reschedule' && !s.teacher_id && (
         <RescheduleSessionModal
           session={{ id: s.id, starts_at: s.starts_at, timezone: s.timezone, duration_minutes: s.duration_minutes, version: s.version, title, teacherTimezone: s.teacher_timezone }}
           onClose={() => setPanel(null)}

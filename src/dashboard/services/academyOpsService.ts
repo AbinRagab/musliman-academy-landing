@@ -348,7 +348,7 @@ export const listTrialTeacherOptions = () => rpc<TrialTeacherOption[]>('list_tri
 
 export function bookTrialSession(input: {
   leadId: string; teacherId: string; programId: string | null; classDate: string; startTime: string; timezone: string;
-  durationMinutes: number; meetingLink: string; preparationNotes: string; bookingKey: string;
+  durationMinutes: number; meetingLink: string; preparationNotes: string; bookingKey: string; teachingLanguage?: string | null;
 }) {
   return rpc<{ trial_id: string; class_id: string; created: boolean }>('book_trial_session', {
     p_lead_id: input.leadId,
@@ -361,6 +361,7 @@ export function bookTrialSession(input: {
     p_meeting_link: input.meetingLink || null,
     p_preparation_notes: input.preparationNotes || null,
     p_booking_key: input.bookingKey,
+    p_teaching_language: input.teachingLanguage || null,
   });
 }
 

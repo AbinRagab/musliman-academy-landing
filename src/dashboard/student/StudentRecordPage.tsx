@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import Icon from '../../components/Icon';
 import { useAuth } from '../auth/AuthProvider';
 import ActionButton from '../components/ActionButton';
@@ -26,6 +26,10 @@ import { resolveCurrentStudentProfile } from '../services/studentService';
 import { addClassReport, addEvaluation, markAttendance, submitTrialFeedback } from '../services/teacherStudentService';
 import { updateStudentPayment } from '../services/paymentsService';
 import { DashboardText } from '../i18n/DashboardLanguageProvider';
+import BookingWizard from '../components/scheduling/BookingWizard';
+import LearnerAvailabilityEditor from '../components/scheduling/LearnerAvailabilityEditor';
+
+const isUuidLike = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 const ownershipLabel: Record<StudentRecordOwner, string> = {
   Admin: 'Managed by Admin',
@@ -104,6 +108,7 @@ export default function StudentRecordPage({
   const [activeTab, setActiveTab] = useState<StudentRecordTab>(initialTab);
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [bookingMode, setBookingMode] = useState<'regular' | 'recurring' | null>(null);
 
   useEffect(() => {
     async function loadStudentRecord() {
@@ -270,6 +275,26 @@ export default function StudentRecordPage({
           <StatCard label="Progress" value={currentRecord.progressPercentage} trend="From evaluations" icon="chart" />
         </div>
       </SectionCard>
+
+      {portalRole === 'admin' && isUuidLike(currentRecord.id) && (
+        <SectionCard
+          className="student-record-scheduling"
+          title="Scheduling"
+          subtitle="Book with a qualified teacher inside both calendars, and see every booking on the weekly timetable."
+          action={(
+            <div className="academy-inline-actions">
+              <ActionButton variant="copper" onClick={() => setBookingMode('regular')}><DashboardText>Book Session</DashboardText></ActionButton>
+              <ActionButton variant="secondary" onClick={() => setBookingMode('recurring')}><DashboardText>Set Schedule</DashboardText></ActionButton>
+              <Link className="dashboard-action dashboard-action--ghost" to={`/dashboard/admin/timetable?student=${currentRecord.id}`}><DashboardText>View timetable</DashboardText></Link>
+            </div>
+          )}
+        >
+          <LearnerAvailabilityEditor studentId={currentRecord.id} compact />
+        </SectionCard>
+      )}
+      {bookingMode && (
+        <BookingWizard mode={bookingMode} studentId={currentRecord.id} onClose={() => setBookingMode(null)} onDone={() => setBookingMode(null)} />
+      )}
 
       <div className="student-record-tabs" role="tablist" aria-label="Student record sections">
         {visibleTabs.map((tab) => (

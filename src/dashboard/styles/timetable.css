@@ -1,0 +1,525 @@
+/* Weekly timetable, slot picker and booking wizard. Logical properties keep RTL correct. */
+
+.timetable-toolbar,
+.timetable-toolbar__nav,
+.slot-picker__toolbar,
+.booking-slot-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.timetable-toolbar {
+  justify-content: space-between;
+}
+
+.timetable-toolbar__range {
+  font-size: 1rem;
+}
+
+.timetable-toolbar__zone,
+.booking-slot-header label,
+.teacher-availability__zone {
+  display: grid;
+  gap: 4px;
+  font-size: 0.82rem;
+  color: var(--dashboard-muted, #66736f);
+}
+
+.timetable-zone-label {
+  margin: 8px 0 12px;
+  font-size: 0.86rem;
+  color: var(--dashboard-muted, #66736f);
+}
+
+.timetable-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 12px;
+}
+
+.timetable-filters label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.82rem;
+}
+
+.timetable-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 0.8rem;
+}
+
+.timetable-legend__item {
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--dashboard-line, #dfe5e2);
+}
+
+.timetable-legend__item--trial,
+.timetable-event--trial {
+  background: #fff4e5;
+  border-color: #e3a45a;
+  color: #6b3d06;
+}
+
+.timetable-legend__item--regular,
+.timetable-event--regular {
+  background: #e8f3ef;
+  border-color: #4f8f78;
+  color: #17463a;
+}
+
+.timetable-legend__item--inactive,
+.timetable-event--inactive {
+  background: #f1f2f2;
+  border-color: #b9c0bd;
+  color: #5d6563;
+}
+
+/* Grid: time axis + seven day columns. */
+.timetable-grid {
+  display: grid;
+  grid-template-columns: 56px repeat(7, minmax(160px, 1fr));
+  border: 1px solid var(--dashboard-line, #dfe5e2);
+  border-radius: 10px;
+  overflow-x: auto;
+  background: var(--dashboard-white, #fff);
+}
+
+.timetable-grid__corner,
+.timetable-grid__day-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--dashboard-white, #fff);
+  border-block-end: 1px solid var(--dashboard-line, #dfe5e2);
+}
+
+.timetable-grid__day-header {
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+  text-align: center;
+  font-size: 0.82rem;
+  border-inline-start: 1px solid var(--dashboard-line, #dfe5e2);
+}
+
+.timetable-grid__day-header.is-today {
+  background: var(--dashboard-copper-soft, #f6eadf);
+}
+
+.timetable-grid__axis {
+  position: relative;
+  font-size: 0.72rem;
+  color: var(--dashboard-muted, #66736f);
+}
+
+.timetable-grid__axis span {
+  position: absolute;
+  inset-inline-end: 6px;
+  transform: translateY(-50%);
+}
+
+.timetable-grid__axis span:first-child {
+  transform: none;
+}
+
+.timetable-grid__column {
+  position: relative;
+  border-inline-start: 1px solid var(--dashboard-line, #dfe5e2);
+}
+
+.timetable-grid__column.is-today {
+  background: rgba(196, 138, 84, 0.06);
+}
+
+.timetable-grid__hour-line {
+  position: absolute;
+  inset-inline: 0;
+  border-block-start: 1px dashed #e9edeb;
+}
+
+.timetable-event {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  overflow: hidden;
+  padding: 3px 5px;
+  border: 1px solid;
+  border-inline-start-width: 4px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.7rem;
+  line-height: 1.2;
+  text-align: start;
+  cursor: pointer;
+}
+
+.timetable-grid .timetable-event {
+  position: absolute;
+  z-index: 1;
+}
+
+.timetable-event:hover,
+.timetable-event:focus-visible {
+  z-index: 3;
+  outline: 2px solid var(--dashboard-copper, #c48a54);
+  outline-offset: 1px;
+}
+
+.timetable-event__type {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  font-size: 0.66rem;
+}
+
+.timetable-event__learner {
+  font-size: 0.76rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.timetable-event__meta,
+.timetable-event__status {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.timetable-event--status-cancelled .timetable-event__learner {
+  text-decoration: line-through;
+}
+
+/* Agenda: the readable layout for narrow screens. */
+.timetable-agenda {
+  display: none;
+}
+
+.timetable-agenda__day h3 {
+  margin: 12px 0 6px;
+  font-size: 0.95rem;
+}
+
+.timetable-agenda__day h3 span {
+  font-weight: 400;
+  color: var(--dashboard-muted, #66736f);
+}
+
+.timetable-agenda__day.is-today h3 {
+  color: var(--dashboard-copper, #c48a54);
+}
+
+.timetable-agenda .timetable-event {
+  width: 100%;
+  margin-bottom: 6px;
+  font-size: 0.84rem;
+}
+
+@media (max-width: 900px) {
+  .timetable-grid {
+    display: none;
+  }
+
+  .timetable-agenda {
+    display: block;
+  }
+}
+
+/* Slot picker */
+.slot-picker__week {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.slot-picker__day {
+  padding: 8px;
+  border: 1px solid var(--dashboard-line, #dfe5e2);
+  border-radius: 8px;
+}
+
+.slot-picker__day h4 {
+  margin: 0 0 4px;
+  font-size: 0.86rem;
+}
+
+.slot-picker__day h4 span {
+  font-weight: 400;
+  color: var(--dashboard-muted, #66736f);
+}
+
+.slot-picker__hours {
+  margin: 0 0 6px;
+  font-size: 0.76rem;
+  color: #17463a;
+}
+
+.slot-picker__busy {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.74rem;
+  color: #5d6563;
+}
+
+.slot-picker__busy li {
+  padding: 2px 6px;
+  margin-bottom: 2px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(135deg, #f1f2f2, #f1f2f2 6px, #e6e8e7 6px, #e6e8e7 12px);
+}
+
+.slot-picker__slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.slot-chip {
+  min-width: 56px;
+  padding: 5px 8px;
+  border: 1px solid #4f8f78;
+  border-radius: 6px;
+  background: #fff;
+  color: #17463a;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.slot-chip--unconfirmed {
+  border-style: dashed;
+}
+
+.slot-chip.is-selected {
+  background: #17463a;
+  color: #fff;
+}
+
+.slot-chip:focus-visible {
+  outline: 2px solid var(--dashboard-copper, #c48a54);
+  outline-offset: 1px;
+}
+
+/* Booking wizard */
+.booking-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--dashboard-muted, #66736f);
+}
+
+.booking-steps li span {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-inline-end: 4px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+
+.booking-steps li.is-current {
+  color: var(--dashboard-ink, #1d2b28);
+  font-weight: 700;
+}
+
+.booking-steps li.is-done {
+  color: #17463a;
+}
+
+.booking-step {
+  display: grid;
+  gap: 12px;
+}
+
+.booking-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+  margin: 0;
+}
+
+.booking-facts dt {
+  color: var(--dashboard-muted, #66736f);
+  font-size: 0.84rem;
+}
+
+.booking-facts dd {
+  margin: 0;
+}
+
+.booking-times {
+  margin: 0;
+  padding-inline-start: 18px;
+}
+
+.booking-empty {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 12px;
+  border-radius: 8px;
+  background: #fff6e8;
+  color: #6b3d06;
+}
+
+.booking-empty p {
+  margin: 0;
+}
+
+.eligible-teachers {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eligible-teachers li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.eligible-teacher {
+  display: grid;
+  flex: 1 1 280px;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--dashboard-line, #dfe5e2);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.eligible-teacher span {
+  font-size: 0.82rem;
+  color: var(--dashboard-muted, #66736f);
+}
+
+.eligible-teacher.is-selected,
+.eligible-teacher:hover:not(:disabled) {
+  border-color: #4f8f78;
+  background: #e8f3ef;
+}
+
+.eligible-teacher:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.academy-success {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #e8f3ef;
+  color: #17463a;
+  font-weight: 600;
+}
+
+/* Availability editors */
+.weekly-windows {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.weekly-windows__day {
+  display: grid;
+  grid-template-columns: 110px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-block-end: 1px solid #eef1f0;
+}
+
+.weekly-windows__rows {
+  display: grid;
+  gap: 4px;
+}
+
+.weekly-windows__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.learner-availability {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.learner-availability__summary {
+  margin: 0;
+}
+
+.learner-availability__editor {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.teacher-availability {
+  display: grid;
+  gap: 18px;
+  scroll-margin-top: 80px;
+}
+
+.qualification-matrix {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 12px;
+  overflow-x: auto;
+}
+
+.qualification-matrix__row {
+  display: grid;
+  grid-template-columns: minmax(160px, 2fr) repeat(8, minmax(64px, 1fr));
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0;
+  border-block-end: 1px solid #eef1f0;
+  font-size: 0.84rem;
+}
+
+.qualification-matrix__head {
+  font-weight: 700;
+  color: var(--dashboard-muted, #66736f);
+}
+
+.qualification-matrix__row > span:not(:first-child) {
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .weekly-windows__day {
+    grid-template-columns: 1fr;
+  }
+
+  .booking-facts {
+    grid-template-columns: 1fr;
+  }
+}
+

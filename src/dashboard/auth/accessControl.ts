@@ -16,7 +16,8 @@ export type AdminArea =
   | 'settings'
   | 'operations'
   | 'sessions'
-  | 'payroll';
+  | 'payroll'
+  | 'timetable';
 
 export const adminAreaAccess: Record<AdminArea, readonly AuthRole[]> = {
   dashboard: ['super_admin', 'admin', 'academic_manager'],
@@ -36,6 +37,8 @@ export const adminAreaAccess: Record<AdminArea, readonly AuthRole[]> = {
   operations: ['super_admin', 'admin', 'academic_manager', 'admissions', 'finance'],
   sessions: ['super_admin', 'admin', 'academic_manager', 'admissions', 'finance'],
   payroll: ['super_admin', 'admin', 'finance'],
+  // Weekly timetable: the database returns every appointment to operations staff only.
+  timetable: ['super_admin', 'admin', 'academic_manager', 'admissions', 'finance'],
 };
 
 export const adminPathArea: Record<string, AdminArea> = {
@@ -53,6 +56,7 @@ export const adminPathArea: Record<string, AdminArea> = {
   '/dashboard/admin/settings': 'settings',
   '/dashboard/admin/operations': 'operations',
   '/dashboard/admin/payroll': 'payroll',
+  '/dashboard/admin/timetable': 'timetable',
 };
 
 export function canAccessAdminArea(role: AuthRole | null | undefined, area: AdminArea) {

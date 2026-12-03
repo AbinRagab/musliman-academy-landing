@@ -5,6 +5,7 @@ import StatusBadge from '../StatusBadge';
 import ManualDeliveryControl from './ManualDeliveryControl';
 import SessionTimeText from './SessionTimeText';
 import TrialDecisionModal from './TrialDecisionModal';
+import LearnerAvailabilityEditor from '../scheduling/LearnerAvailabilityEditor';
 import {
   getLeadOperations,
   getSessionGuestLink,
@@ -106,8 +107,11 @@ export default function LeadOperationsPanel({ leadId, learnerName, refreshKey, o
           {operations?.converted_student_id
             ? <Link className="dashboard-action dashboard-action--secondary" to={`/dashboard/admin/students/${operations.converted_student_id}`}>{t('Open Student Record')}</Link>
             : <ActionButton variant="secondary" onClick={() => onEnroll(operations?.trials.find((trial) => ['awaiting_decision', 'follow_up'].includes(trial.stage))?.trial_id || null)}>{t('Enroll')}</ActionButton>}
+          <Link className="dashboard-action dashboard-action--ghost" to={`/dashboard/admin/timetable?lead=${leadId}`}>{t('View timetable')}</Link>
         </div>
       </div>
+
+      <LearnerAvailabilityEditor key={`${leadId}:${refreshKey}`} leadId={leadId} compact />
 
       <div className="academy-email-row">
         <label>

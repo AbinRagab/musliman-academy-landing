@@ -16,7 +16,7 @@ import LeadKanbanBoard from '../components/LeadKanbanBoard';
 import LeadStatusBadge from '../components/LeadStatusBadge';
 import LeadTypeBadge from '../components/LeadTypeBadge';
 import ProgramSelect from '../components/ProgramSelect';
-import BookTrialModal from '../components/academy/BookTrialModal';
+import BookingWizard from '../components/scheduling/BookingWizard';
 import SectionCard from '../components/SectionCard';
 import StatCard from '../components/StatCard';
 import Toast, { type ToastMessage } from '../components/Toast';
@@ -969,10 +969,15 @@ export default function LeadsCRMPage() {
         <FollowUpModal lead={followUpLead} onClose={() => setFollowUpLead(null)} onSave={handleFollowUpSave} />
       )}
       {trialLead && (
-        <BookTrialModal
-          lead={trialLead}
-          onClose={() => setTrialLead(null)}
-          onBooked={async (result) => {
+        <BookingWizard
+          mode="trial"
+          leadId={trialLead.id}
+          onClose={() => {
+            setTrialLead(null);
+            setOpsRefreshKey((key) => key + 1);
+            void loadLeads();
+          }}
+          onDone={async (result) => {
             setTrialLead(null);
             setToast({ type: 'success', message: t(result.created ? 'Free trial booked.' : 'This booking already exists. Nothing was duplicated.') });
             setOpsRefreshKey((key) => key + 1);

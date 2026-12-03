@@ -15,6 +15,7 @@ const linksByRole: Record<DashboardRole, SidebarLink[]> = {
   admin: [
     { label: 'Dashboard', path: '/dashboard/admin', icon: 'chart' },
     { label: 'Operations', path: '/dashboard/admin/operations', icon: 'clipboardCheck' },
+    { label: 'Timetable', path: '/dashboard/admin/timetable', icon: 'calendar' },
     { label: 'Leads CRM', path: '/dashboard/admin/leads', icon: 'phone' },
     { label: 'Students', path: '/dashboard/admin/students', icon: 'student' },
     { label: 'Teachers', path: '/dashboard/admin/teachers', icon: 'teacher' },
@@ -31,6 +32,7 @@ const linksByRole: Record<DashboardRole, SidebarLink[]> = {
   student: [
     { label: 'Dashboard', path: '/dashboard/student', icon: 'chart' },
     { label: 'Schedule', path: '/dashboard/student/schedule', icon: 'calendar' },
+    { label: 'Timetable', path: '/dashboard/student/timetable', icon: 'calendar' },
     { label: 'My Classes', path: '/dashboard/student/classes', icon: 'calendar' },
     { label: 'Free Trial', path: '/dashboard/student/free-trial', icon: 'gift' },
     { label: 'Attendance', path: '/dashboard/student/attendance', icon: 'clipboard' },
@@ -44,6 +46,7 @@ const linksByRole: Record<DashboardRole, SidebarLink[]> = {
   teacher: [
     { label: 'Dashboard', path: '/dashboard/teacher', icon: 'chart' },
     { label: 'My Sessions', path: '/dashboard/teacher/sessions', icon: 'video' },
+    { label: 'Timetable', path: '/dashboard/teacher/timetable', icon: 'calendar' },
     { label: 'Schedule', path: '/dashboard/teacher/schedule', icon: 'calendar' },
     { label: 'My Classes', path: '/dashboard/teacher/classes', icon: 'calendar' },
     { label: 'Attendance', path: '/dashboard/teacher/attendance', icon: 'clipboard' },

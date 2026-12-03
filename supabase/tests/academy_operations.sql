@@ -69,6 +69,21 @@ insert into public.leads (id, full_name, whatsapp, country, student_age, program
   ,('d0000000-0000-4000-8000-000000000021', 'Staff Test Lead', '+201000000021', 'Egypt', '30', 'c0000000-0000-4000-8000-000000000001', 'Ops Quran Reading', 'website', null, null, 'free_trial', 'student', 'new', 'Staff.Test@Academy.test'),
   ('d0000000-0000-4000-8000-000000000022', 'Customer Lead', '+201000000022', 'Egypt', '30', 'c0000000-0000-4000-8000-000000000001', 'Ops Quran Reading', 'website', null, null, 'free_trial', 'student', 'new', 'customer@test.local');
 
+-- Since the timetable release, booking needs a teaching language, a teacher
+-- qualified for the program in that language and declared teaching hours.
+-- These workflow tests give every teacher both programs in English and Arabic
+-- and the whole day, every day, so they keep testing the workflow itself
+-- (supabase/tests/timetable_availability.sql tests the scheduling rules).
+update public.leads set teaching_language = 'en' where id::text like 'd0000000-%';
+insert into public.teacher_program_languages (teacher_id, program_id, language_code)
+select t.id, p.id, l.code
+from public.teachers t cross join public.programs p cross join (values ('en'), ('ar')) l(code)
+where t.id::text like 'b0000000-%' and p.id::text like 'c0000000-%';
+insert into public.teacher_weekly_availability (teacher_id, weekday, start_time, end_time)
+select t.id, d, time '00:00', time '24:00'
+from public.teachers t cross join generate_series(0, 6) d
+where t.id::text like 'b0000000-%';
+
 -- Useful dates (academy months in Cairo time).
 select set_config('t.month1', to_char(date_trunc('month', now() at time zone 'Africa/Cairo') - interval '1 month', 'YYYY-MM-DD'), true);
 select set_config('t.month2', to_char(date_trunc('month', now() at time zone 'Africa/Cairo') - interval '2 months', 'YYYY-MM-DD'), true);
@@ -990,8 +1005,8 @@ select tests.expect_value('the due class got its check-in row and the teacher''s
 -- 9c. Owner decisions of 2026-12-02
 -- ===========================================================================
 -- Replacing a schedule cancels the superseded future classes with the reason; they cannot be joined and send nothing.
-insert into public.students (id, student_name, program_id, assigned_teacher_id, status, learner_type, timezone, email) values
-  ('ac000000-0000-4000-8000-000000000003', 'Schedule Learner', 'c0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000013', 'active', 'adult', 'Africa/Cairo', 'schedule.learner@test.local');
+insert into public.students (id, student_name, program_id, assigned_teacher_id, status, learner_type, timezone, email, teaching_language) values
+  ('ac000000-0000-4000-8000-000000000003', 'Schedule Learner', 'c0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000013', 'active', 'adult', 'Africa/Cairo', 'schedule.learner@test.local', 'en');
 select set_config('t.sday', trim(to_char(current_date + 3, 'Day')), true);
 select tests.login('a0000000-0000-4000-8000-000000000004');
 select tests.expect_ok('the first schedule is set',
