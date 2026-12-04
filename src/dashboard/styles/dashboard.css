@@ -9000,3 +9000,98 @@ body,
   font-weight: 700;
   text-transform: none;
 }
+
+/* ---------------------------------------------------------------------------
+   Shared form controls
+   The polished dashboard forms (.dashboard-form, .dashboard-filters) already use
+   a 40px control, 11-12px inline padding, a 10px radius and a soft navy border.
+   .dashboard-fields applies the same field style to areas that are not a
+   dashboard form (timetable toolbar and filters, teacher setup, availability
+   editors). Checkboxes and radios keep their own styles. Native selects keep
+   their native indicator, which browsers place at the inline end in LTR and RTL.
+   --------------------------------------------------------------------------- */
+/* Field labels (label text above the control). Checkbox and radio labels keep their own inline layout. */
+.dashboard-fields label:not(:has(> input[type='checkbox'], > input[type='radio'])) {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--dashboard-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.dashboard-fields label:not(:has(> input[type='checkbox'], > input[type='radio'])) > span:first-child {
+  overflow-wrap: anywhere;
+}
+
+.dashboard-fields :where(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--dashboard-control-height, 40px);
+  padding-block: 8px;
+  padding-inline: 12px;
+  color: var(--dashboard-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  background-color: var(--dashboard-white);
+  border: 1px solid rgba(11, 31, 58, 0.16);
+  border-radius: 10px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.dashboard-fields :where(select) {
+  padding-inline-end: 8px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.dashboard-fields :where(input[type='time'], input[type='date']) {
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-fields :where(input:not([type='checkbox']):not([type='radio']), select, textarea):hover:not(:disabled):not([readonly]) {
+  border-color: rgba(11, 31, 58, 0.28);
+}
+
+/* Focus, disabled, read-only and error states for every dashboard field. */
+:where(.dashboard-form, .dashboard-filters, .dashboard-fields) :where(input:not([type='checkbox']):not([type='radio']), select, textarea):focus-visible {
+  border-color: rgba(184, 115, 51, 0.75);
+  box-shadow: 0 0 0 3px rgba(184, 115, 51, 0.22);
+  outline: none;
+}
+
+:where(.dashboard-form, .dashboard-filters, .dashboard-fields) :where(input, select, textarea):disabled {
+  color: rgba(16, 36, 63, 0.5);
+  background-color: #f2f1ed;
+  border-color: rgba(11, 31, 58, 0.08);
+  cursor: not-allowed;
+}
+
+:where(.dashboard-form, .dashboard-filters, .dashboard-fields) :where(input, textarea)[readonly] {
+  color: var(--dashboard-ink);
+  background-color: #f8f7f3;
+  border-style: dashed;
+  border-color: rgba(11, 31, 58, 0.16);
+  box-shadow: none;
+}
+
+:where(.dashboard-form, .dashboard-filters, .dashboard-fields) :where(input, select, textarea):is([aria-invalid='true'], .is-invalid) {
+  border-color: #b42318;
+  background-color: #fffafa;
+}
+
+:where(.dashboard-form, .dashboard-filters, .dashboard-fields) :where(input, select, textarea):is([aria-invalid='true'], .is-invalid):focus-visible {
+  box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.18);
+}
+
+.dashboard-fields .dashboard-field-error {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+}

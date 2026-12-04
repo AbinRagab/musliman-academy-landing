@@ -143,7 +143,7 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
       {scope === 'staff' && <SchedulingModePanel />}
 
       <SectionCard>
-        <div className="timetable-toolbar">
+        <div className="timetable-toolbar dashboard-fields">
           <div className="timetable-toolbar__nav" role="group" aria-label={t('Week navigation')}>
             <ActionButton variant="ghost" onClick={() => update({ week: addDays(weekStart, -7) })}>{t('Previous week')}</ActionButton>
             <ActionButton variant="secondary" onClick={() => update({ week: null })}>{t('Today')}</ActionButton>
@@ -166,9 +166,9 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
           <bdi>{t('{{trials}} free trials · {{regular}} regular sessions', counts)}</bdi>
         </p>
 
-        <div className="timetable-filters">
+        <div className="timetable-filters dashboard-fields">
           {scope === 'staff' && (
-            <label>
+            <label className="timetable-filters__teacher">
               <span>{t('Teacher')}</span>
               <select value={teacherId} onChange={(event) => update({ teacher: event.target.value || null })}>
                 <option value="">{t('All teachers')}</option>
@@ -177,7 +177,7 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
             </label>
           )}
           {scope === 'staff' && (
-            <label>
+            <label className="timetable-filters__learner">
               <span>{t('Learner or trial lead')}</span>
               <select
                 value={studentId ? `student:${studentId}` : leadId ? `lead:${leadId}` : ''}
@@ -200,7 +200,7 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
               <option value="regular">{t('Regular session')}</option>
             </select>
           </label>
-          <label>
+          <label className="timetable-filters__status">
             <span>{t('Status')}</span>
             <select value={status} onChange={(event) => update({ status: event.target.value || null })}>
               <option value="">{t('All statuses')}</option>
@@ -209,7 +209,9 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
             </select>
           </label>
           {(teacherId || studentId || leadId || programId || sessionType || status) && (
-            <ActionButton variant="ghost" onClick={() => update({ teacher: null, student: null, lead: null, program: null, type: null, status: null })}>{t('Clear filters')}</ActionButton>
+            <div className="timetable-filters__actions">
+              <ActionButton variant="ghost" onClick={() => update({ teacher: null, student: null, lead: null, program: null, type: null, status: null })}>{t('Clear filters')}</ActionButton>
+            </div>
           )}
         </div>
 

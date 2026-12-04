@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ActionButton from '../ActionButton';
 import WeeklyWindowsEditor from '../scheduling/WeeklyWindowsEditor';
+import { QualificationLines, WeeklyHoursLines } from './TeacherSetupSummary';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
 import { usePrograms } from '../../../shared/services/programsService';
 import { timezoneOptions } from '../../services/sessionTime';
@@ -33,7 +34,6 @@ import {
   programsWithoutLanguage,
   qualificationSummary,
   validateWindows,
-  weeklySummary,
   type TeacherSetupDraft,
   type WindowProblem,
 } from './teacherSetupModel';
@@ -204,7 +204,7 @@ export default function TeacherSetupForm({ mode, teacherId, initialAccount, init
     : 'Until these are completed, this teacher is offered only as a labelled manual choice, never as a confirmed match.';
 
   return (
-    <form className="teacher-setup" onSubmit={submit} noValidate>
+    <form className="teacher-setup dashboard-fields" onSubmit={submit} noValidate>
       <ol className="booking-steps" aria-label={t('Teacher setup steps')}>
         {steps.map((item, index) => (
           <li key={item} className={item === step ? 'is-current' : steps.indexOf(step) > index ? 'is-done' : ''} aria-current={item === step ? 'step' : undefined}>
@@ -223,15 +223,17 @@ export default function TeacherSetupForm({ mode, teacherId, initialAccount, init
         <fieldset className="booking-step teacher-setup__section" disabled={accountLocked}>
           <legend>{t('Account and profile')}</legend>
           <p className="academy-muted">{t('The login, the profile and the teacher record are created together. The teacher signs in with this email and the temporary password.')}</p>
-          <div className="convert-form-grid">
+          <div className="convert-form-grid teacher-setup__grid">
             <label>
               <span>{t('Full Name')}</span>
-              <input value={account.full_name} onChange={(event) => setAccount({ ...account, full_name: event.target.value })} autoComplete="off" required />
+              <input value={account.full_name} onChange={(event) => setAccount({ ...account, full_name: event.target.value })} autoComplete="off" required
+                aria-invalid={showErrors && Boolean(accountProblems.full_name)} />
               {showErrors && accountProblems.full_name && <small className="dashboard-field-error">{t(accountProblems.full_name)}</small>}
             </label>
             <label>
               <span>{t('Email Address')}</span>
-              <input type="email" value={account.email} onChange={(event) => setAccount({ ...account, email: event.target.value })} autoComplete="off" required />
+              <input type="email" value={account.email} onChange={(event) => setAccount({ ...account, email: event.target.value })} autoComplete="off" required
+                aria-invalid={showErrors && Boolean(accountProblems.email)} />
               {showErrors && accountProblems.email && <small className="dashboard-field-error">{t(accountProblems.email)}</small>}
             </label>
             <label>
@@ -241,7 +243,8 @@ export default function TeacherSetupForm({ mode, teacherId, initialAccount, init
             {!created && (
               <label>
                 <span>{t('Temporary Password')}</span>
-                <input type="password" value={account.password} onChange={(event) => setAccount({ ...account, password: event.target.value })} autoComplete="new-password" placeholder={t('Minimum 8 characters')} required />
+                <input type="password" value={account.password} onChange={(event) => setAccount({ ...account, password: event.target.value })} autoComplete="new-password" placeholder={t('Minimum 8 characters')} required
+                  aria-invalid={showErrors && Boolean(accountProblems.password)} />
                 {showErrors && accountProblems.password && <small className="dashboard-field-error">{t(accountProblems.password)}</small>}
               </label>
             )}
@@ -307,21 +310,19 @@ export default function TeacherSetupForm({ mode, teacherId, initialAccount, init
           <p className="academy-muted">{t('Hours are entered in the teacher\'s own time zone. Add several windows to a day for a split shift; a day without windows is a day off.')}</p>
           <label className="teacher-availability__zone">
             <span>{t('Teacher time zone')}</span>
-            <select value={draft.timezone} onChange={(event) => setDraft({ ...draft, timezone: event.target.value })} required>
+            <select value={draft.timezone} onChange={(event) => setDraft({ ...draft, timezone: event.target.value })} required
+              aria-invalid={showErrors && draft.windows.length > 0 && !draft.timezone}>
               <option value="" disabled={mode === 'edit' && Boolean(initialSetup?.timezone)}>{t('Choose a time zone')}</option>
               {zoneChoices.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
             </select>
             {showErrors && draft.windows.length > 0 && !draft.timezone && <small className="dashboard-field-error">{t('Choose the teacher\'s time zone before entering weekly hours.')}</small>}
           </label>
-          <WeeklyWindowsEditor windows={draft.windows} onChange={(windows) => setDraft({ ...draft, windows })} idPrefix={`setup-${teacherId || 'new'}`} />
+          <WeeklyWindowsEditor windows={draft.windows} onChange={(windows) => setDraft({ ...draft, windows })} idPrefix={`setup-${teacherId || 'new'}`}
+            problems={Object.fromEntries(windowProblems.map((problem) => [problem.index, t(windowProblemLabels[problem.code])]))} />
           {windowProblems.length > 0 && (
-            <ul className="dashboard-inline-error teacher-setup__problems" role="alert">
-              {windowProblems.map((problem) => (
-                <li key={`${problem.index}-${problem.code}`}>
-                  {t(WEEKDAY_KEYS[problem.weekday])} {draft.windows[problem.index]?.start_time || '--:--'}–{draft.windows[problem.index]?.end_time || '--:--'}: {t(windowProblemLabels[problem.code])}
-                </li>
-              ))}
-            </ul>
+            <p className="dashboard-field-error" role="alert">
+              {t('Correct the highlighted windows: {{days}}.', { days: [...new Set(windowProblems.map((problem) => t(WEEKDAY_KEYS[problem.weekday])))].join(', ') })}
+            </p>
           )}
           <p className="academy-muted">{t('Date-specific time off, shortened days and extra windows are added on the teacher profile after saving.')}</p>
         </fieldset>
@@ -339,16 +340,11 @@ export default function TeacherSetupForm({ mode, teacherId, initialAccount, init
             <dt>{t('Account')}</dt>
             <dd>{t('Teacher')} · {t((mode === 'edit' ? accountSummary?.status : account.status) === 'pending' ? 'Pending' : (mode === 'edit' ? accountSummary?.status : account.status) === 'inactive' ? 'Inactive' : 'Active')}{created ? ` · ${t('created')}` : ''}</dd>
             <dt>{t('Programs and teaching languages')}</dt>
-            <dd>{summary.length ? <ul className="teacher-setup__list">{summary.map((line) => <li key={line}><bdi>{line}</bdi></li>)}</ul> : <span className="academy-warning-inline">{t('None')}</span>}</dd>
+            <dd><QualificationLines qualifications={draft.qualifications} programs={programs} languages={languages} /></dd>
             <dt>{t('Time zone')}</dt>
             <dd>{draft.timezone || <span className="academy-warning-inline">{t('Not set')}</span>}</dd>
             <dt>{t('Weekly hours')}</dt>
-            <dd>
-              {draft.windows.length === 0 ? <span className="academy-warning-inline">{t('None')}</span> : (
-                <ul className="teacher-setup__list">
-                  {weeklySummary(draft.windows).map(([weekday, ranges]) => <li key={weekday}>{t(WEEKDAY_KEYS[weekday])}: <bdi dir="ltr">{ranges.join(', ')}</bdi></li>)}
-                </ul>
-              )}
+            <dd><WeeklyHoursLines windows={draft.windows} />
             </dd>
           </dl>
           {missing.length === 0 && (

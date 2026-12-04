@@ -14,8 +14,22 @@
   justify-content: space-between;
 }
 
+/* Weekly timetable toolbar: week navigation and range, then "Show times in". */
+.timetable-toolbar.dashboard-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 340px);
+  align-items: end;
+  gap: 12px 24px;
+}
+
+.timetable-toolbar__nav {
+  align-items: center;
+  min-width: 0;
+}
+
 .timetable-toolbar__range {
   font-size: 1rem;
+  white-space: nowrap;
 }
 
 .timetable-toolbar__zone,
@@ -25,6 +39,11 @@
   gap: 4px;
   font-size: 0.82rem;
   color: var(--dashboard-muted, #66736f);
+}
+
+.timetable-toolbar.dashboard-fields .timetable-toolbar__zone {
+  gap: 6px;
+  min-width: 0;
 }
 
 .timetable-zone-label {
@@ -47,12 +66,59 @@
   font-size: 0.82rem;
 }
 
+/* Five filters on one line on wide screens, labels and controls on shared baselines. */
+.timetable-filters.dashboard-fields {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px 14px;
+  align-items: end;
+  padding: 14px 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(251, 250, 247, 0.96));
+  border: 1px solid rgba(11, 31, 58, 0.08);
+  border-radius: 12px;
+}
+
+.timetable-filters.dashboard-fields label {
+  grid-template-rows: auto var(--dashboard-control-height, 40px);
+  gap: 6px;
+}
+
+.timetable-filters__actions {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+}
+
+@media (max-width: 1180px) {
+  .timetable-filters.dashboard-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .timetable-toolbar.dashboard-fields { grid-template-columns: minmax(0, 1fr); }
+  .timetable-filters.dashboard-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; }
+  /* People names get a full row; program and type share one; status takes the last row. */
+  .timetable-filters.dashboard-fields :is(.timetable-filters__teacher, .timetable-filters__learner, .timetable-filters__status) { grid-column: 1 / -1; }
+}
+
+@media (max-width: 430px) {
+  .timetable-toolbar__nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .timetable-toolbar__nav > .dashboard-action,
+  .timetable-toolbar__nav > button { min-width: 0; padding-inline: 8px; }
+  .timetable-toolbar__range { grid-column: 1 / -1; }
+  .timetable-filters.dashboard-fields { gap: 10px; }
+  .timetable-filters__actions { justify-content: stretch; }
+  .timetable-filters__actions > * { flex: 1; }
+}
+
 .timetable-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
   font-size: 0.8rem;
+}
+
+.timetable-filters.dashboard-fields + .timetable-legend {
+  margin-top: 4px;
 }
 
 .timetable-legend__item {
@@ -446,23 +512,66 @@
 
 .weekly-windows__day {
   display: grid;
-  grid-template-columns: 110px 1fr auto;
-  gap: 8px;
-  align-items: center;
-  padding: 6px 0;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 8px 14px;
+  align-items: start;
+  padding: 10px 0;
   border-block-end: 1px solid #eef1f0;
+}
+
+.weekly-windows__label {
+  padding-block-start: 10px;
 }
 
 .weekly-windows__rows {
   display: grid;
-  gap: 4px;
+  gap: 8px;
+  min-width: 0;
 }
 
+.weekly-windows__rows > .academy-muted {
+  padding-block: 10px;
+}
+
+/* Start – end – Remove on one line; each window is one row of the day. */
 .weekly-windows__row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(112px, 150px) auto minmax(112px, 150px) auto;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  justify-content: start;
+}
+
+.weekly-windows__row > label {
+  display: block;
+  min-width: 0;
+}
+
+.weekly-windows__row > span[aria-hidden] {
+  color: var(--dashboard-muted, #66736f);
+}
+
+.weekly-windows__problem {
+  grid-column: 1 / -1;
+}
+
+/* "Add window" sits under the windows of the day it adds to. */
+.weekly-windows__day > .dashboard-action {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.weekly-windows .dashboard-action {
+  width: auto;
+  min-width: 0;
+}
+
+@media (max-width: 560px) {
+  .weekly-windows__day { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .weekly-windows__label { padding-block-start: 0; }
+  .weekly-windows__day > .dashboard-action { grid-column: 1; }
+  .weekly-windows__row { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .weekly-windows__row > .dashboard-action { grid-column: 1 / -1; justify-self: end; }
 }
 
 .learner-availability {
@@ -636,4 +745,79 @@
 @media (max-width: 640px) {
   .teacher-programs__languages { padding-inline-start: 0; }
   .teacher-setup__review { grid-template-columns: 1fr; }
+}
+
+/* Teacher setup: field layout, program–language groups, saved values. */
+.teacher-setup__grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .teacher-setup__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  .teacher-setup__grid,
+  .teacher-availability__exception .convert-form-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.teacher-setup .teacher-availability__zone {
+  max-width: 360px;
+}
+
+.teacher-programs__program { font-size: 14px; }
+.teacher-programs__program input { width: 18px; height: 18px; accent-color: #17463a; }
+.teacher-programs__item.is-selected .teacher-programs__languages {
+  padding-block: 2px;
+  border-inline-start: 2px solid #b9d6ca;
+  margin-inline-start: 8px;
+  padding-inline-start: 18px;
+}
+
+.teacher-language-chip {
+  min-height: 34px;
+  padding-block: 6px;
+  padding-inline: 10px 12px;
+  color: var(--dashboard-ink, #10243f);
+  font-weight: 600;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.teacher-language-chip:hover { border-color: rgba(11, 31, 58, 0.3); }
+.teacher-language-chip.is-checked:hover { border-color: #17463a; }
+.teacher-language-chip:has(input:focus-visible) { box-shadow: 0 0 0 3px rgba(184, 115, 51, 0.3); border-color: #b87333; }
+.teacher-language-chip:has(input:disabled) { opacity: 0.55; cursor: not-allowed; }
+
+.teacher-setup__review {
+  grid-template-columns: minmax(150px, max-content) minmax(0, 1fr);
+  gap: 10px 20px;
+}
+
+.teacher-setup__pairs,
+.teacher-setup__hours {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.teacher-setup__pairs li,
+.teacher-setup__hours li {
+  display: grid;
+  grid-template-columns: minmax(110px, max-content) minmax(0, 1fr);
+  gap: 4px 14px;
+  align-items: baseline;
+}
+
+.teacher-setup__pairs span,
+.teacher-setup__day { color: var(--dashboard-muted, #66736f); }
+.teacher-setup__hours .teacher-setup__day { font-weight: 700; color: var(--dashboard-ink, #10243f); }
+.teacher-setup__ranges { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 560px) {
+  .teacher-setup__review { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .teacher-setup__review dd { margin-block-end: 10px; }
 }
