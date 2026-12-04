@@ -26,6 +26,10 @@ export const statusLabels: Record<string, string> = {
   not_converted: 'Not enrolled',
 };
 
+// Readable widths for the week grid: a day column, and one lane of overlapping sessions.
+const MIN_DAY_WIDTH = 160;
+const MIN_LANE_WIDTH = 116;
+
 export function typeLabel(type: string) {
   return type === 'trial' ? 'Free trial' : 'Regular session';
 }
@@ -110,9 +114,17 @@ export default function WeekTimetable({ appointments, weekStart, zone, onOpen, e
     );
   }
 
+  // Lanes per day: a busy day gets a wider column (and the grid scrolls sideways)
+  // instead of squeezing overlapping sessions into unreadable slivers.
+  const lanesByDay = new Map(days.map((day) => [day, layoutLanes((byDay.get(day) || []).map((item) => ({ id: item.appointment_id, start: item.start, end: item.end })))]));
+  const columns = days.map((day) => {
+    const widest = Math.max(1, ...[...(lanesByDay.get(day)?.values() || [])].map((lane) => lane.lanes));
+    return `minmax(${Math.max(MIN_DAY_WIDTH, widest * MIN_LANE_WIDTH)}px, 1fr)`;
+  });
+
   return (
     <div className="timetable">
-      <div className="timetable-grid" style={{ ['--timetable-height' as string]: `${height}px` }}>
+      <div className="timetable-grid" style={{ ['--timetable-height' as string]: `${height}px`, gridTemplateColumns: `56px ${columns.join(' ')}` }}>
         <div className="timetable-grid__corner" aria-hidden="true" />
         {days.map((day) => {
           const header = formatDayHeader(day, locale);
@@ -130,7 +142,7 @@ export default function WeekTimetable({ appointments, weekStart, zone, onOpen, e
         </div>
         {days.map((day) => {
           const items = byDay.get(day) || [];
-          const lanes = layoutLanes(items.map((item) => ({ id: item.appointment_id, start: item.start, end: item.end })));
+          const lanes = lanesByDay.get(day) || new Map();
           return (
             <div key={day} className={`timetable-grid__column${day === today ? ' is-today' : ''}`} style={{ height }}>
               {Array.from({ length: lastHour - firstHour }, (_, index) => (
