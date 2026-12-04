@@ -8,15 +8,15 @@ import { useAuth } from '../auth/AuthProvider';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { usePrograms } from '../../shared/services/programsService';
 import TeacherSetupForm, { type AccountDraft, type TeacherSetupResult } from '../components/teachers/TeacherSetupForm';
-import { onboardingGapLabels, qualificationSummary, weeklySummary } from '../components/teachers/teacherSetupModel';
-import { WEEKDAY_KEYS } from '../services/schedulingTime';
+import { onboardingGapLabels } from '../components/teachers/teacherSetupModel';
+import { QualificationLines, WeeklyHoursLines } from '../components/teachers/TeacherSetupSummary';
 import { listTeachingLanguages, type TeachingLanguage } from '../services/timetableService';
 
 // Accounts are created by create-user, which only Super Admins and Admins may call.
 const teacherCreatorRoles = ['super_admin', 'admin'] as const;
 
 export default function TeacherOnboardingPage() {
-  const { t, language } = useDashboardLanguage();
+  const { t } = useDashboardLanguage();
   const { role } = useAuth();
   const { programs } = usePrograms();
   const location = useLocation();
@@ -48,10 +48,10 @@ export default function TeacherOnboardingPage() {
             <dl className="booking-facts">
               <dt>{t('Teacher')}</dt><dd>{result.profile.full_name}</dd>
               <dt>{t('Programs and teaching languages')}</dt>
-              <dd>{result.profile.qualifications.length ? <ul className="teacher-setup__list">{qualificationSummary(result.profile.qualifications, programs, languages, language).map((line) => <li key={line}><bdi>{line}</bdi></li>)}</ul> : t('None')}</dd>
+              <dd><QualificationLines qualifications={result.profile.qualifications} programs={programs} languages={languages} /></dd>
               <dt>{t('Time zone')}</dt><dd>{result.profile.timezone || t('Not set')}</dd>
               <dt>{t('Weekly hours')}</dt>
-              <dd>{result.profile.weekly.length ? <ul className="teacher-setup__list">{weeklySummary(result.profile.weekly).map(([weekday, ranges]) => <li key={weekday}>{t(WEEKDAY_KEYS[weekday])}: <bdi dir="ltr">{ranges.join(', ')}</bdi></li>)}</ul> : t('None')}</dd>
+              <dd><WeeklyHoursLines windows={result.profile.weekly} /></dd>
             </dl>
             <div className="dashboard-form-actions">
               <Link className="dashboard-action dashboard-action--copper" to={`/dashboard/admin/teachers/${result.teacherId}`}>{t('Open teacher profile')}</Link>

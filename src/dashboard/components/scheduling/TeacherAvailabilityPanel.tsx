@@ -3,7 +3,8 @@ import { Link, useLocation } from 'react-router-dom';
 import ActionButton from '../ActionButton';
 import SectionCard from '../SectionCard';
 import TeacherSetupForm from '../teachers/TeacherSetupForm';
-import { draftMissing, onboardingGapLabels, qualificationSummary, weeklySummary } from '../teachers/teacherSetupModel';
+import { QualificationLines, WeeklyHoursLines } from '../teachers/TeacherSetupSummary';
+import { draftMissing, onboardingGapLabels } from '../teachers/teacherSetupModel';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
 import { usePrograms } from '../../../shared/services/programsService';
 import { WEEKDAY_KEYS, formatTime, zonedParts } from '../../services/schedulingTime';
@@ -32,7 +33,8 @@ export default function TeacherAvailabilityPanel({ teacherId, email }: { teacher
   const [editing, setEditing] = useState(false);
   const [exception, setException] = useState({ date: '', kind: 'day_off', start: '', end: '', note: '' });
   const [attention, setAttention] = useState<AttentionItem[]>([]);
-  const [message, setMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  // 'exception' and 'delete' messages are shown in the date-changes card, next to the form.
+  const [message, setMessage] = useState<{ type: 'error' | 'success'; text: string; source?: string } | null>(null);
   const [saving, setSaving] = useState('');
 
   const load = useCallback(() => {
@@ -60,10 +62,10 @@ export default function TeacherAvailabilityPanel({ teacherId, email }: { teacher
     setMessage(null);
     try {
       await action();
-      setMessage({ type: 'success', text: t(success) });
+      setMessage({ type: 'success', text: t(success), source: label });
       load();
     } catch (error) {
-      setMessage({ type: 'error', text: error instanceof Error ? error.message : String(error) });
+      setMessage({ type: 'error', text: error instanceof Error ? error.message : String(error), source: label });
     } finally {
       setSaving('');
     }
@@ -84,6 +86,7 @@ export default function TeacherAvailabilityPanel({ teacherId, email }: { teacher
 
   if (!profile) return message ? <div className="dashboard-inline-error">{message.text}</div> : <p className="academy-note">{t('Loading availability')}</p>;
   const canManage = profile.can_manage;
+  const dateMessage = message && (message.source === 'exception' || message.source === 'delete') ? message : null;
   // Same items as the server's readiness check: an extra dated window also counts as hours.
   const missing = draftMissing({ timezone: profile.timezone || '', windows: profile.weekly, qualifications: profile.qualifications })
     .filter((gap) => !(gap === 'hours' && profile.exceptions.some((item) => item.kind === 'extra')));
@@ -121,11 +124,11 @@ export default function TeacherAvailabilityPanel({ teacherId, email }: { teacher
               : <p className="academy-warning" role="status">{t('Setup incomplete')}: {missing.map((gap) => t(onboardingGapLabels[gap])).join(' · ')}</p>}
             <dl className="booking-facts teacher-setup__review">
               <dt>{t('Programs and teaching languages')}</dt>
-              <dd>{profile.qualifications.length ? <ul className="teacher-setup__list">{qualificationSummary(profile.qualifications, programs, languages, language).map((line) => <li key={line}><bdi>{line}</bdi></li>)}</ul> : t('None')}</dd>
+              <dd><QualificationLines qualifications={profile.qualifications} programs={programs} languages={languages} /></dd>
               <dt>{t('Time zone')}</dt>
               <dd>{profile.timezone || t('Not set')}</dd>
               <dt>{t('Weekly hours')}</dt>
-              <dd>{profile.weekly.length ? <ul className="teacher-setup__list">{weeklySummary(profile.weekly).map(([weekday, ranges]) => <li key={weekday}>{t(WEEKDAY_KEYS[weekday])}: <bdi dir="ltr">{ranges.join(', ')}</bdi></li>)}</ul> : t('None')}</dd>
+              <dd><WeeklyHoursLines windows={profile.weekly} /></dd>
             </dl>
             {profile.legacy.languages?.length ? <p className="academy-muted">{t('Languages listed on the profile (free text, not used for matching)')}: {profile.legacy.languages.join(', ')}</p> : null}
             {profile.legacy.availability && <p className="academy-muted">{t('Previous free-text note')}: {profile.legacy.availability}</p>}
@@ -153,7 +156,7 @@ export default function TeacherAvailabilityPanel({ teacherId, email }: { teacher
           ))}
         </ul>
         {canManage && (
-          <form className="dashboard-form teacher-availability__exception" onSubmit={addException}>
+          <form className="dashboard-form dashboard-fields teacher-availability__exception" onSubmit={addException}>
             <div className="convert-form-grid">
               <label><span>{t('Date (teacher\'s calendar)')}</span><input type="date" value={exception.date} onChange={(event) => setException({ ...exception, date: event.target.value })} required /></label>
               <label>
@@ -172,6 +175,8 @@ export default function TeacherAvailabilityPanel({ teacherId, email }: { teacher
               )}
               <label className="convert-form-grid__wide"><span>{t('Note')}</span><input value={exception.note} onChange={(event) => setException({ ...exception, note: event.target.value })} /></label>
             </div>
+            {!profile.timezone && <p className="dashboard-field-error">{t('Set the teacher\'s time zone in the teaching setup first.')}</p>}
+            {dateMessage && <div className={dateMessage.type === 'error' ? 'dashboard-inline-error' : 'academy-note'} role={dateMessage.type === 'error' ? 'alert' : 'status'}>{dateMessage.text}</div>}
             <ActionButton type="submit" variant="secondary" disabled={saving === 'exception' || !profile.timezone}>{t('Add for this date only')}</ActionButton>
           </form>
         )}
@@ -191,7 +196,7 @@ export default function TeacherAvailabilityPanel({ teacherId, email }: { teacher
         </SectionCard>
       )}
 
-      {message && <div className={message.type === 'error' ? 'dashboard-inline-error' : 'academy-note'} role={message.type === 'error' ? 'alert' : 'status'}>{message.text}</div>}
+      {message && !dateMessage && <div className={message.type === 'error' ? 'dashboard-inline-error' : 'academy-note'} role={message.type === 'error' ? 'alert' : 'status'}>{message.text}</div>}
     </div>
   );
 }

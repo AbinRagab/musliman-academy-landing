@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import ActionButton from '../components/ActionButton';
 import DashboardPageHeader from '../components/DashboardPageHeader';
 import ProgramSelect from '../components/ProgramSelect';
 import SectionCard from '../components/SectionCard';
+import SelectedValueHint from '../components/SelectedValueHint';
 import WeekTimetable, { statusLabels } from '../components/timetable/WeekTimetable';
 import SchedulingModePanel from '../components/scheduling/SchedulingModePanel';
 import { useAuth } from '../auth/AuthProvider';
@@ -102,6 +103,7 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [options, appointments, teacherId, t]);
 
+  const learnerSelect = useRef<HTMLSelectElement>(null);
   const learnerOptions = useMemo(() => {
     const map = new Map<string, string>();
     options.forEach((item) => {
@@ -115,6 +117,8 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
     }
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [options, appointments, studentId, leadId, t]);
+  // The selected learner's label, shown in full under the field when the select clips its beginning.
+  const selectedLearnerName = learnerOptions.find(([key]) => key === (studentId ? `student:${studentId}` : leadId ? `lead:${leadId}` : ''))?.[1] || '';
 
   function open(item: TimetableAppointment) {
     if (scope === 'teacher') return navigate('/dashboard/teacher/sessions');
@@ -143,7 +147,7 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
       {scope === 'staff' && <SchedulingModePanel />}
 
       <SectionCard>
-        <div className="timetable-toolbar">
+        <div className="timetable-toolbar dashboard-fields">
           <div className="timetable-toolbar__nav" role="group" aria-label={t('Week navigation')}>
             <ActionButton variant="ghost" onClick={() => update({ week: addDays(weekStart, -7) })}>{t('Previous week')}</ActionButton>
             <ActionButton variant="secondary" onClick={() => update({ week: null })}>{t('Today')}</ActionButton>
@@ -166,9 +170,9 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
           <bdi>{t('{{trials}} free trials · {{regular}} regular sessions', counts)}</bdi>
         </p>
 
-        <div className="timetable-filters">
+        <div className="timetable-filters dashboard-fields">
           {scope === 'staff' && (
-            <label>
+            <label className="timetable-filters__teacher">
               <span>{t('Teacher')}</span>
               <select value={teacherId} onChange={(event) => update({ teacher: event.target.value || null })}>
                 <option value="">{t('All teachers')}</option>
@@ -177,9 +181,11 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
             </label>
           )}
           {scope === 'staff' && (
-            <label>
+            <label className="timetable-filters__learner">
               <span>{t('Learner or trial lead')}</span>
               <select
+                ref={learnerSelect}
+                aria-describedby={selectedLearnerName ? 'timetable-selected-learner' : undefined}
                 value={studentId ? `student:${studentId}` : leadId ? `lead:${leadId}` : ''}
                 onChange={(event) => {
                   const [kind, id] = event.target.value.split(':');
@@ -189,6 +195,7 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
                 <option value="">{t('All learners')}</option>
                 {learnerOptions.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
               </select>
+              <SelectedValueHint selectRef={learnerSelect} text={selectedLearnerName} id="timetable-selected-learner" />
             </label>
           )}
           <ProgramSelect label={t('Program')} value={programId} onChange={(value) => update({ program: value && value !== 'all' ? value : null })} includeAllOption allLabel="All programs" />
@@ -200,7 +207,7 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
               <option value="regular">{t('Regular session')}</option>
             </select>
           </label>
-          <label>
+          <label className="timetable-filters__status">
             <span>{t('Status')}</span>
             <select value={status} onChange={(event) => update({ status: event.target.value || null })}>
               <option value="">{t('All statuses')}</option>
@@ -209,7 +216,9 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
             </select>
           </label>
           {(teacherId || studentId || leadId || programId || sessionType || status) && (
-            <ActionButton variant="ghost" onClick={() => update({ teacher: null, student: null, lead: null, program: null, type: null, status: null })}>{t('Clear filters')}</ActionButton>
+            <div className="timetable-filters__actions">
+              <ActionButton variant="ghost" onClick={() => update({ teacher: null, student: null, lead: null, program: null, type: null, status: null })}>{t('Clear filters')}</ActionButton>
+            </div>
           )}
         </div>
 

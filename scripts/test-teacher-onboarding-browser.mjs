@@ -121,7 +121,8 @@ export async function runOnboardingJourney(ctx) {
   check('the onboarding form opens with the account details carried over',
     await form.getByLabel('Full Name').inputValue() === teacherA.name && await form.getByLabel('Email Address').inputValue() === teacherA.email);
   await form.getByRole('button', { name: 'Continue' }).click();
-  check('the account step requires the temporary password before moving on', await form.getByText('Temporary password must be at least 8 characters.').isVisible());
+  check('the account step requires the temporary password before moving on (field marked invalid)', await form.getByText('Temporary password must be at least 8 characters.').isVisible()
+    && await form.getByLabel('Temporary Password').getAttribute('aria-invalid') === 'true');
   await form.getByLabel('Temporary Password').fill('Onboard-Temp-2026');
   await form.getByRole('button', { name: 'Continue' }).click();
 
@@ -144,13 +145,16 @@ export async function runOnboardingJourney(ctx) {
   await form.getByRole('button', { name: 'Add a Sunday window' }).click();
   await setWindow(form, 0, '16:00', '18:00');
   await setWindow(form, 1, '17:30', '19:00');
-  check('overlapping windows are flagged before saving', await form.getByText('This window overlaps another window on the same day.').first().isVisible());
+  check('overlapping windows are flagged before saving, beside the window, with its times marked invalid',
+    await form.getByText('This window overlaps another window on the same day.').first().isVisible()
+    && await form.locator('.weekly-windows__row.is-invalid .weekly-windows__problem').count() === 2
+    && await form.locator('.weekly-windows__row.is-invalid input[aria-invalid="true"]').count() === 4);
   await form.getByRole('button', { name: 'Continue' }).click();
   check('overlapping windows block moving to review', await form.getByLabel('Teacher time zone').isVisible());
   await setWindow(form, 1, '21:00', '19:00');
   check('a window ending before it starts is flagged', await form.getByText('The end must be after the start.').isVisible());
   await setWindow(form, 1, '19:00', '21:00');
-  check('valid split shift: no problems shown', await form.locator('.teacher-setup__problems').count() === 0);
+  check('valid split shift: no problems shown', await form.locator('.weekly-windows__problem').count() === 0 && await form.locator('[aria-invalid="true"]').count() === 0);
   await shot(page, '02-add-teacher-hours');
   await form.getByRole('button', { name: 'Continue' }).click();
 
