@@ -2316,6 +2316,8 @@ const arabic: Record<string, string> = {
   "Continue to teacher setup": "المتابعة إلى إعداد المعلم",
   "{{count}} teachers": "{{count}} معلمين",
   "1 teacher": "معلم واحد",
+  "Not qualified for this program and teaching language": "غير مؤهل لهذا البرنامج ولغة التدريس هذه",
+  "this teacher's records are complete, but they are not set up to teach this program in this language. Choose another teacher, or add the qualification on the teacher profile if it is confirmed.": "سجلات هذا المعلم مكتملة، لكنه غير مُعدّ لتدريس هذا البرنامج بهذه اللغة. اختر معلمًا آخر، أو أضف المؤهل في ملف المعلم إذا كان مؤكدًا.",
 };
 
 type TranslateParams = Record<string, string | number>;

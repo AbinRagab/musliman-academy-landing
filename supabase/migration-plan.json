@@ -184,7 +184,7 @@
     {
       "file": "supabase/migrations/20261205100000_academy_teacher_onboarding.sql",
       "phase": "migration",
-      "sha256": "e50c73242732715166f2900b1cf30717e16ac14bbbf469cfd0661e07b06bb8ec",
+      "sha256": "52f8b5f08aee1480eb0d4d130df501f9a0050b7726b2cd751176854922c11f1f",
       "transaction": true
     }
   ]

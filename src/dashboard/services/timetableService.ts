@@ -399,8 +399,18 @@ export const getSchedulingReadiness = (weeks = 12) => rpc<SchedulingReadiness>('
 export const setSchedulingMode = (mode: SchedulingMode, note: string, acknowledgeOpenItems: boolean) =>
   rpc<{ mode: SchedulingMode; changed: boolean }>('set_scheduling_mode', { p_mode: mode, p_note: note || null, p_acknowledge_open_items: acknowledgeOpenItems });
 
+// The session's own teaching language (null for sessions booked before the
+// timetable release): the language a teacher change is checked against.
+export async function getClassTeachingLanguage(classId: string): Promise<string | null> {
+  if (!supabase) throw new Error('Supabase is not configured for this environment.');
+  const { data, error } = await supabase.from('classes').select('teaching_language').eq('id', classId).maybeSingle();
+  if (error) throw toAcademyError(error);
+  return (data?.teaching_language as string | null | undefined) ?? null;
+}
+
 export const getTeacherSetupStatus = (teacherId: string, programId?: string | null, language?: string | null) =>
-  rpc<{ mode: SchedulingMode; teacher_id: string; missing: SetupGap[] }>('get_teacher_setup_status', {
+  // not_qualified: set up completely, but not for this program and language (refused in both modes).
+  rpc<{ mode: SchedulingMode; teacher_id: string; missing: SetupGap[]; not_qualified?: boolean }>('get_teacher_setup_status', {
     p_teacher_id: teacherId, p_program_id: programId || null, p_language: language || null,
   });
 

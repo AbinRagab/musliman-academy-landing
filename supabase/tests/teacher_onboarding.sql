@@ -250,4 +250,97 @@ select tests.expect_value('signed-in users still get the time zone answer', $$se
 reset role;
 select tests.logout();
 
+-- ===========================================================================
+-- 9. One matching rule on every path that gives a learner a teacher
+--    (preparation mode). Teacher A is fully set up: Quran Reading and Islamic
+--    Studies in Arabic only (after section 5). Teacher B has no hours: setup
+--    incomplete, so the labelled manual choice still applies to B.
+-- ===========================================================================
+update public.academy_scheduling_mode set mode = 'prepare', note = 'test' where id;
+insert into public.programs (id, name, slug, program_type) values
+  ('f3000000-0000-4000-8000-000000000003', 'OB Tajweed', 'ob-tajweed', 'quran');
+insert into public.leads (id, full_name, whatsapp, country, program_id, program_name, source, form_type, lead_type, status, email, teaching_language, timezone) values
+  ('f4000000-0000-4000-8000-000000000004', 'OB Lead Quran Arabic', '+201000002004', 'Egypt', 'f3000000-0000-4000-8000-000000000001', 'OB Quran Reading', 'website', 'free_trial', 'student', 'new', 'ob-lead4@test.local', 'ar', 'Africa/Cairo'),
+  ('f4000000-0000-4000-8000-000000000005', 'OB Lead Enroll Islamic', '+201000002005', 'Egypt', 'f3000000-0000-4000-8000-000000000002', 'OB Islamic Studies', 'website', 'free_trial', 'student', 'new', 'ob-lead5@test.local', 'en', 'Africa/Cairo'),
+  ('f4000000-0000-4000-8000-000000000006', 'OB Lead Enroll Manual', '+201000002006', 'Egypt', 'f3000000-0000-4000-8000-000000000002', 'OB Islamic Studies', 'website', 'free_trial', 'student', 'new', 'ob-lead6@test.local', 'en', 'Africa/Cairo'),
+  ('f4000000-0000-4000-8000-000000000007', 'OB Lead Legacy Trial', '+201000002007', 'Egypt', 'f3000000-0000-4000-8000-000000000002', 'OB Islamic Studies', 'website', 'free_trial', 'student', 'new', 'ob-lead7@test.local', 'en', 'Africa/Cairo');
+insert into public.students (id, student_name, program_id, status, learner_type, timezone, teaching_language) values
+  ('f5000000-0000-4000-8000-000000000001', 'OB Student Islamic English', 'f3000000-0000-4000-8000-000000000002', 'active', 'adult', 'Africa/Cairo', 'en');
+-- Rows from before this release are kept as they are, even where they would not match today.
+set local session_replication_role = replica;
+insert into public.students (id, student_name, program_id, status, learner_type, timezone, teaching_language, assigned_teacher_id) values
+  ('f5000000-0000-4000-8000-000000000002', 'OB Student Legacy', 'f3000000-0000-4000-8000-000000000003', 'active', 'adult', 'Africa/Cairo', 'en', 'f2000000-0000-4000-8000-000000000011');
+insert into public.free_trials (id, lead_id, program_id, trial_date, trial_time, status, timezone, duration_minutes) values
+  ('f6000000-0000-4000-8000-000000000001', 'f4000000-0000-4000-8000-000000000007', 'f3000000-0000-4000-8000-000000000002', current_setting('t.sun')::date + 14, '10:00', 'scheduled', 'Africa/Cairo', 30);
+insert into public.classes (id, session_type, student_id, teacher_id, program_id, teaching_language, class_date, start_time, end_time, duration_minutes, timezone, status, starts_at) values
+  ('f7000000-0000-4000-8000-000000000001', 'regular', 'f5000000-0000-4000-8000-000000000002', 'f2000000-0000-4000-8000-000000000011', 'f3000000-0000-4000-8000-000000000003', null,
+   current_setting('t.sun')::date + 7, '16:00', '16:30', 30, 'Africa/Cairo', 'scheduled', ((current_setting('t.sun')::date + 7)::text || ' 16:00')::timestamp at time zone 'Africa/Cairo');
+set local session_replication_role = origin;
+
+select tests.login('f1000000-0000-4000-8000-000000000002');
+select tests.expect_value('the pickers get the same answer: A is not qualified for Islamic Studies in English, B is incomplete, A matches Quran Reading in Arabic',
+  $$select concat_ws(',',
+    public.get_teacher_setup_status('f2000000-0000-4000-8000-000000000011', 'f3000000-0000-4000-8000-000000000002', 'en') ->> 'not_qualified',
+    public.get_teacher_setup_status('f2000000-0000-4000-8000-000000000012', 'f3000000-0000-4000-8000-000000000002', 'en') ->> 'not_qualified',
+    public.get_teacher_setup_status('f2000000-0000-4000-8000-000000000011', 'f3000000-0000-4000-8000-000000000001', 'ar') ->> 'not_qualified')$$, 'true,false,false');
+select tests.expect_denied('trial booking: a configured teacher with the wrong program–language pair is refused', 'TEACHER_NOT_QUALIFIED',
+  $$select public.book_trial_session('f4000000-0000-4000-8000-000000000003', 'f2000000-0000-4000-8000-000000000011', 'f3000000-0000-4000-8000-000000000002',
+      current_setting('t.sun')::date, '16:00', 'Africa/Cairo', 30, null, null, 'ob-mismatch-trial', 'en')$$, array['P0001']);
+select tests.expect_value('...and nothing was saved',
+  $$select (select count(*) from public.classes where booking_key = 'ob-mismatch-trial') + (select count(*) from public.free_trials where lead_id = 'f4000000-0000-4000-8000-000000000003' and teacher_id = 'f2000000-0000-4000-8000-000000000011')$$, '0');
+select tests.expect_ok('trial booking: a configured teacher with the matching pair is booked',
+  $$select public.book_trial_session('f4000000-0000-4000-8000-000000000004', 'f2000000-0000-4000-8000-000000000011', 'f3000000-0000-4000-8000-000000000001',
+      current_setting('t.sun')::date, '16:00', 'Africa/Cairo', 30, null, null, 'ob-match-trial', 'ar')$$);
+select tests.expect_ok('trial booking: an incompletely set-up teacher is still booked through the preparation workflow',
+  $$select set_config('t.btrial', public.book_trial_session('f4000000-0000-4000-8000-000000000003', 'f2000000-0000-4000-8000-000000000012', 'f3000000-0000-4000-8000-000000000002',
+      current_setting('t.sun')::date, '19:00', 'Africa/Cairo', 30, null, null, 'ob-incomplete-trial', 'en') ->> 'class_id', true)$$);
+select tests.expect_denied('teacher change: reassigning that session to the configured, unqualified teacher is refused', 'TEACHER_NOT_QUALIFIED',
+  $$select public.reassign_session_teacher(current_setting('t.btrial')::uuid, 'f2000000-0000-4000-8000-000000000011', 'cover')$$, array['P0001']);
+select tests.expect_value('...and the session and its trial keep their teacher',
+  $$select (select teacher_id::text from public.classes where id = current_setting('t.btrial')::uuid) || ' ' ||
+    (select teacher_id::text from public.free_trials where class_id = current_setting('t.btrial')::uuid)$$,
+  'f2000000-0000-4000-8000-000000000012 f2000000-0000-4000-8000-000000000012');
+select tests.expect_denied('enrollment: enrolling with a configured, unqualified teacher is refused', 'TEACHER_NOT_QUALIFIED',
+  $$select public.enroll_learner('f4000000-0000-4000-8000-000000000005', null, jsonb_build_object('student_name', 'OB Enrolled Islamic', 'learner_type', 'adult', 'student_email', 'ob-enrolled-islamic@test.local',
+      'program_id', 'f3000000-0000-4000-8000-000000000002', 'start_date', current_setting('t.sun')::date, 'timezone', 'Africa/Cairo', 'teacher_id', 'f2000000-0000-4000-8000-000000000011',
+      'schedule', jsonb_build_array(jsonb_build_object('dayOfWeek', 'Sunday', 'startTime', '16:30', 'durationMinutes', 30))))$$, array['P0001']);
+select tests.expect_value('...and no student, schedule or class was saved',
+  $$select (select count(*) from public.students where lead_id = 'f4000000-0000-4000-8000-000000000005')::text$$, '0');
+select tests.expect_ok('enrollment: an incompletely set-up teacher is still accepted in preparation mode',
+  $$select public.enroll_learner('f4000000-0000-4000-8000-000000000006', null, jsonb_build_object('student_name', 'OB Enrolled Manual', 'learner_type', 'adult', 'student_email', 'ob-enrolled-manual@test.local',
+      'program_id', 'f3000000-0000-4000-8000-000000000002', 'start_date', current_setting('t.sun')::date, 'timezone', 'Africa/Cairo', 'teacher_id', 'f2000000-0000-4000-8000-000000000012'))$$);
+reset role;
+select tests.logout();
+
+select tests.login('f1000000-0000-4000-8000-000000000004');
+select tests.expect_denied('regular booking: a configured teacher with the wrong pair is refused', 'TEACHER_NOT_QUALIFIED',
+  $$select public.book_regular_session('f5000000-0000-4000-8000-000000000001', 'f2000000-0000-4000-8000-000000000011', 'f3000000-0000-4000-8000-000000000002', 'en',
+      current_setting('t.sun')::date, '17:45', 'Africa/Cairo', 30, null, 'ob-mismatch-regular')$$, array['P0001']);
+select tests.expect_denied('recurring schedule: a configured teacher with the wrong pair is refused', 'TEACHER_NOT_QUALIFIED',
+  $$select public.replace_student_class_schedules('f5000000-0000-4000-8000-000000000001', 'f3000000-0000-4000-8000-000000000002', 'f1000000-0000-4000-8000-000000000011',
+      'Africa/Cairo', '[{"dayOfWeek":"Sunday","startTime":"17:45","durationMinutes":15}]'::jsonb, current_setting('t.sun')::date, current_setting('t.sun')::date + 14, 'en')$$, array['P0001']);
+select tests.expect_value('...and neither saved a class or a weekly schedule',
+  $$select (select count(*) from public.classes where student_id = 'f5000000-0000-4000-8000-000000000001') || ' ' ||
+    (select count(*) from public.class_schedules where student_id = 'f5000000-0000-4000-8000-000000000001')$$, '0 0');
+select tests.expect_ok('reschedule: an existing session whose language was never recorded can still be moved',
+  $$select public.reschedule_session('f7000000-0000-4000-8000-000000000001', current_setting('t.sun')::date + 7, '16:30', 'Africa/Cairo', 30, null, 'Family asked for later', null)$$);
+reset role;
+select tests.logout();
+
+-- Direct writes (any writer) are held to the same rule when the teacher changes.
+select tests.expect_denied('student assignment: setting the configured, unqualified teacher is refused', 'TEACHER_NOT_QUALIFIED',
+  $$update public.students set assigned_teacher_id = 'f2000000-0000-4000-8000-000000000011' where id = 'f5000000-0000-4000-8000-000000000001'$$, array['P0001']);
+select tests.expect_denied('lead assignment: setting the configured, unqualified teacher is refused', 'TEACHER_NOT_QUALIFIED',
+  $$update public.leads set assigned_teacher_id = 'f2000000-0000-4000-8000-000000000011' where id = 'f4000000-0000-4000-8000-000000000003'$$, array['P0001']);
+select tests.expect_ok('lead assignment: a matching configured teacher is accepted',
+  $$update public.leads set assigned_teacher_id = 'f2000000-0000-4000-8000-000000000011' where id = 'f4000000-0000-4000-8000-000000000004'$$);
+select tests.expect_denied('older trial without a session: setting the configured, unqualified teacher is refused', 'TEACHER_NOT_QUALIFIED',
+  $$update public.free_trials set teacher_id = 'f2000000-0000-4000-8000-000000000011' where id = 'f6000000-0000-4000-8000-000000000001'$$, array['P0001']);
+select tests.expect_ok('existing rows stay editable when their teacher does not change',
+  $$update public.students set status = 'paused', assigned_teacher_id = assigned_teacher_id where id = 'f5000000-0000-4000-8000-000000000002'$$);
+select tests.expect_value('existing appointments are kept: the legacy session moved, the earlier trial is unchanged',
+  $$select (select to_char(starts_at at time zone 'Africa/Cairo', 'HH24:MI') || ' ' || teacher_id::text from public.classes where id = 'f7000000-0000-4000-8000-000000000001') || ' | ' ||
+    (select status::text || ' ' || to_char(starts_at at time zone 'Africa/Cairo', 'HH24:MI') from public.classes where id = current_setting('t.class')::uuid)$$,
+  '16:30 f2000000-0000-4000-8000-000000000011 | scheduled 17:15');
+
 rollback;

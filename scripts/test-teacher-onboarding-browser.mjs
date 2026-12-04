@@ -40,7 +40,7 @@ export function arabicDictionary() {
 
 // ctx: { base, shots, browser, newPage(email, language) -> page, api: { asStaff(email) -> supabase client, countTeachersByEmail(email) },
 //        staff: { admin, admissions, manager } emails, programs: { quran, islamic } ids and names, lead(name) -> id, sunday, stamp, check,
-//        namePrefix?, emailDomain? }
+//        namePrefix?, emailDomain?, api.teacherIdByEmail(email); lead(name, { programId, programName, language }) }
 export async function runOnboardingJourney(ctx) {
   const { base, shots, check } = ctx;
   const ar = arabicDictionary();
@@ -368,6 +368,89 @@ export async function runOnboardingJourney(ctx) {
   check('admissions cannot open teacher setup', await admissionsPage.getByRole('button', { name: 'Edit teaching setup' }).count() === 0);
 
   // -------------------------------------------------------------------------
+  console.log('One matching rule: the other teacher pickers and the API');
+  // A: Quran Reading + Islamic Studies in Arabic only (after the edit). B: incomplete (no time zone or hours).
+  // C: fully set up for Quran Reading in English only.
+  const admissions = await ctx.api.asStaff(ctx.staff.admissions);
+  const teacherBId = await ctx.api.teacherIdByEmail(teacherB.email);
+  const teacherCId = await ctx.api.teacherIdByEmail(teacherC.email);
+  const islamicLearner = `${prefix}Learner Islamic ${ctx.stamp}`;
+  const leadIslamic = await ctx.lead(islamicLearner, { programId: ctx.programs.islamic, programName: islamicName, language: 'en' });
+  const leadArabic = await ctx.lead(`${prefix}Learner Arabic ${ctx.stamp}`, { programId: ctx.programs.quran, programName: quranName, language: 'ar' });
+  const arabicManual = `${prefix}Learner Manual ${ctx.stamp}`;
+  const leadManual = await ctx.lead(arabicManual, { programId: ctx.programs.quran, programName: quranName, language: 'ar' });
+  const bookTrial = (lead, teacher, program, time, key, language) => admissions.rpc('book_trial_session', {
+    p_lead_id: lead, p_teacher_id: teacher, p_program_id: program, p_class_date: ctx.sunday, p_start_time: time, p_timezone: 'Africa/Cairo',
+    p_duration_minutes: 30, p_meeting_link: null, p_preparation_notes: null, p_booking_key: `${key}-${ctx.stamp}`, p_teaching_language: language,
+  });
+
+  await page.goto(`${base}/dashboard/admin/leads?lead=${leadIslamic}`);
+  // The lead drawer's Assignment card: Teacher.
+  await page.getByRole('button', { name: 'Teacher', exact: true }).last().click();
+  const assignModal = page.locator('.dashboard-modal').last();
+  await assignModal.locator('.teacher-picker-card', { hasText: teacherA.name }).locator('input[type="radio"]').check();
+  await assignModal.getByText('Not qualified for this program and teaching language').waitFor();
+  check('dashboard: assigning a configured teacher with the wrong pair is refused before saving',
+    await assignModal.getByRole('button', { name: 'Save Teacher' }).isDisabled());
+  await shot(page, '13-wrong-pair-refused', false);
+  await assignModal.getByRole('button', { name: 'Cancel' }).click();
+  const leadAfter = await must(staffClient.from('leads').select('assigned_teacher_id').eq('id', leadIslamic).single(), 'lead');
+  check('...and nothing was saved on the lead', leadAfter.assigned_teacher_id === null);
+
+  const refused = await bookTrial(leadIslamic, teacherAId, ctx.programs.islamic, '16:00', 'api-wrong-pair', 'en');
+  const savedAfterRefusal = await must(staffClient.from('classes').select('id').eq('booking_key', `api-wrong-pair-${ctx.stamp}`), 'classes');
+  const trialsAfterRefusal = await must(staffClient.from('free_trials').select('id').eq('lead_id', leadIslamic), 'trials');
+  check('API: booking a configured teacher with the wrong program–language pair is refused, nothing saved',
+    /TEACHER_NOT_QUALIFIED/.test(refused.error?.message || '') && savedAfterRefusal.length === 0 && trialsAfterRefusal.length === 0, refused.error?.message || 'allowed');
+  const matched = await bookTrial(leadArabic, teacherAId, ctx.programs.quran, '16:00', 'api-match', 'ar');
+  check('API: a configured teacher with the matching pair is booked', !matched.error && Boolean(matched.data?.class_id), matched.error?.message);
+  const incompleteApi = await bookTrial(leadIslamic, teacherBId, ctx.programs.islamic, '12:00', 'api-incomplete', 'en');
+  check('API: an incompletely set-up teacher is still booked in preparation mode', !incompleteApi.error && Boolean(incompleteApi.data?.class_id), incompleteApi.error?.message);
+
+  wizard = await openTrialWizard(page, leadManual);
+  await wizard.getByRole('button', { name: 'Continue' }).click();
+  await findTeachers(wizard, quranName, 'ar');
+  const manualCard = wizard.locator('.eligible-teacher--manual', { hasText: teacherB.name });
+  check('dashboard: the incomplete teacher is offered only as a labelled manual choice', await manualCard.count() === 1
+    && !(await confirmedNames(wizard)).includes(teacherB.name));
+  await manualCard.click();
+  await wizard.getByText('Teacher availability unconfirmed').waitFor();
+  await wizard.getByLabel('Date (Africa/Cairo)').fill(ctx.sunday);
+  await wizard.getByLabel('Start time (Africa/Cairo)').fill('11:00');
+  await wizard.getByRole('button', { name: 'Check this time' }).click();
+  await wizard.getByText('Not a confirmed free slot.').waitFor();
+  await wizard.getByRole('button', { name: 'Use this time (unconfirmed)' }).click();
+  await wizard.getByRole('button', { name: 'Review booking' }).click();
+  await wizard.getByLabel('I have confirmed this time with the teacher.').check();
+  await wizard.getByRole('button', { name: 'Confirm booking' }).click();
+  await wizard.getByText('Booking confirmed.').waitFor();
+  const manualClassId = (await wizard.getByRole('link', { name: 'Open session details' }).getAttribute('href')).split('/').pop();
+  check('dashboard: the incomplete teacher was booked through the preparation workflow', /^[0-9a-f-]{36}$/.test(manualClassId));
+
+  await page.goto(`${base}/dashboard/admin/sessions/${manualClassId}`);
+  await page.getByRole('button', { name: 'Reassign Teacher' }).click();
+  const reassign = page.locator('.dashboard-modal').last();
+  await reassign.getByLabel('New teacher').selectOption(teacherCId);
+  await reassign.getByText('Not qualified for this program and teaching language').waitFor();
+  check('dashboard: changing the session to a configured teacher with the wrong pair is refused before saving',
+    await reassign.getByRole('button', { name: 'Save' }).isDisabled());
+  await reassign.getByRole('button', { name: 'Close', exact: true }).last().click();
+  const reassignApi = await admissions.rpc('reassign_session_teacher', { p_class_id: manualClassId, p_teacher_id: teacherCId, p_reason: 'test' });
+  const kept = await must(staffClient.from('classes').select('teacher_id').eq('id', manualClassId).single(), 'class');
+  check('API: the same teacher change is refused and the session keeps its teacher',
+    /TEACHER_NOT_QUALIFIED/.test(reassignApi.error?.message || '') && kept.teacher_id === teacherBId, reassignApi.error?.message || 'allowed');
+
+  const search = await must(admissions.rpc('find_eligible_teachers', {
+    p_program_id: ctx.programs.quran, p_language: 'en', p_from: `${ctx.sunday}T00:00:00+02:00`, p_to: `${addDays(ctx.sunday, 7)}T00:00:00+02:00`, p_duration_minutes: 30,
+  }), 'search');
+  const confirmedIds = search.teachers.map((item) => item.id);
+  const otherA = search.unqualified.find((item) => item.id === teacherAId);
+  check('API: after the qualification edit, Quran Reading in English no longer matches Teacher A (now listed as not qualified)',
+    !confirmedIds.includes(teacherAId) && confirmedIds.includes(teacherCId) && otherA && otherA.setup_missing.length === 0);
+  const stillBooked = await must(staffClient.from('classes').select('status, teacher_id').eq('id', classId).single(), 'class');
+  check('API: the appointment booked before the edit is intact', stillBooked.status === 'scheduled' && stillBooked.teacher_id === teacherAId);
+
+  // -------------------------------------------------------------------------
   console.log('Arabic (RTL): the teacher form and the matching journey');
   const arPage = await ctx.newPage(ctx.staff.admin, 'ar');
   await arPage.goto(`${base}/dashboard/admin/teachers/new`);
@@ -450,11 +533,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve('scripts/t
       staff: { admin: 'ops.admin@demo.test', admissions: 'sara.admissions@demo.test', manager: 'omar.manager@demo.test' },
       programs: { quran: fixtures.programs.quran, islamic: fixtures.programs.islamic,
         quranName: programs.find((row) => row.id === fixtures.programs.quran).name, islamicName: programs.find((row) => row.id === fixtures.programs.islamic).name },
-      lead: async (name) => (await must(env.service.from('leads').insert({ full_name: name, whatsapp: '+201000000123', country: 'Egypt', program_id: fixtures.programs.quran,
-        program_name: 'Quran Reading', source: 'website', form_type: 'free_trial', lead_type: 'student', status: 'new', email: `${name.replace(/[^a-z0-9]+/gi, '.').toLowerCase()}@demo.test`,
-        teaching_language: 'en', timezone: 'Africa/Cairo' }).select('id').single(), `lead ${name}`)).id,
+      lead: async (name, { programId = fixtures.programs.quran, programName = 'Quran Reading', language = 'en' } = {}) => (await must(env.service.from('leads').insert({
+        full_name: name, whatsapp: '+201000000123', country: 'Egypt', program_id: programId, program_name: programName, source: 'website', form_type: 'free_trial',
+        lead_type: 'student', status: 'new', email: `${name.replace(/[^a-z0-9]+/gi, '.').toLowerCase()}@demo.test`, teaching_language: language, timezone: 'Africa/Cairo',
+      }).select('id').single(), `lead ${name}`)).id,
       api: {
         asStaff: (email) => signIn(env, email),
+        teacherIdByEmail: async (email) => {
+          const profile = await must(env.service.from('profiles').select('id').eq('email', email).single(), 'profile');
+          return (await must(env.service.from('teachers').select('id').eq('profile_id', profile.id).single(), 'teacher')).id;
+        },
         countTeachersByEmail: async (email) => {
           const profiles = await must(env.service.from('profiles').select('id').eq('email', email), 'profiles');
           if (profiles.length !== 1) return profiles.length === 0 ? 0 : -profiles.length;
