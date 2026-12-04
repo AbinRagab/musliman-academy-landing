@@ -2315,6 +2315,7 @@ const arabic: Record<string, string> = {
   "Edit teaching setup": "تعديل إعداد التدريس",
   "Continue to teacher setup": "المتابعة إلى إعداد المعلم",
   "{{count}} teachers": "{{count}} معلمين",
+  "1 teacher": "معلم واحد",
 };
 
 type TranslateParams = Record<string, string | number>;

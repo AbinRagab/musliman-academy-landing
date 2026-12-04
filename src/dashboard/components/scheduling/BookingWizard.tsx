@@ -436,7 +436,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
                   <h4 className="eligible-teachers__heading">{t('Not qualified for {{program}} in {{language}}', { program: programName || t('this program'), language: languageName(teachingLanguage) })}</h4>
                   <p className="academy-muted">{t('Their records are complete, but they are not set up to teach this program in this language. Choose another teacher, or add the qualification on the teacher profile if it is confirmed.')}</p>
                   <details open={notQualified.length <= 5}>
-                  <summary>{t('{{count}} teachers', { count: notQualified.length })}</summary>
+                  <summary>{notQualified.length === 1 ? t('1 teacher') : t('{{count}} teachers', { count: notQualified.length })}</summary>
                   <ul className="eligible-teachers">
                     {notQualified.map((item) => (
                       <li key={item.id} className="eligible-teacher eligible-teacher--other">
