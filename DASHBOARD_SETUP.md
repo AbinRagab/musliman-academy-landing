@@ -355,6 +355,90 @@ Owner decisions (2026-12-02):
 
 The new tables (`guardians`, `class_occurrence_events`, `class_internal_notes`, `session_guest_links`, `session_join_events`, `session_manual_deliveries`, `teacher_pay_rates`, `teacher_earning_entries`, `teacher_pay_statements`, `teacher_pay_adjustments`) can be exported and dropped before real use. New columns are nullable or defaulted and can stay. Restoring the earlier behaviour of `replace_student_class_schedules`, `convert_trial_to_student`, `record_payment_session_usage`, `update_teacher_class_lifecycle`, `reschedule_class_occurrence`, `cancel_class_occurrence`, `set_academy_setting` and `process_scheduled_notification_events` means re-running their definitions from the earlier migrations, and rolling back the dashboard build first. Internal notes moved to `class_internal_notes` can be copied back to `classes.teacher_notes`. The `cancelled` trial status cannot be removed from the enum; leave it unused.
 
+## Timetable, Availability and Qualified-Teacher Booking
+
+Migration `20261204100000_academy_timetable_availability.sql` adds the weekly timetable, teacher hours, learner
+availability and program/language matching. It changes no existing appointment: every class and every legacy
+trial stays visible on the timetable, even for a teacher with no hours or qualifications yet.
+
+### Preparation mode, then enforced rules
+
+The migration installs **preparation mode**. Nothing is blocked by missing teacher data, so bookings keep working
+from the moment the migration is applied, with the current dashboard and with the new one:
+
+- Teacher hours and program/teaching-language qualifications are recorded and shown, but do not block a booking.
+  The booking flow lists **confirmed matches** first, then a labelled **manual choice** for teachers whose setup is
+  incomplete, naming exactly what is missing. A time typed in by staff is checked against both calendars and is
+  never shown as a confirmed free slot; the summary repeats what is unconfirmed and needs an explicit tick.
+- Teacher and learner **double-booking is refused in both modes**.
+- Sidebar → **Timetable** → *Scheduling rules* lists the active teachers who still need a time zone, hours or a
+  qualification, and the upcoming appointments whose teacher would not satisfy the rules.
+
+An **administrator** (super admin or admin) switches to **enforced** from that panel when the data is ready. With
+open items the switch needs an explicit confirmation. Switching back to preparation is always allowed; neither
+switch changes teacher setup, appointments or guest links, and every change is logged
+(`academy_scheduling_mode_history`). The same switch exists as `set_scheduling_mode` for the release kit.
+
+The migration file can be applied again to a database that already has an earlier revision of it (staging): it
+upgrades the functions in place and enters preparation mode.
+
+### Minimum setup before the rules are enforced
+
+Once the rules are enforced, new bookings (free trials, regular sessions, weekly schedules, enrollment schedules,
+reschedules and teacher reassignments) are refused by the database until the chosen teacher has all of the
+following. Existing bookings are not affected.
+
+1. **Teacher time zone and weekly hours** — Teachers → *Teaching Hours and Qualifications* (teacher record,
+   "Teaching hours"). Several windows per day are allowed. Until this is saved the teacher shows
+   "Availability not configured" and cannot be booked or have a session moved.
+2. **Programs and teaching languages** — same page, "Programs and teaching languages". Tick each program the
+   teacher teaches in each language of instruction. Nothing is inferred from the old free-text specialization or
+   languages fields.
+3. **Teaching language on the learner** — asked in the booking flow if missing (lead or student record).
+4. Optional: **learner availability** (lead drawer, student record, or the first booking step). Without it,
+   offered times are labelled "Learner availability unconfirmed".
+
+Roles: academic administrators (super admin, admin, academic manager) maintain teacher hours and qualifications;
+admissions books trials; academic administrators book regular sessions and weekly schedules. Teachers and
+students only see their own appointments on the timetable.
+
+### Where staff find it
+
+| Screen | What it does |
+| --- | --- |
+| Sidebar → **Timetable** | Academy-wide week (Sunday–Saturday) with filters for teacher, learner or trial lead, program, type and status; academy, teacher, learner or device time; agenda by day on small screens. |
+| CRM lead → **Book Free Trial** | Learner → program and teaching language → qualified teacher → date and time → summary → confirm. |
+| Students → **Book Session** / **Set Schedule** | The same flow for one regular session or a weekly schedule (every occurrence in the chosen range is checked first; nothing is saved if one date conflicts). |
+| Session details → **Reschedule** | The same slot picker; the session does not block itself. |
+| Teacher record | Weekly hours, one-date changes (day off, shortened day, extra window), qualifications, and bookings that need attention after a change. |
+
+### Rules enforced on the server
+
+- Slot search and every booking entry point call the same functions (`academy_teacher_available_ranges`,
+  `academy_find_slot_conflict`). A trigger on `classes` applies the conflict rule to any other write too.
+- Teacher hours are evaluated in the teacher's named zone and sessions as instants, so daylight-saving changes
+  keep the teacher's local hours. The whole session must fit; back-to-back sessions are allowed.
+- Bookings are serialized per teacher and per learner (advisory locks): of two simultaneous requests for the
+  same time only one succeeds. A lead's trial keeps blocking the same learner after enrollment.
+- The rolling schedule extension (`materialize_scheduled_classes`, run by dashboard page loads) never
+  double-books: an occurrence whose time is taken is skipped and listed on the Timetable page under
+  "Weekly classes that could not be generated".
+- Booking past times stays possible on the server (recording a trial that already happened); the slot picker
+  only offers future times.
+
+### Tests
+
+```bash
+TEST_DB_CONTAINER=supabase_db_<project> npm run test:db        # includes supabase/tests/timetable_availability.sql
+# On a local stack (synthetic @demo.test people; localhost only):
+LOCAL_SUPABASE_URL=http://127.0.0.1:<port> LOCAL_SUPABASE_ANON_KEY=... LOCAL_SUPABASE_SERVICE_ROLE_KEY=... npm run test:timetable-api
+# With the dashboard dev server pointed at the same stack (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY):
+DASHBOARD_URL=http://127.0.0.1:5199 SCREENSHOT_DIR=<outside the repo> npm run test:timetable-browser
+```
+
+Run `npm run test:db` on a fresh database before the other two: the Academy Operations checks count every queued
+invitation in the database.
+
 ## Local Validation
 
 Run:

@@ -15,6 +15,7 @@ import StatCard from '../components/StatCard';
 import StatusBadge from '../components/StatusBadge';
 import Toast, { type ToastMessage } from '../components/Toast';
 import EnrollLearnerModal, { type EnrollLead } from '../components/academy/EnrollLearnerModal';
+import BookingWizard from '../components/scheduling/BookingWizard';
 import TrialDecisionModal from '../components/academy/TrialDecisionModal';
 import { fetchLeadById } from '../services/leadsService';
 import { useAuth, type AuthRole } from '../auth/AuthProvider';
@@ -1463,6 +1464,8 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
   const [operationRows, setOperationRows] = useState<GenericRow[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedRow, setSelectedRow] = useState<GenericRow | null>(null);
+  // Availability-checked booking for an enrolled student (single session or weekly schedule).
+  const [bookingTarget, setBookingTarget] = useState<{ mode: 'regular' | 'recurring'; studentId: string } | null>(null);
   const [activeAction, setActiveAction] = useState<AdminActionType | null>(null);
   const [teachers, setTeachers] = useState<StudentActionTeacher[]>([]);
   const [programs, setPrograms] = useState<StudentProgramOption[]>([]);
@@ -2024,7 +2027,9 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
         { label: 'Complete Setup', onClick: () => openAction('complete_setup', row), disabled: Boolean(row.setupReady) || !canWriteStudent },
         { label: 'Set Program', onClick: () => openAction('set_program', row), disabled: !canWriteStudent, hidden: !canSetStudentProgram },
         { label: 'Assign Teacher', onClick: () => openAction('assign_teacher', row), disabled: !canWriteStudent },
-        { label: 'Set Schedule', onClick: () => openAction('set_schedule', row), disabled: !canWriteStudent },
+        { label: 'Book Session', onClick: () => setBookingTarget({ mode: 'regular', studentId: String(row.id) }), disabled: !canWriteStudent },
+        { label: 'Set Schedule', onClick: () => setBookingTarget({ mode: 'recurring', studentId: String(row.id) }), disabled: !canWriteStudent },
+        { label: 'View Timetable', onClick: () => navigate(`/dashboard/admin/timetable?student=${row.id}`) },
         { label: 'Update Level', onClick: () => openAction('update_level', row), disabled: !canWriteStudent },
         { label: 'View Attendance', onClick: () => openAction('view_attendance', row) },
         { label: 'View Payments', onClick: () => openAction('view_payments', row) },
@@ -2036,9 +2041,9 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
       return [
         { label: 'View Profile', onClick: () => openAction('view_details', row) },
         { label: 'Profile, Metrics and Pay', onClick: () => navigate(`/dashboard/admin/teachers/${row.id}`) },
-        { label: 'Update Availability', onClick: () => openAction('update_availability', row) },
+        { label: 'Teaching Hours and Qualifications', onClick: () => navigate(`/dashboard/admin/teachers/${row.id}#availability`) },
         { label: 'Assign Students', onClick: () => navigate('/dashboard/admin/students') },
-        { label: 'View Schedule', onClick: () => navigate('/dashboard/admin/classes') },
+        { label: 'View Timetable', onClick: () => navigate(`/dashboard/admin/timetable?teacher=${row.id}`) },
         { label: 'View Trials', onClick: () => navigate('/dashboard/admin/free-trials') },
         { label: 'Deactivate Teacher', onClick: () => runImmediateAction('deactivate_teacher', row), disabled: String(row.status) !== 'active' || Boolean(savingAction), danger: true },
         { label: 'Reactivate Teacher', onClick: () => runImmediateAction('reactivate_teacher', row), disabled: String(row.status) === 'active' || Boolean(savingAction) },
@@ -2320,6 +2325,19 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
             </SectionCard>
           )}
         </div>
+      )}
+
+      {bookingTarget && section === 'students' && (
+        <BookingWizard
+          mode={bookingTarget.mode}
+          studentId={bookingTarget.studentId}
+          onClose={() => { setBookingTarget(null); void loadStudentRows(); }}
+          onDone={() => {
+            setBookingTarget(null);
+            notify(bookingTarget.mode === 'recurring' ? 'Student schedule updated.' : 'Booking confirmed.', 'success');
+            void loadStudentRows();
+          }}
+        />
       )}
 
       {selectedRow && activeAction && section === 'students' && (

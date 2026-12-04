@@ -137,6 +137,19 @@ const managerClient = await signIn(manager.email);
 const teacherAClient = await signIn(teacherA.email);
 const teacherBClient = await signIn(teacherB.email);
 
+// A teacher is bookable only with a time zone, weekly hours and an explicit (program, teaching
+// language) qualification. Both teachers get round-the-clock hours and every program in English
+// and Arabic, so the checks below exercise the same flows as before the timetable change.
+const programIds = (await must(service.from('programs').select('id'), 'programs')).map((row) => row.id);
+for (const [teacher, zone] of [[teacherA, 'Africa/Cairo'], [teacherB, 'Asia/Riyadh']]) {
+  await must(managerClient.rpc('save_teacher_weekly_availability', {
+    p_teacher_id: teacher.id, p_timezone: zone, p_windows: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start_time: '00:00', end_time: '24:00' })),
+  }), 'teacher hours');
+  await must(managerClient.rpc('save_teacher_qualifications', {
+    p_teacher_id: teacher.id, p_items: programIds.flatMap((program_id) => ['en', 'ar'].map((language_code) => ({ program_id, language_code }))),
+  }), 'teacher qualifications');
+}
+
 // An explicit operations cut-over for this local run (sessions from last month on are calculated).
 await must(adminClient.rpc('set_academy_setting', { p_key: 'academy_operations_cutover', p_value: { date: prevMonth } }), 'cutover');
 
@@ -162,7 +175,7 @@ const t1Local = localIn('America/New_York', 30 * 60);
 const bookingArgs = {
   p_lead_id: lead.id, p_teacher_id: teacherB.id, p_program_id: lead.program_id, p_class_date: t1Local.date, p_start_time: t1Local.time,
   p_timezone: 'America/New_York', p_duration_minutes: 30, p_meeting_link: 'https://us02web.zoom.us/j/81234567890?pwd=abc',
-  p_preparation_notes: 'Knows Qaidah; gentle start.', p_booking_key: `e2e-${stamp}-1`,
+  p_preparation_notes: 'Knows Qaidah; gentle start.', p_booking_key: `e2e-${stamp}-1`, p_teaching_language: 'en',
 };
 const [first, second] = await Promise.all([admissionsClient.rpc('book_trial_session', bookingArgs), admissionsClient.rpc('book_trial_session', bookingArgs)]);
 check('two concurrent submissions with one key return the same booking', !first.error && !second.error && first.data.class_id === second.data.class_id, [first.error?.message, second.error?.message]);

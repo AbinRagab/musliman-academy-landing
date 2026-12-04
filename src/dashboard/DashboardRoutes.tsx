@@ -19,6 +19,7 @@ import { DashboardText, DashboardLanguageProvider, useDashboardLanguage } from '
 import './styles/dashboard.css';
 import './styles/dashboard-i18n.css';
 import './styles/academy-ops.css';
+import './styles/timetable.css';
 
 const AccountsRolesPage = lazy(() => import('./admin/AccountsRolesPage'));
 const AdminCompliancePage = lazy(() => import('./admin/AdminCompliancePage'));
@@ -28,6 +29,7 @@ const LeadsCRMPage = lazy(() => import('./admin/LeadsCRMPage'));
 const OperationsPage = lazy(() => import('./admin/OperationsPage'));
 const SessionDetailPage = lazy(() => import('./admin/SessionDetailPage'));
 const PayrollPage = lazy(() => import('./admin/PayrollPage'));
+const TimetablePage = lazy(() => import('./admin/TimetablePage'));
 const TeacherProfilePage = lazy(() => import('./admin/TeacherProfilePage'));
 const TeacherSessionsPage = lazy(() => import('./teacher/TeacherSessionsPage'));
 const TeacherEarningsPage = lazy(() => import('./teacher/TeacherEarningsPage'));
@@ -142,6 +144,14 @@ export default function DashboardRoutes() {
                 element={
                   <ProtectedPage allowedRoles={[...adminAreaAccess.sessions]}>
                     <SessionDetailPage />
+                  </ProtectedPage>
+                }
+              />
+              <Route
+                path="timetable"
+                element={
+                  <ProtectedPage allowedRoles={[...adminAreaAccess.timetable]}>
+                    <TimetablePage scope="staff" />
                   </ProtectedPage>
                 }
               />
@@ -265,6 +275,7 @@ export default function DashboardRoutes() {
             >
               <Route index element={<StudentDashboard />} />
               <Route path="schedule" element={<StudentSchedule />} />
+              <Route path="timetable" element={<TimetablePage scope="student" />} />
               <Route path="classes" element={<StudentClasses />} />
               <Route path="free-trial" element={<StudentFreeTrial />} />
               <Route path="attendance" element={<StudentAttendance />} />
@@ -285,6 +296,7 @@ export default function DashboardRoutes() {
               <Route path="students/:studentId" element={<StudentRecordPage portalRole="teacher" />} />
               <Route path="free-trials" element={<TeacherSectionPage section="free-trials" />} />
               <Route path="sessions" element={<TeacherSessionsPage />} />
+              <Route path="timetable" element={<TimetablePage scope="teacher" />} />
               <Route path="earnings" element={<TeacherEarningsPage />} />
               <Route path="schedule" element={<TeacherSectionPage section="schedule" />} />
               <Route path="classes" element={<TeacherSectionPage section="classes" />} />

@@ -19,6 +19,7 @@ import {
 } from '../services/academyOpsService';
 import { formatMoney, minutesToHours, monthStart, shiftMonth, timezoneOptions } from '../services/sessionTime';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import TeacherAvailabilityPanel from '../components/scheduling/TeacherAvailabilityPanel';
 
 export function TeacherMetricsPanel({ teacherId, month }: { teacherId: string; month: string }) {
   const { t } = useDashboardLanguage();
@@ -114,7 +115,12 @@ export default function TeacherProfilePage() {
 
   return (
     <div className="dashboard-page academy-page">
-      <DashboardPageHeader eyebrow="TEACHER PROFILE" title={record.full_name} subtitle="Profile, availability, operational metrics and pay rate." action={<Link className="dashboard-action dashboard-action--secondary" to="/dashboard/admin/teachers">{t('All teachers')}</Link>} />
+      <DashboardPageHeader eyebrow="TEACHER PROFILE" title={record.full_name} subtitle="Profile, availability, operational metrics and pay rate." action={(
+        <div className="academy-inline-actions">
+          <Link className="dashboard-action dashboard-action--secondary" to={`/dashboard/admin/timetable?teacher=${teacherId}`}>{t('View timetable')}</Link>
+          <Link className="dashboard-action dashboard-action--ghost" to="/dashboard/admin/teachers">{t('All teachers')}</Link>
+        </div>
+      )} />
 
       <SectionCard title="Operational metrics" action={(
         <div className="academy-month-picker">
@@ -163,6 +169,7 @@ export default function TeacherProfilePage() {
           </SectionCard>
         )}
       </div>
+      <TeacherAvailabilityPanel teacherId={teacherId} />
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
