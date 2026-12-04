@@ -10,8 +10,34 @@
 --   the requested program and language, what they ARE qualified for and which
 --   general setup items they lack, so staff can tell "not qualified for this
 --   request" from "setup incomplete". Matching itself is unchanged.
--- * No table, appointment, teacher record or mode changes. Re-runnable.
+-- * academy_valid_timezone (Academy Operations) scanned pg_timezone_names on
+--   every call (about 20-50 ms), and teacher search calls it several times per
+--   teacher, so search time grew with every teacher added. It now looks the name
+--   up in a private copy of pg_timezone_names first and falls back to
+--   pg_timezone_names for any name not found: the answer is unchanged.
+-- * No appointment, teacher record or mode changes. Re-runnable.
 -- Requires 20261204100000_academy_timetable_availability.
+
+-- Time zone names, copied from pg_timezone_names (reference data, read only by
+-- academy_valid_timezone). A zone added by a later tzdata update is still
+-- accepted through the fallback.
+create table if not exists public.academy_timezone_names (name text primary key);
+alter table public.academy_timezone_names enable row level security;
+revoke all on table public.academy_timezone_names from public, anon, authenticated;
+insert into public.academy_timezone_names (name) select name from pg_timezone_names on conflict (name) do nothing;
+
+create or replace function public.academy_valid_timezone(p_timezone text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select p_timezone is not null and (
+    exists (select 1 from public.academy_timezone_names where name = p_timezone)
+    or exists (select 1 from pg_timezone_names where name = p_timezone)
+  );
+$$;
 
 create or replace function public.save_teacher_setup(p_teacher_id uuid, p_timezone text, p_windows jsonb, p_qualifications jsonb)
 returns jsonb
@@ -103,16 +129,19 @@ begin
       -- as a labelled manual choice while the academy is in prepare mode.
       -- qualified_for and setup_missing tell "not qualified for this request"
       -- apart from "setup incomplete".
+      -- (They lack this pair by construction, so the pair's gaps are the general
+      -- gaps with 'qualification' added: computed once per teacher.)
       'unqualified', coalesce((select jsonb_agg(jsonb_build_object(
           'id', t.id, 'profile_id', t.profile_id, 'full_name', coalesce(p.full_name, t.full_name), 'timezone', t.timezone,
           'configured', public.academy_teacher_available_ranges(t.id, p_from, p_to) is not null,
-          'missing', to_jsonb(public.academy_teacher_setup_missing(t.id, p_program_id, p_language)),
-          'setup_missing', to_jsonb(public.academy_teacher_setup_missing(t.id)),
+          'missing', to_jsonb(array_append(array_remove(g.missing, 'qualification'), 'qualification')),
+          'setup_missing', to_jsonb(g.missing),
           'qualified_for', coalesce((select jsonb_agg(jsonb_build_object('program_id', q.program_id, 'program_name', pr.name, 'language_code', q.language_code)
               order by pr.name, q.language_code)
             from public.teacher_program_languages q join public.programs pr on pr.id = q.program_id where q.teacher_id = t.id), '[]'::jsonb)
         ) order by coalesce(p.full_name, t.full_name))
         from public.teachers t left join public.profiles p on p.id = t.profile_id
+        cross join lateral (select public.academy_teacher_setup_missing(t.id) as missing) g
         where coalesce(t.status, 'active') = 'active' and (p.id is null or p.status = 'active')
           and not exists (select 1 from ranked r where r.id = t.id)), '[]'::jsonb)
     )

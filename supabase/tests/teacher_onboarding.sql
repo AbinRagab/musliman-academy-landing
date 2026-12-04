@@ -232,4 +232,22 @@ select tests.expect_denied('enforced: Teacher A cannot be booked for Islamic Stu
 reset role;
 select tests.logout();
 
+-- ===========================================================================
+-- 8. Time zone check: same answers, from a private copy of pg_timezone_names
+-- ===========================================================================
+select tests.expect_value('the copy holds every name in pg_timezone_names',
+  $$select ((select count(*) from public.academy_timezone_names) = (select count(*) from pg_timezone_names))::text$$, 'true');
+select tests.expect_value('known, unknown and missing zones keep their answers',
+  $$select concat_ws(',', public.academy_valid_timezone('Africa/Cairo')::text, public.academy_valid_timezone('America/New_York')::text,
+    public.academy_valid_timezone('Mars/Olympus')::text, public.academy_valid_timezone('')::text, coalesce(public.academy_valid_timezone(null)::text, 'null'))$$, 'true,true,false,false,false');
+delete from public.academy_timezone_names where name = 'Asia/Riyadh';
+select tests.expect_value('a zone not in the copy (e.g. from a later tzdata update) is still accepted',
+  $$select public.academy_valid_timezone('Asia/Riyadh')::text$$, 'true');
+select tests.login('f1000000-0000-4000-8000-000000000004');
+select tests.expect_denied('signed-in users cannot read the copy directly', 'permission denied',
+  $$select count(*) from public.academy_timezone_names$$);
+select tests.expect_value('signed-in users still get the time zone answer', $$select public.academy_valid_timezone('Africa/Cairo')::text$$, 'true');
+reset role;
+select tests.logout();
+
 rollback;
