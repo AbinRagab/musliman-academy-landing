@@ -85,7 +85,7 @@ export default function AdminDashboard() {
         <ActionButton variant="copper" onClick={() => navigate('/dashboard/admin/leads')}><Icon name="plus" size={17} />{t('Add Lead')}</ActionButton>
         <ActionButton variant="secondary" onClick={() => navigate('/dashboard/admin/free-trials')}><Icon name="gift" size={17} />{t('Schedule Trial')}</ActionButton>
         <ActionButton variant="secondary" onClick={() => navigate('/dashboard/admin/students')}><Icon name="student" size={17} />{t('Add Student')}</ActionButton>
-        <ActionButton variant="secondary" onClick={() => navigate('/dashboard/admin/teachers')}><Icon name="teacher" size={17} />{t('Add Teacher')}</ActionButton>
+        <ActionButton variant="secondary" onClick={() => navigate('/dashboard/admin/teachers/new')}><Icon name="teacher" size={17} />{t('Add Teacher')}</ActionButton>
         <ActionButton variant="secondary" onClick={() => navigate('/dashboard/admin/payments')}><Icon name="award" size={17} />{t('Create Invoice')}</ActionButton>
         <ActionButton variant="secondary" onClick={() => navigate('/dashboard/admin/reports')}><Icon name="report" size={17} />{t('View Reports')}</ActionButton>
       </div>

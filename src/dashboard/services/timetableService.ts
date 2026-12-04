@@ -138,6 +138,10 @@ export type IncompleteTeacher = {
   timezone: string | null;
   configured: boolean;
   missing: SetupGap[];
+  // General setup gaps (any program), and the pairs the teacher is set up for.
+  // Empty setup_missing with a missing qualification = not qualified for this request.
+  setup_missing?: SetupGap[];
+  qualified_for?: Qualification[];
 };
 
 export type EligibleTeachersResult = {
@@ -323,6 +327,17 @@ export function deleteTeacherAvailabilityException(exceptionId: string) {
 export function saveTeacherQualifications(teacherId: string, items: Qualification[]) {
   return rpc<{ saved: boolean; count: number }>('save_teacher_qualifications', {
     p_teacher_id: teacherId, p_items: items.map((item) => ({ program_id: item.program_id, language_code: item.language_code })),
+  });
+}
+
+// Time zone, weekly hours and program–language qualifications in one
+// transaction: either all are saved or nothing changes. Never creates a teacher.
+export function saveTeacherSetup(teacherId: string, setup: { timezone: string | null; windows: WeeklyWindow[]; qualifications: Qualification[] | null }) {
+  return rpc<{ saved: boolean; missing: SetupGap[]; attention: AttentionItem[]; profile: TeacherSchedulingProfile }>('save_teacher_setup', {
+    p_teacher_id: teacherId,
+    p_timezone: setup.timezone || null,
+    p_windows: setup.windows.map(({ weekday, start_time, end_time }) => ({ weekday, start_time, end_time })),
+    p_qualifications: setup.qualifications === null ? null : setup.qualifications.map(({ program_id, language_code }) => ({ program_id, language_code })),
   });
 }
 

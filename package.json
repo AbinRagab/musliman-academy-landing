@@ -24,6 +24,7 @@
     "test:academy-e2e": "node scripts/test-academy-operations.mjs",
     "test:timetable-api": "node scripts/test-timetable-booking.mjs",
     "test:timetable-browser": "node scripts/test-timetable-browser.mjs",
+    "test:teacher-onboarding-browser": "node scripts/test-teacher-onboarding-browser.mjs",
     "email:capture": "node scripts/local-email-capture.mjs"
   },
   "dependencies": {

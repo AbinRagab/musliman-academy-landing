@@ -112,7 +112,8 @@ await wizard.getByRole('button', { name: 'Continue' }).click();
 
 await wizard.getByRole('button', { name: 'Find teachers' }).click();
 await wizard.locator('.eligible-teachers li').first().waitFor();
-const offered = await wizard.locator('.eligible-teacher strong').allTextContents();
+// Confirmed matches only (teachers set up for other programs or languages are listed separately).
+const offered = await wizard.locator('.booking-step > ul.eligible-teachers .eligible-teacher strong').allTextContents();
 check('Quran Reading in English: only qualified active teachers are offered', ['Amina Hassan', 'Hana Ali', 'Yusuf Karim'].every((name) => offered.includes(name))
   && !offered.includes('Bilal Saeed') && !offered.includes('Zaid Former'), offered);
 check('a teacher without hours is shown as "Availability not configured" and cannot be chosen',
@@ -257,11 +258,17 @@ await pa.locator('.timetable-page .dashboard-card').first().screenshot({ path: p
 console.log('Teacher record: hours, date changes and qualifications');
 const manager = await session('omar.manager@demo.test');
 await manager.page.goto(`${base}/dashboard/admin/teachers/${fixtures.teachers.amina.id}#availability`);
-await manager.page.getByText('Teaching hours').first().waitFor();
-await manager.page.locator('.qualification-matrix').waitFor();
-check('the teacher record shows the weekly pattern and the program/language matrix', await manager.page.locator('.weekly-windows__row input').count() >= 12
-  && await manager.page.locator('.qualification-matrix input:checked').count() === 3);
+await manager.page.getByText('Ready for matching').first().waitFor();
+const setupSummary = await manager.page.locator('#availability .teacher-setup__review').first().textContent();
+check('the teacher record summarizes the program/language pairs, zone and weekly pattern', setupSummary.includes('Quran Reading — Arabic, English')
+  && setupSummary.includes('Islamic Studies — Arabic') && setupSummary.includes('Africa/Cairo') && setupSummary.includes('Sunday: 09:00–12:00, 16:00–20:00'), setupSummary);
+await manager.page.getByRole('button', { name: 'Edit teaching setup' }).click();
+const setupForm = manager.page.locator('#availability form.teacher-setup');
+const pairsChecked = await setupForm.locator('.teacher-language-chip input:checked').count();
+await setupForm.getByRole('button', { name: 'Continue' }).click();
+check('editing opens the same form with the saved pairs and weekly windows', pairsChecked === 3 && await setupForm.locator('.weekly-windows__row').count() === 6);
 await manager.page.locator('#availability').screenshot({ path: path.join(shots, '05-teacher-availability.png') });
+await setupForm.getByRole('button', { name: 'Cancel' }).click();
 
 console.log('Teacher view');
 const teacher = await session('amina.hassan@demo.test');

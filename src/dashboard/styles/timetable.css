@@ -579,3 +579,61 @@
 .scheduling-mode--enforced .scheduling-mode__badge { background: #e3f1ea; color: #1d5b3c; }
 .scheduling-mode details { margin-top: 6px; }
 .scheduling-mode summary { cursor: pointer; font-weight: 600; }
+
+/* Teacher onboarding and teaching setup (one form for add and edit) */
+.teacher-setup { display: grid; gap: 14px; }
+.teacher-setup .booking-steps li { padding: 0; }
+.teacher-setup__step {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.teacher-setup__step:focus-visible { outline: 2px solid var(--dashboard-copper, #c48a54); outline-offset: 2px; }
+.teacher-setup__section { margin: 0; padding: 0; border: 0; min-width: 0; }
+.teacher-setup__section legend,
+.teacher-setup__section h3 { margin: 0 0 4px; padding: 0; font-size: 1.05rem; font-weight: 700; color: var(--dashboard-ink, #1d2b28); }
+.teacher-setup__section[disabled] input,
+.teacher-setup__section[disabled] select { background: #f5f7f6; }
+.teacher-programs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.teacher-programs__item {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--dashboard-line, #dfe5e2);
+  border-radius: 8px;
+  background: #fff;
+}
+.teacher-programs__item.is-selected { border-color: #4f8f78; background: #f4faf7; }
+.teacher-programs__program { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+.teacher-programs__languages { display: flex; flex-wrap: wrap; gap: 6px; padding-inline-start: 28px; }
+.teacher-programs__languages .dashboard-field-error { flex-basis: 100%; }
+.teacher-language-chip {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid var(--dashboard-line, #dfe5e2);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.teacher-language-chip.is-checked { border-color: #17463a; background: #17463a; color: #fff; }
+.teacher-language-chip input { margin: 0; accent-color: #c48a54; }
+.teacher-setup__summary { padding: 10px 12px; border-radius: 8px; background: #f5f7f6; }
+.teacher-setup__summary ul,
+.teacher-setup__list { margin: 4px 0 0; padding-inline-start: 18px; }
+.teacher-setup__problems { margin: 0; padding-inline-start: 28px; }
+.teacher-setup__review dd { margin: 0; }
+.teacher-setup__actions { flex-wrap: wrap; }
+.teacher-setup__result { display: grid; gap: 12px; }
+.eligible-teachers--other .eligible-teacher--other { cursor: default; background: #f5f7f6; border-style: dotted; }
+@media (max-width: 640px) {
+  .teacher-programs__languages { padding-inline-start: 0; }
+  .teacher-setup__review { grid-template-columns: 1fr; }
+}

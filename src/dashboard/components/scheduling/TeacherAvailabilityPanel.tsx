@@ -1,24 +1,20 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import ActionButton from '../ActionButton';
 import SectionCard from '../SectionCard';
-import WeeklyWindowsEditor from './WeeklyWindowsEditor';
+import TeacherSetupForm from '../teachers/TeacherSetupForm';
+import { draftMissing, onboardingGapLabels, qualificationSummary, weeklySummary } from '../teachers/teacherSetupModel';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
 import { usePrograms } from '../../../shared/services/programsService';
-import { timezoneOptions } from '../../services/sessionTime';
 import { WEEKDAY_KEYS, formatTime, zonedParts } from '../../services/schedulingTime';
 import {
   addTeacherAvailabilityException,
   deleteTeacherAvailabilityException,
   getTeacherSchedulingProfile,
   listTeachingLanguages,
-  saveTeacherQualifications,
-  saveTeacherWeeklyAvailability,
   type AttentionItem,
-  type Qualification,
   type TeacherSchedulingProfile,
   type TeachingLanguage,
-  type WeeklyWindow,
 } from '../../services/timetableService';
 
 const problemLabels: Record<string, string> = {
@@ -27,14 +23,13 @@ const problemLabels: Record<string, string> = {
   AVAILABILITY_NOT_CONFIGURED: 'Hours not configured',
 };
 
-export default function TeacherAvailabilityPanel({ teacherId }: { teacherId: string }) {
+export default function TeacherAvailabilityPanel({ teacherId, email }: { teacherId: string; email?: string | null }) {
   const { t, language } = useDashboardLanguage();
   const { programs } = usePrograms();
   const [profile, setProfile] = useState<TeacherSchedulingProfile | null>(null);
   const [languages, setLanguages] = useState<TeachingLanguage[]>([]);
-  const [zone, setZone] = useState('');
-  const [windows, setWindows] = useState<WeeklyWindow[]>([]);
-  const [qualifications, setQualifications] = useState<Qualification[]>([]);
+  const location = useLocation();
+  const [editing, setEditing] = useState(false);
   const [exception, setException] = useState({ date: '', kind: 'day_off', start: '', end: '', note: '' });
   const [attention, setAttention] = useState<AttentionItem[]>([]);
   const [message, setMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
@@ -44,15 +39,20 @@ export default function TeacherAvailabilityPanel({ teacherId }: { teacherId: str
     getTeacherSchedulingProfile(teacherId)
       .then((value) => {
         setProfile(value);
-        setZone(value.timezone || '');
-        setWindows(value.weekly.map(({ weekday, start_time, end_time }) => ({ weekday, start_time, end_time })));
-        setQualifications(value.qualifications);
         setAttention(value.attention);
       })
       .catch((error) => setMessage({ type: 'error', text: error.message }));
   }, [teacherId]);
 
   useEffect(load, [load]);
+  // Links such as "Complete setup" open this card (and its editor when setup is incomplete).
+  const [arrived, setArrived] = useState(false);
+  useEffect(() => {
+    if (!profile || arrived || !['#availability', '#date-changes'].includes(location.hash)) return;
+    setArrived(true);
+    if (location.hash === '#availability' && profile.can_manage && (!profile.timezone || profile.weekly.length === 0 || profile.qualifications.length === 0)) setEditing(true);
+    window.setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  }, [profile, arrived, location.hash]);
   useEffect(() => { listTeachingLanguages().then(setLanguages).catch(() => setLanguages([])); }, []);
 
   async function run(label: string, action: () => Promise<unknown>, success: string) {
@@ -67,12 +67,6 @@ export default function TeacherAvailabilityPanel({ teacherId }: { teacherId: str
     } finally {
       setSaving('');
     }
-  }
-
-  function toggleQualification(programId: string, code: string) {
-    setQualifications((current) => current.some((item) => item.program_id === programId && item.language_code === code)
-      ? current.filter((item) => !(item.program_id === programId && item.language_code === code))
-      : [...current, { program_id: programId, language_code: code }]);
   }
 
   function addException(event: FormEvent<HTMLFormElement>) {
@@ -90,36 +84,61 @@ export default function TeacherAvailabilityPanel({ teacherId }: { teacherId: str
 
   if (!profile) return message ? <div className="dashboard-inline-error">{message.text}</div> : <p className="academy-note">{t('Loading availability')}</p>;
   const canManage = profile.can_manage;
+  // Same items as the server's readiness check: an extra dated window also counts as hours.
+  const missing = draftMissing({ timezone: profile.timezone || '', windows: profile.weekly, qualifications: profile.qualifications })
+    .filter((gap) => !(gap === 'hours' && profile.exceptions.some((item) => item.kind === 'extra')));
   const locale = language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
 
   return (
     <div id="availability" className="teacher-availability">
       <SectionCard
-        title="Teaching hours"
-        subtitle="The normal weekly pattern, in the teacher's own time zone. New bookings are offered only inside these hours or an extra window."
+        title="Teaching setup"
+        subtitle="Programs, teaching languages and weekly hours used to match this teacher with learners. The same form is used when a teacher is added."
         action={<Link className="dashboard-action dashboard-action--secondary" to={`/dashboard/admin/timetable?teacher=${teacherId}`}>{t('View timetable')}</Link>}
       >
-        {!profile.configured && <p className="academy-warning" role="status">{t('Availability not configured')}: {t('this teacher cannot be booked until weekly hours are saved.')}</p>}
-        {profile.legacy.availability && <p className="academy-muted">{t('Previous free-text note')}: {profile.legacy.availability}</p>}
-        <label className="teacher-availability__zone">
-          <span>{t('Teacher time zone')}</span>
-          <select value={zone} onChange={(event) => setZone(event.target.value)} disabled={!canManage} required>
-            <option value="">{t('Choose a time zone')}</option>
-            {timezoneOptions([zone]).map((item) => <option key={item} value={item}>{item}</option>)}
-          </select>
-        </label>
-        <WeeklyWindowsEditor windows={windows} onChange={setWindows} disabled={!canManage} idPrefix={`teacher-${teacherId}`} />
-        {canManage && (
-          <ActionButton type="button" variant="copper" disabled={saving === 'weekly' || !zone}
-            onClick={() => run('weekly', async () => {
-              const value = await saveTeacherWeeklyAvailability(teacherId, zone, windows);
-              setAttention(value.attention);
-            }, 'Weekly hours saved. Existing bookings were kept.')}>
-            {t(saving === 'weekly' ? 'Saving...' : 'Save weekly hours')}
-          </ActionButton>
+        {editing && canManage ? (
+          <TeacherSetupForm
+            mode="edit"
+            teacherId={teacherId}
+            accountSummary={{ full_name: profile.full_name, email, status: profile.status }}
+            initialSetup={{
+              timezone: profile.timezone || '',
+              windows: profile.weekly.map(({ weekday, start_time, end_time }) => ({ weekday, start_time, end_time })),
+              qualifications: profile.qualifications.map(({ program_id, program_name, language_code }) => ({ program_id, program_name, language_code })),
+            }}
+            onCancel={() => setEditing(false)}
+            onSaved={(result) => {
+              setEditing(false);
+              setProfile(result.profile);
+              setAttention(result.attention.length ? result.attention : result.profile.attention);
+              setMessage({ type: 'success', text: t(result.missing.length ? 'Teaching setup saved with incomplete items. Existing bookings were kept.' : 'Teaching setup saved. Existing bookings were kept.') });
+            }}
+          />
+        ) : (
+          <>
+            {missing.length === 0
+              ? <p className="academy-success" role="status">{t('Ready for matching')}</p>
+              : <p className="academy-warning" role="status">{t('Setup incomplete')}: {missing.map((gap) => t(onboardingGapLabels[gap])).join(' · ')}</p>}
+            <dl className="booking-facts teacher-setup__review">
+              <dt>{t('Programs and teaching languages')}</dt>
+              <dd>{profile.qualifications.length ? <ul className="teacher-setup__list">{qualificationSummary(profile.qualifications, programs, languages, language).map((line) => <li key={line}><bdi>{line}</bdi></li>)}</ul> : t('None')}</dd>
+              <dt>{t('Time zone')}</dt>
+              <dd>{profile.timezone || t('Not set')}</dd>
+              <dt>{t('Weekly hours')}</dt>
+              <dd>{profile.weekly.length ? <ul className="teacher-setup__list">{weeklySummary(profile.weekly).map(([weekday, ranges]) => <li key={weekday}>{t(WEEKDAY_KEYS[weekday])}: <bdi dir="ltr">{ranges.join(', ')}</bdi></li>)}</ul> : t('None')}</dd>
+            </dl>
+            {profile.legacy.languages?.length ? <p className="academy-muted">{t('Languages listed on the profile (free text, not used for matching)')}: {profile.legacy.languages.join(', ')}</p> : null}
+            {profile.legacy.availability && <p className="academy-muted">{t('Previous free-text note')}: {profile.legacy.availability}</p>}
+            {canManage && (
+              <ActionButton type="button" variant="copper" onClick={() => { setMessage(null); setEditing(true); }}>
+                {t(missing.length ? 'Complete teaching setup' : 'Edit teaching setup')}
+              </ActionButton>
+            )}
+          </>
         )}
       </SectionCard>
 
+      <span id="date-changes" />
       <SectionCard title="Date changes" subtitle="One date only: time off, a shortened day or an extra window. The weekly pattern is not changed.">
         <ul className="academy-history">
           {profile.exceptions.length === 0 && <li className="academy-muted">{t('No date changes.')}</li>}
@@ -171,36 +190,6 @@ export default function TeacherAvailabilityPanel({ teacherId }: { teacherId: str
           </ul>
         </SectionCard>
       )}
-
-      <SectionCard title="Programs and teaching languages" subtitle="Tick each program this teacher teaches and the language they teach it in. Only these pairs are matched; nothing is guessed from free text.">
-        {profile.legacy.languages?.length ? <p className="academy-muted">{t('Languages listed on the profile (free text, not used for matching)')}: {profile.legacy.languages.join(', ')}</p> : null}
-        <div className="qualification-matrix" role="table" aria-label={t('Programs and teaching languages')}>
-          <div className="qualification-matrix__row qualification-matrix__head" role="row">
-            <span role="columnheader">{t('Program')}</span>
-            {languages.map((item) => <span key={item.code} role="columnheader">{language === 'ar' ? item.name_ar : item.name_en}</span>)}
-          </div>
-          {programs.map((program) => (
-            <div key={program.id} className="qualification-matrix__row" role="row">
-              <span role="rowheader">{program.name}</span>
-              {languages.map((item) => {
-                const checked = qualifications.some((q) => q.program_id === program.id && q.language_code === item.code);
-                return (
-                  <span key={item.code} role="cell">
-                    <input type="checkbox" checked={checked} disabled={!canManage} onChange={() => toggleQualification(program.id, item.code)}
-                      aria-label={t('{{program}} taught in {{language}}', { program: program.name, language: language === 'ar' ? item.name_ar : item.name_en })} />
-                  </span>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-        {canManage && (
-          <ActionButton type="button" variant="copper" disabled={saving === 'qualifications'}
-            onClick={() => run('qualifications', () => saveTeacherQualifications(teacherId, qualifications), 'Qualifications saved.')}>
-            {t(saving === 'qualifications' ? 'Saving...' : 'Save qualifications')}
-          </ActionButton>
-        )}
-      </SectionCard>
 
       {message && <div className={message.type === 'error' ? 'dashboard-inline-error' : 'academy-note'} role={message.type === 'error' ? 'alert' : 'status'}>{message.text}</div>}
     </div>

@@ -17,7 +17,7 @@ import {
   type TeacherMetrics,
   type TeacherProfileRecord,
 } from '../services/academyOpsService';
-import { formatMoney, minutesToHours, monthStart, shiftMonth, timezoneOptions } from '../services/sessionTime';
+import { formatMoney, minutesToHours, monthStart, shiftMonth } from '../services/sessionTime';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import TeacherAvailabilityPanel from '../components/scheduling/TeacherAvailabilityPanel';
 
@@ -92,7 +92,8 @@ export default function TeacherProfilePage() {
     if (!record) return;
     setSaving(true);
     try {
-      const { id: _id, profile_id: _profile, ...patch } = record;
+      // The time zone belongs to the teaching setup below (saved with the weekly hours); never overwrite it from here.
+      const { id: _id, profile_id: _profile, timezone: _timezone, ...patch } = record;
       await saveTeacherProfileRecord(teacherId, {
         ...patch,
         years_experience: record.years_experience === null || String(record.years_experience) === '' ? null : Number(record.years_experience),
@@ -115,7 +116,7 @@ export default function TeacherProfilePage() {
 
   return (
     <div className="dashboard-page academy-page">
-      <DashboardPageHeader eyebrow="TEACHER PROFILE" title={record.full_name} subtitle="Profile, availability, operational metrics and pay rate." action={(
+      <DashboardPageHeader eyebrow="TEACHER PROFILE" title={record.full_name} subtitle="Profile, teaching setup, operational metrics and pay rate." action={(
         <div className="academy-inline-actions">
           <Link className="dashboard-action dashboard-action--secondary" to={`/dashboard/admin/timetable?teacher=${teacherId}`}>{t('View timetable')}</Link>
           <Link className="dashboard-action dashboard-action--ghost" to="/dashboard/admin/teachers">{t('All teachers')}</Link>
@@ -139,14 +140,7 @@ export default function TeacherProfilePage() {
               {fields.map(([key, label, type]) => (
                 <label key={key}><span>{t(label)}</span><input type={type} value={record[key] === null || record[key] === undefined ? '' : String(record[key])} onChange={(event) => set(key)(event.target.value)} /></label>
               ))}
-              <label><span>{t('Teaching languages (comma separated)')}</span><input value={languages} onChange={(event) => setLanguages(event.target.value)} /></label>
-              <label>
-                <span>{t('Time zone')}</span>
-                <select value={record.timezone || ''} onChange={(event) => set('timezone')(event.target.value)}>
-                  <option value="">{t('Not set')}</option>
-                  {timezoneOptions([record.timezone]).map((zone) => <option key={zone} value={zone}>{zone}</option>)}
-                </select>
-              </label>
+              <label><span>{t('Spoken languages (comma separated, not used for matching)')}</span><input value={languages} onChange={(event) => setLanguages(event.target.value)} /></label>
               <label>
                 <span>{t('Status')}</span>
                 <select value={record.status || 'active'} onChange={(event) => set('status')(event.target.value)}>
@@ -154,7 +148,7 @@ export default function TeacherProfilePage() {
                   <option value="inactive">{t('Inactive')}</option>
                 </select>
               </label>
-              <label className="convert-form-grid__wide"><span>{t('Availability')}</span><textarea rows={2} value={record.availability || ''} onChange={(event) => set('availability')(event.target.value)} /></label>
+              <label className="convert-form-grid__wide"><span>{t('Availability notes (free text, not used for matching)')}</span><textarea rows={2} value={record.availability || ''} onChange={(event) => set('availability')(event.target.value)} /></label>
             </div>
             <ActionButton type="submit" variant="copper" disabled={saving}>{t(saving ? 'Saving...' : 'Save Profile')}</ActionButton>
           </form>
@@ -169,7 +163,7 @@ export default function TeacherProfilePage() {
           </SectionCard>
         )}
       </div>
-      <TeacherAvailabilityPanel teacherId={teacherId} />
+      <TeacherAvailabilityPanel teacherId={teacherId} email={record.email} />
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );

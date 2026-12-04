@@ -2041,7 +2041,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
       return [
         { label: 'View Profile', onClick: () => openAction('view_details', row) },
         { label: 'Profile, Metrics and Pay', onClick: () => navigate(`/dashboard/admin/teachers/${row.id}`) },
-        { label: 'Teaching Hours and Qualifications', onClick: () => navigate(`/dashboard/admin/teachers/${row.id}#availability`) },
+        { label: 'Teaching Setup (Programs, Languages, Hours)', onClick: () => navigate(`/dashboard/admin/teachers/${row.id}#availability`) },
         { label: 'Assign Students', onClick: () => navigate('/dashboard/admin/students') },
         { label: 'View Timetable', onClick: () => navigate(`/dashboard/admin/timetable?teacher=${row.id}`) },
         { label: 'View Trials', onClick: () => navigate('/dashboard/admin/free-trials') },
@@ -2254,6 +2254,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
         action={(
           <div className="dashboard-page-actions">
             {section === 'payments' && <ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', status: 'pending', currency: 'USD' }); setActiveAction('record_payment'); }}><DashboardText>Record Payment</DashboardText></ActionButton>}
+            {section === 'teachers' && (role === 'super_admin' || role === 'admin') && <ActionButton variant="copper" onClick={() => navigate('/dashboard/admin/teachers/new')}><Icon name="plus" size={17} /><DashboardText>Add Teacher</DashboardText></ActionButton>}
             {section === 'settings' && <ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', area: activeSettingsTab, value: '{\n  "enabled": true\n}' }); setActiveAction(activeSettingsTab === 'Programs' ? 'edit_program' : 'save_setting'); }}>{activeSettingsTab === 'Programs' ? 'Add Program' : 'Save Setting'}</ActionButton>}
             <ActionButton variant="secondary" onClick={() => exportRows(section, visibleRows)}>
               <Icon name="download" size={18} />

@@ -20,6 +20,7 @@ import {
   zonedParts,
 } from '../../services/schedulingTime';
 import { gapsAsUnconfirmed, setupGapLabels, unconfirmedLabels } from './schedulingLabels';
+import { programSeparator, qualificationSummary } from '../teachers/teacherSetupModel';
 import {
   bookRegularSession,
   findEligibleTeachers,
@@ -291,7 +292,11 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
     { key: 'Learner', zone: learnerZone || null },
   ], locale) : [];
   const learnerName = profile?.full_name || session?.learner_name || '';
-  const manualTeachers = eligible ? [...eligible.teachers.filter((item) => !item.configured), ...(eligible.unqualified || [])] : [];
+  // Teachers whose setup is complete but who are not set up for this program and
+  // language: shown so staff know to choose another teacher, never offered as a match.
+  const notQualified = eligible ? (eligible.unqualified || []).filter((item) => Array.isArray(item.setup_missing)
+    && item.setup_missing.length === 0 && (item.qualified_for || []).length > 0) : [];
+  const manualTeachers = eligible ? [...eligible.teachers.filter((item) => !item.configured), ...(eligible.unqualified || []).filter((item) => !notQualified.includes(item))] : [];
   // Everything the summary must repeat before staff confirm.
   const summaryUnconfirmed: UnconfirmedCode[] = [...new Set([
     ...(teacher?.manual ? gapsAsUnconfirmed(teacher.missing || []) : []),
@@ -419,13 +424,31 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
                       <span>
                         {!item.configured ? t('Availability not configured')
                           : item.next_slot ? t('Next available: {{time}}', { time: `${formatDayHeader(zonedParts(item.next_slot, viewZone).date, locale).short} ${formatTime(item.next_slot, viewZone, locale)} (${viewZone})` })
-                            : t('No free time this week')}
+                            : t('Qualified, but no shared time this week: try another week')}
                       </span>
                     </button>
                     {!item.configured && <Link to={`/dashboard/admin/teachers/${item.id}#availability`}>{t('Set up hours')}</Link>}
                   </li>
                 ))}
               </ul>
+              {notQualified.length > 0 && (
+                <section className="eligible-teachers--other" aria-label={t('Not qualified for this request')}>
+                  <h4 className="eligible-teachers__heading">{t('Not qualified for {{program}} in {{language}}', { program: programName || t('this program'), language: languageName(teachingLanguage) })}</h4>
+                  <p className="academy-muted">{t('Their records are complete, but they are not set up to teach this program in this language. Choose another teacher, or add the qualification on the teacher profile if it is confirmed.')}</p>
+                  <details open={notQualified.length <= 5}>
+                  <summary>{t('{{count}} teachers', { count: notQualified.length })}</summary>
+                  <ul className="eligible-teachers">
+                    {notQualified.map((item) => (
+                      <li key={item.id} className="eligible-teacher eligible-teacher--other">
+                        <strong>{item.full_name}</strong>
+                        <span>{t('Qualified for')}: <bdi>{qualificationSummary(item.qualified_for || [], [], languages, uiLanguage).join(programSeparator(uiLanguage))}</bdi></span>
+                        <Link to={`/dashboard/admin/teachers/${item.id}#availability`}>{t('Open teacher profile')}</Link>
+                      </li>
+                    ))}
+                  </ul>
+                  </details>
+                </section>
+              )}
               {eligible.mode === 'prepare' && manualTeachers.length > 0 && (
                 <section className="eligible-teachers--manual" aria-label={t('Manual choice: teacher setup incomplete')}>
                   <h4 className="eligible-teachers__heading">{t('Manual choice: teacher setup incomplete')}</h4>

@@ -388,12 +388,11 @@ Once the rules are enforced, new bookings (free trials, regular sessions, weekly
 reschedules and teacher reassignments) are refused by the database until the chosen teacher has all of the
 following. Existing bookings are not affected.
 
-1. **Teacher time zone and weekly hours** — Teachers → *Teaching Hours and Qualifications* (teacher record,
-   "Teaching hours"). Several windows per day are allowed. Until this is saved the teacher shows
-   "Availability not configured" and cannot be booked or have a session moved.
-2. **Programs and teaching languages** — same page, "Programs and teaching languages". Tick each program the
-   teacher teaches in each language of instruction. Nothing is inferred from the old free-text specialization or
-   languages fields.
+1. **Teacher time zone and weekly hours** — entered when the teacher is added (see *Adding a teacher* below), or
+   later on the teacher record → *Teaching setup* → **Edit teaching setup**. Several windows per day are allowed.
+   Until this is saved the teacher shows "Availability not configured" and cannot be booked or have a session moved.
+2. **Programs and teaching languages** — same form. Tick each program the teacher teaches, then each language of
+   instruction for that program. Nothing is inferred from the free-text specialization or spoken-languages fields.
 3. **Teaching language on the learner** — asked in the booking flow if missing (lead or student record).
 4. Optional: **learner availability** (lead drawer, student record, or the first booking step). Without it,
    offered times are labelled "Learner availability unconfirmed".
@@ -401,6 +400,40 @@ following. Existing bookings are not affected.
 Roles: academic administrators (super admin, admin, academic manager) maintain teacher hours and qualifications;
 admissions books trials; academic administrators book regular sessions and weekly schedules. Teachers and
 students only see their own appointments on the timetable.
+
+### Adding a teacher
+
+Migration `20261205100000_academy_teacher_onboarding.sql` adds `save_teacher_setup` (time zone, weekly hours and
+program–language qualifications saved in one transaction, with the same validation as before) and tells the
+booking flow what a non-matching teacher *is* qualified for. It changes no table, teacher or appointment.
+
+Staff add a teacher in one flow: Dashboard → **Add Teacher**, Teachers → **Add Teacher**, or Accounts & Roles →
+**Create Account** with the role *Teacher* (which continues to the same form; other roles are created as before).
+Only super admins and admins create accounts.
+
+1. **Account and profile** — name, email, phone, temporary password, status. The deployed `create-user` function
+   creates the login, the profile and the linked teacher record together (all or nothing).
+2. **Programs and teaching languages** — each program with its own languages, shown as
+   "Quran Reading — Arabic, English".
+3. **Weekly availability** — the teacher's time zone (required for hours) and one or more windows per day in the
+   teacher's local time; a day without windows is a day off. Overlapping or reversed windows are flagged at once.
+   Date-specific time off and extra windows are added on the teacher record afterwards.
+4. **Review** — everything together. The normal button is **Create teacher and complete setup**. If details are
+   genuinely missing, **Save with incomplete setup** needs an explicit tick and names what is missing; such a
+   teacher stays on Timetable → *Scheduling rules* and is never shown as a confirmed match.
+
+If the account is created but the setup save fails, the form shows what is actually saved and offers **Retry
+saving setup** on the same teacher. If an earlier attempt created the account but the answer was lost, a retry
+reports the existing teacher and offers to save the setup onto it. Neither creates a second account.
+
+The teacher record's **Teaching setup** card shows the same summary and opens the same form (**Edit teaching
+setup**) for academic administrators. Changes apply to the next booking search at once; existing appointments are
+kept and any that no longer fit are listed under "Bookings that need attention".
+
+In the booking flow, teachers whose records are complete but who are not set up for the requested program and
+language are listed separately ("Not qualified for … in …", with what they do teach) and cannot be picked; a
+qualified teacher with no shared time this week says so ("try another week"). The labelled manual choice in
+preparation mode remains for teachers whose setup is incomplete.
 
 ### Where staff find it
 
@@ -410,7 +443,8 @@ students only see their own appointments on the timetable.
 | CRM lead → **Book Free Trial** | Learner → program and teaching language → qualified teacher → date and time → summary → confirm. |
 | Students → **Book Session** / **Set Schedule** | The same flow for one regular session or a weekly schedule (every occurrence in the chosen range is checked first; nothing is saved if one date conflicts). |
 | Session details → **Reschedule** | The same slot picker; the session does not block itself. |
-| Teacher record | Weekly hours, one-date changes (day off, shortened day, extra window), qualifications, and bookings that need attention after a change. |
+| Dashboard / Teachers → **Add Teacher** | Account, programs and teaching languages, weekly hours and review in one flow. |
+| Teacher record | *Teaching setup* summary and **Edit teaching setup** (same form), one-date changes (day off, shortened day, extra window), and bookings that need attention after a change. |
 
 ### Rules enforced on the server
 
@@ -434,6 +468,8 @@ TEST_DB_CONTAINER=supabase_db_<project> npm run test:db        # includes supaba
 LOCAL_SUPABASE_URL=http://127.0.0.1:<port> LOCAL_SUPABASE_ANON_KEY=... LOCAL_SUPABASE_SERVICE_ROLE_KEY=... npm run test:timetable-api
 # With the dashboard dev server pointed at the same stack (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY):
 DASHBOARD_URL=http://127.0.0.1:5199 SCREENSHOT_DIR=<outside the repo> npm run test:timetable-browser
+# Teacher onboarding (also needs `supabase functions serve` for create-user):
+DASHBOARD_URL=http://127.0.0.1:5199 SCREENSHOT_DIR=<outside the repo> npm run test:teacher-onboarding-browser
 ```
 
 Run `npm run test:db` on a fresh database before the other two: the Academy Operations checks count every queued
