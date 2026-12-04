@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import ActionButton from '../components/ActionButton';
 import DashboardPageHeader from '../components/DashboardPageHeader';
 import ProgramSelect from '../components/ProgramSelect';
 import SectionCard from '../components/SectionCard';
+import SelectedValueHint from '../components/SelectedValueHint';
 import WeekTimetable, { statusLabels } from '../components/timetable/WeekTimetable';
 import SchedulingModePanel from '../components/scheduling/SchedulingModePanel';
 import { useAuth } from '../auth/AuthProvider';
@@ -102,6 +103,7 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [options, appointments, teacherId, t]);
 
+  const learnerSelect = useRef<HTMLSelectElement>(null);
   const learnerOptions = useMemo(() => {
     const map = new Map<string, string>();
     options.forEach((item) => {
@@ -115,6 +117,8 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
     }
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [options, appointments, studentId, leadId, t]);
+  // The selected learner's label, shown in full under the field when the select clips its beginning.
+  const selectedLearnerName = learnerOptions.find(([key]) => key === (studentId ? `student:${studentId}` : leadId ? `lead:${leadId}` : ''))?.[1] || '';
 
   function open(item: TimetableAppointment) {
     if (scope === 'teacher') return navigate('/dashboard/teacher/sessions');
@@ -180,6 +184,8 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
             <label className="timetable-filters__learner">
               <span>{t('Learner or trial lead')}</span>
               <select
+                ref={learnerSelect}
+                aria-describedby={selectedLearnerName ? 'timetable-selected-learner' : undefined}
                 value={studentId ? `student:${studentId}` : leadId ? `lead:${leadId}` : ''}
                 onChange={(event) => {
                   const [kind, id] = event.target.value.split(':');
@@ -189,6 +195,7 @@ export default function TimetablePage({ scope = 'staff' }: { scope?: TimetableSc
                 <option value="">{t('All learners')}</option>
                 {learnerOptions.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
               </select>
+              <SelectedValueHint selectRef={learnerSelect} text={selectedLearnerName} id="timetable-selected-learner" />
             </label>
           )}
           <ProgramSelect label={t('Program')} value={programId} onChange={(value) => update({ program: value && value !== 'all' ? value : null })} includeAllOption allLabel="All programs" />

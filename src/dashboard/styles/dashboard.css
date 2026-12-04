@@ -9095,3 +9095,14 @@ body,
   font-weight: 700;
   line-height: 1.35;
 }
+
+/* Full selected value under a native select whose value is clipped at its beginning (see SelectedValueHint). */
+.dashboard-selected-value {
+  display: block;
+  color: var(--dashboard-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-align: start;
+}

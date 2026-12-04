@@ -82,6 +82,11 @@
   gap: 6px;
 }
 
+/* A full learner name may appear under its field; the other fields keep their alignment. */
+.timetable-filters.dashboard-fields { align-items: start; }
+.timetable-filters.dashboard-fields label > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.timetable-filters.dashboard-fields .timetable-filters__actions { align-self: end; }
+
 .timetable-filters__actions {
   display: flex;
   grid-column: 1 / -1;
