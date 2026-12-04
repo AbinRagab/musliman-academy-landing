@@ -1,4 +1,4 @@
-/* global console, process, document, window, getComputedStyle, innerWidth */
+/* global console, process, document, window, getComputedStyle, innerWidth, URL */
 // Browser regression test of the dashboard shell: the docked sidebar never
 // overlaps the content, the navigation drawer opens from the reading-start edge
 // and leaves nothing behind when closed, and switching language on the same
@@ -8,7 +8,7 @@
 //   LOCAL_SUPABASE_URL=... LOCAL_SUPABASE_ANON_KEY=... LOCAL_SUPABASE_SERVICE_ROLE_KEY=... \
 //   DASHBOARD_URL=http://127.0.0.1:5199 node scripts/test-dashboard-shell-browser.mjs
 import { chromium } from 'playwright-core';
-import { localClients, seedTimetableFixtures } from './timetable-local-fixtures.mjs';
+import { localClients, must, seedTimetableFixtures } from './timetable-local-fixtures.mjs';
 
 const base = process.env.DASHBOARD_URL || 'http://127.0.0.1:5199';
 if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(base)) throw new Error('DASHBOARD_URL must be a local dev server.');
@@ -20,7 +20,16 @@ function check(label, condition, details = '') {
   console.log(`  PASS: ${label}`);
 }
 
-await seedTimetableFixtures(localClients());
+const env = localClients();
+const fixtures = await seedTimetableFixtures(env);
+// A lead that this test only looks at (never booked), so a Book Free Trial action is always offered.
+const leadName = 'Shell Test Lead (ليلى) Abdullah';
+let { data: lead } = await env.service.from('leads').select('id').eq('full_name', leadName).maybeSingle();
+if (!lead) {
+  lead = await must(env.service.from('leads').insert({ full_name: leadName, whatsapp: '+201000000777', country: 'Egypt', email: 'shell.test.lead@demo.test',
+    program_id: fixtures.programs.quran, program_name: 'Quran Reading', source: 'website', form_type: 'free_trial', lead_type: 'student', status: 'new',
+    teaching_language: 'en', timezone: 'Africa/Cairo' }).select('id').single(), 'shell test lead');
+}
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 
 async function session(language, width, height = 900) {
@@ -203,6 +212,68 @@ for (const width of [1440, 820, 390]) {
     }
     check(`${width}px → ${language}: same route, no reload`, new URL(page.url()).pathname === '/dashboard/admin/leads' && navigations === 0, { url: page.url(), navigations });
   }
+  await context.close();
+}
+
+console.log('Teacher selection on a phone (Leads CRM → Book Free Trial), English and Arabic');
+for (const language of ['en', 'ar']) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Africa/Cairo', hasTouch: true });
+  await context.addInitScript((lang) => window.localStorage.setItem('musliman-dashboard-language', lang), language);
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  await page.goto(`${base}/dashboard/login`);
+  await page.locator('input[type="email"]').fill('sara.admissions@demo.test');
+  await page.locator('input[type="password"]').fill('local-test-password-1');
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL((url) => !url.pathname.endsWith('/login'));
+  await page.goto(`${base}/dashboard/admin/leads?lead=${lead.id}`);
+  await page.getByRole('button', { name: language === 'ar' ? /حجز حصة تجريبية/ : /Book Free Trial/ }).first().click();
+  const wizard = page.locator('[role="dialog"]').filter({ has: page.locator('.booking-steps') });
+  await wizard.locator('.booking-step .dashboard-form-actions button').first().click();
+  await wizard.locator('.convert-form-grid select').nth(1).selectOption('en');
+  await wizard.locator('.booking-step .dashboard-form-actions button').first().click();
+  await wizard.locator('.eligible-teachers, .booking-empty').first().waitFor();
+  for (let tries = 0; tries < 4 && !await wizard.locator('.eligible-teacher--available', { hasText: 'Amina Hassan' }).count(); tries += 1) {
+    await wizard.locator('.booking-week-nav button').nth(1).click();
+    await page.waitForTimeout(800);
+  }
+  const amina = wizard.locator('.eligible-teacher--available', { hasText: 'Amina Hassan' });
+  const facts = await wizard.evaluate((el) => {
+    const nav = [...el.querySelectorAll('.booking-week-nav button')].map((b) => Math.round(b.getBoundingClientRect().top));
+    const cards = [...el.querySelectorAll('.eligible-teacher')];
+    return {
+      overflow: el.querySelector('.dashboard-modal__panel').scrollWidth > el.querySelector('.dashboard-modal__panel').clientWidth + 1,
+      navOneRow: nav.length === 2 && nav[0] === nav[1],
+      everyCardHasState: cards.every((card) => card.querySelector('.eligible-teacher__chip')),
+      namesIsolated: cards.every((card) => card.querySelector('strong bdi')),
+      summary: el.querySelector('.eligible-teachers__summary')?.textContent || '',
+    };
+  });
+  check(`${language} 390px: the teacher step fits, week buttons share one row, each teacher shows its state and the counts are summarised`,
+    !facts.overflow && facts.navOneRow && facts.everyCardHasState && facts.namesIsolated && facts.summary.length > 0 && await amina.count() === 1, facts);
+  check(`${language} 390px: an available teacher says what to do next`, (await amina.textContent()).includes(language === 'ar' ? 'اختر وقتًا' : 'Choose a time'));
+  if (await wizard.locator('.teacher-search input').count()) {
+    await wizard.locator('.teacher-search input').fill('Amin');
+    await page.waitForTimeout(200);
+    check(`${language} 390px: the name search narrows the list`, await amina.count() === 1 && await wizard.locator('.eligible-teacher').count() < 6);
+    await wizard.locator('.teacher-search input').fill('');
+  }
+  await amina.click();
+  await wizard.locator('.slot-chip').first().waitFor();
+  await wizard.locator('.slot-chip').last().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  const header = await page.evaluate(() => {
+    const panel = document.querySelector('.dashboard-modal__panel').getBoundingClientRect();
+    const head = document.querySelector('.booking-slot-header');
+    const box = head.getBoundingClientRect();
+    return { inView: box.top >= panel.top - 1 && box.bottom <= panel.bottom + 1, text: head.textContent, hasZone: Boolean(head.querySelector('select')), hasChange: Boolean(head.querySelector('.booking-slot-header__change')) };
+  });
+  check(`${language} 390px: while scrolling the times, the chosen teacher, time zone and "Change teacher" stay in view`,
+    header.inView && header.text.includes('Amina Hassan') && header.hasZone && header.hasChange, header);
+  await wizard.locator('.booking-slot-header__change').click();
+  await wizard.locator('.eligible-teachers').first().waitFor();
+  check(`${language} 390px: "Change teacher" returns to the list with the current choice marked`,
+    await wizard.locator('.eligible-teacher.is-selected[aria-pressed="true"]', { hasText: 'Amina Hassan' }).count() === 1);
   await context.close();
 }
 
