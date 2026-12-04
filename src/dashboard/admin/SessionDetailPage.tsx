@@ -28,6 +28,7 @@ import {
 } from '../services/academyOpsService';
 import { formatMoney, guestJoinUrl } from '../services/sessionTime';
 import TeacherSetupStatus from '../components/scheduling/TeacherSetupStatus';
+import { getClassTeachingLanguage } from '../services/timetableService';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 type Panel = 'reschedule' | 'cancel' | 'reassign' | 'link' | 'outcome' | 'decision' | null;
@@ -58,6 +59,13 @@ export default function SessionDetailPage() {
   const [teachers, setTeachers] = useState<TrialTeacherOption[]>([]);
   const [form, setForm] = useState({ kind: 'academy', reason: '', teacherId: '', link: '' });
   const [saving, setSaving] = useState(false);
+  // A teacher change is checked against the session's own teaching language.
+  const [sessionLanguage, setSessionLanguage] = useState<string | null | undefined>(undefined);
+  const [teacherBlocked, setTeacherBlocked] = useState(false);
+  useEffect(() => {
+    if (panel !== 'reassign' || !classId) return;
+    getClassTeachingLanguage(classId).then(setSessionLanguage).catch(() => setSessionLanguage(null));
+  }, [panel, classId]);
 
   const load = useCallback(() => {
     getSessionDetail(classId)
@@ -375,14 +383,14 @@ export default function SessionDetailPage() {
                 </select>
               </label>
             )}
-            {panel === 'reassign' && form.teacherId && <TeacherSetupStatus teacherId={form.teacherId} programId={s.program_id} />}
+            {panel === 'reassign' && form.teacherId && sessionLanguage !== undefined && <TeacherSetupStatus teacherId={form.teacherId} programId={s.program_id} language={sessionLanguage} onBlockedChange={setTeacherBlocked} />}
             {panel === 'link' && (
               <label><span>{t('Meeting link')}</span><input type="url" value={form.link} onChange={(event) => setForm((current) => ({ ...current, link: event.target.value }))} placeholder="https://zoom.us/j/..." /></label>
             )}
             {panel !== 'link' && <label><span>{t('Reason')}</span><textarea rows={2} value={form.reason} onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))} required /></label>}
             {panel === 'cancel' && form.kind === 'student_late' && <p className="academy-warning">{t('Late cancellations follow the academy policy for packages and teacher pay. If no policy is set, finance reviews it.')}</p>}
             <div className="dashboard-form-actions">
-              <ActionButton type="submit" variant={panel === 'cancel' ? 'danger' : 'copper'} disabled={saving}>{t(saving ? 'Saving...' : 'Save')}</ActionButton>
+              <ActionButton type="submit" variant={panel === 'cancel' ? 'danger' : 'copper'} disabled={saving || (panel === 'reassign' && teacherBlocked)}>{t(saving ? 'Saving...' : 'Save')}</ActionButton>
               <ActionButton type="button" variant="secondary" onClick={() => setPanel(null)}>{t('Close')}</ActionButton>
             </div>
           </form>

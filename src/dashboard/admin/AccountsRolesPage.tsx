@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Icon from '../../components/Icon';
 import { supabase } from '../../lib/supabaseClient';
 import { accountsRoles, type AuthRole } from '../auth/AuthProvider';
@@ -190,6 +191,9 @@ export default function AccountsRolesPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState<FormState>(initialFormState);
+  const navigate = useNavigate();
+  // Teachers need programs, teaching languages and hours as well: same onboarding flow as Add Teacher.
+  const isTeacher = form.role === 'teacher';
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof FormState, string>>>({});
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<AuthRole | 'all'>('all');
@@ -278,7 +282,7 @@ export default function AccountsRolesPage() {
       nextErrors.email = t('Enter a valid email address.');
     }
 
-    if (form.password.length < 8) {
+    if (!isTeacher && form.password.length < 8) {
       nextErrors.password = t('Temporary password must be at least 8 characters.');
     }
 
@@ -290,6 +294,14 @@ export default function AccountsRolesPage() {
     event.preventDefault();
 
     if (!validateForm()) {
+      return;
+    }
+
+    if (isTeacher) {
+      // The password is set in the teacher form; it is never carried in navigation state.
+      navigate('/dashboard/admin/teachers/new', {
+        state: { account: { full_name: form.full_name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone.trim(), status: form.status } },
+      });
       return;
     }
 
@@ -489,7 +501,7 @@ export default function AccountsRolesPage() {
                     placeholder="+20..."
                   />
                 </label>
-                <label>
+                {!isTeacher && <label>
                   <span>{t('Temporary Password')}</span>
                   <input
                     type="password"
@@ -499,7 +511,7 @@ export default function AccountsRolesPage() {
                     autoComplete="new-password"
                   />
                   {fieldErrors.password && <small className="dashboard-field-error">{fieldErrors.password}</small>}
-                </label>
+                </label>}
                 <label>
                   <span>{t('Role')}</span>
                   <select value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as CreateAccountPayload['role'] }))}>
@@ -515,6 +527,11 @@ export default function AccountsRolesPage() {
                     <option value="pending">{t('Pending')}</option>
                   </select>
                 </label>
+                {isTeacher && (
+                  <p className="academy-note" role="note">
+                    {t('Teachers also need programs, teaching languages and weekly hours for matching. Continue to the teacher form to set the temporary password and complete setup in one save.')}
+                  </p>
+                )}
                 <details className="dashboard-advanced-permissions">
                   <summary>
                     <span>{t('Advanced Permissions')}</span>
@@ -533,7 +550,7 @@ export default function AccountsRolesPage() {
               </div>
 
               <div className="account-drawer__footer">
-                <ActionButton type="submit" variant="copper" disabled={submitting}>{t(submitting ? 'Creating Account' : 'Create Account')}</ActionButton>
+                <ActionButton type="submit" variant="copper" disabled={submitting}>{t(isTeacher ? 'Continue to teacher setup' : submitting ? 'Creating Account' : 'Create Account')}</ActionButton>
                 <ActionButton type="button" variant="secondary" onClick={closeCreateDrawer}><DashboardText>Cancel</DashboardText></ActionButton>
               </div>
             </form>

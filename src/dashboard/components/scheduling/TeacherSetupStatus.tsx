@@ -1,25 +1,60 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
-import { getTeacherSetupStatus, type SchedulingMode, type SetupGap } from '../../services/timetableService';
+import { getLearnerSchedulingProfile, getTeacherSetupStatus, type SchedulingMode, type SetupGap } from '../../services/timetableService';
 import { setupGapLabels } from './schedulingLabels';
 
-// Under a plain teacher list (teacher change, enrollment): what this teacher's
-// records do not confirm, and whether that blocks saving in the current mode.
-export default function TeacherSetupStatus({ teacherId, programId = null, language = null }: { teacherId: string; programId?: string | null; language?: string | null }) {
+type Learner = { studentId?: string | null; leadId?: string | null };
+
+// Under a plain teacher list (teacher change, enrollment, assignment): what this
+// teacher's records do not confirm, and whether saving is refused. The rule is
+// the server's (get_teacher_setup_status): a fully set-up teacher who is not set
+// up for this program and teaching language cannot be chosen in either mode;
+// an incompletely set-up teacher stays a labelled manual choice in preparation.
+// When the caller does not know the learner's program or teaching language,
+// pass the learner and they are read from the learner record.
+export default function TeacherSetupStatus({ teacherId, programId, language, learner, onBlockedChange }: {
+  teacherId: string;
+  programId?: string | null;
+  language?: string | null;
+  learner?: Learner;
+  onBlockedChange?: (blocked: boolean) => void;
+}) {
   const { t } = useDashboardLanguage();
-  const [status, setStatus] = useState<{ mode: SchedulingMode; missing: SetupGap[] } | null>(null);
+  const [status, setStatus] = useState<{ mode: SchedulingMode; missing: SetupGap[]; not_qualified?: boolean } | null>(null);
+  const studentId = learner?.studentId || null;
+  const leadId = learner?.leadId || null;
 
   useEffect(() => {
     let cancelled = false;
     setStatus(null);
+    onBlockedChange?.(false);
     if (!teacherId) return undefined;
-    getTeacherSetupStatus(teacherId, programId, language)
-      .then((value) => { if (!cancelled) setStatus(value); })
+    const context = (studentId || leadId) && (programId === undefined || language === undefined)
+      ? getLearnerSchedulingProfile({ studentId, leadId }).then((profile) => ({
+        program: programId === undefined ? profile.program_id : programId,
+        language: language === undefined ? profile.teaching_language : language,
+      })).catch(() => ({ program: programId ?? null, language: language ?? null }))
+      : Promise.resolve({ program: programId ?? null, language: language ?? null });
+    context
+      .then(({ program, language: code }) => getTeacherSetupStatus(teacherId, program, code))
+      .then((value) => { if (!cancelled) { setStatus(value); onBlockedChange?.(Boolean(value.not_qualified)); } })
       .catch(() => { if (!cancelled) setStatus(null); });
     return () => { cancelled = true; };
-  }, [teacherId, programId, language]);
+    // onBlockedChange is a setter from the parent; re-running on its identity is not needed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teacherId, programId, language, studentId, leadId]);
 
-  if (!status || !status.missing.length) return null;
+  if (!status) return null;
+  if (status.not_qualified) {
+    return (
+      <div className="dashboard-inline-error" role="alert">
+        <strong>{t('Not qualified for this program and teaching language')}</strong>: {t('this teacher\'s records are complete, but they are not set up to teach this program in this language. Choose another teacher, or add the qualification on the teacher profile if it is confirmed.')}
+        {' '}<Link to={`/dashboard/admin/teachers/${teacherId}#availability`}>{t('Open teacher profile')}</Link>
+      </div>
+    );
+  }
+  if (!status.missing.length) return null;
   const items = status.missing.map((gap) => t(setupGapLabels[gap])).join(' · ');
   return status.mode === 'prepare' ? (
     <div className="unconfirmed-panel" role="note">

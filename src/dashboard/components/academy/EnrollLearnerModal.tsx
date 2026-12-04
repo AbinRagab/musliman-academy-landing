@@ -73,6 +73,7 @@ export default function EnrollLearnerModal({ lead, trialId, onClose, onEnrolled 
   });
   const [schedule, setSchedule] = useState<ScheduleRow[]>([{ dayOfWeek: 'Monday', startTime: '', durationMinutes: 30 }]);
   const [saving, setSaving] = useState(false);
+  const [teacherBlocked, setTeacherBlocked] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<{ studentId: string; created: boolean } | null>(null);
   const set = (key: keyof typeof form) => (value: string) => setForm((current) => ({ ...current, [key]: value }));
@@ -233,7 +234,7 @@ export default function EnrollLearnerModal({ lead, trialId, onClose, onEnrolled 
                 {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.full_name}{teacher.id === trial?.teacher_id ? ` (${t('trial teacher')})` : ''}</option>)}
               </select>
             </label>
-            {form.teacher_id && <div className="convert-form-grid__wide"><TeacherSetupStatus teacherId={form.teacher_id} programId={form.program_id || null} /></div>}
+            {form.teacher_id && <div className="convert-form-grid__wide"><TeacherSetupStatus teacherId={form.teacher_id} programId={form.program_id || null} learner={{ leadId: lead.id }} onBlockedChange={setTeacherBlocked} /></div>}
             <label><span>{t('Meeting link')}</span><input type="url" value={form.meeting_link} onChange={(event) => set('meeting_link')(event.target.value)} placeholder="https://zoom.us/j/..." /></label>
           </div>
           <div className="academy-schedule-rows">
@@ -276,7 +277,7 @@ export default function EnrollLearnerModal({ lead, trialId, onClose, onEnrolled 
         {missing.length > 0 && <div className="academy-warning">{t('Still needed')}: {missing.map((item) => t(item)).join(', ')}</div>}
         {error && <div className="dashboard-inline-error" role="alert">{error}</div>}
         <div className="dashboard-form-actions">
-          <ActionButton type="submit" variant="copper" disabled={saving || missing.length > 0}>{t(saving ? 'Enrolling...' : 'Enroll')}</ActionButton>
+          <ActionButton type="submit" variant="copper" disabled={saving || missing.length > 0 || (Boolean(form.teacher_id) && teacherBlocked)}>{t(saving ? 'Enrolling...' : 'Enroll')}</ActionButton>
           <ActionButton type="button" variant="secondary" onClick={onClose}>{t('Cancel')}</ActionButton>
         </div>
       </form>

@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import ActionButton from './ActionButton';
+import TeacherSetupStatus from './scheduling/TeacherSetupStatus';
 import type { LeadRecord, TeacherOption } from '../services/leadsService';
 import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
@@ -18,6 +20,8 @@ export default function AssignTeacherModal({
   onSave: () => void;
 }) {
   const { t } = useDashboardLanguage();
+  // Same rule as the server: a fully set-up teacher must teach this lead's program in its language.
+  const [blocked, setBlocked] = useState(false);
 
   return (
     <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label={t('Assign teacher to {{name}}', { name: lead.full_name })}>
@@ -43,8 +47,9 @@ export default function AssignTeacherModal({
             </label>
           ))}
         </div>
+        {selectedTeacherId && <TeacherSetupStatus teacherId={selectedTeacherId} learner={{ leadId: lead.id }} onBlockedChange={setBlocked} />}
         <div className="dashboard-form-actions">
-          <ActionButton variant="copper" onClick={onSave}><DashboardText>Save Teacher</DashboardText></ActionButton>
+          <ActionButton variant="copper" onClick={onSave} disabled={Boolean(selectedTeacherId) && blocked}><DashboardText>Save Teacher</DashboardText></ActionButton>
           <ActionButton variant="secondary" onClick={onClose}><DashboardText>Cancel</DashboardText></ActionButton>
         </div>
       </div>

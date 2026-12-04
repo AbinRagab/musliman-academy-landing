@@ -16,6 +16,7 @@ import StatusBadge from '../components/StatusBadge';
 import Toast, { type ToastMessage } from '../components/Toast';
 import EnrollLearnerModal, { type EnrollLead } from '../components/academy/EnrollLearnerModal';
 import BookingWizard from '../components/scheduling/BookingWizard';
+import TeacherSetupStatus from '../components/scheduling/TeacherSetupStatus';
 import TrialDecisionModal from '../components/academy/TrialDecisionModal';
 import { fetchLeadById } from '../services/leadsService';
 import { useAuth, type AuthRole } from '../auth/AuthProvider';
@@ -778,6 +779,11 @@ function StudentActionDrawer({
     cancel: 'Cancel',
   };
   const formId = `student-action-${action}`;
+  // Teacher choices follow the server's matching rule: track the chosen teacher and program.
+  const [choice, setChoice] = useState({ teacherProfileId: String(row.assignedTeacherId || ''), programId: String(row.programId || '') });
+  const [teacherBlocked, setTeacherBlocked] = useState(false);
+  const chosenTeacherId = teachers.find((teacher) => teacher.profileId === choice.teacherProfileId)?.teacherId || '';
+  const teacherChanged = choice.teacherProfileId !== String(row.assignedTeacherId || '');
   const [scheduleRows, setScheduleRows] = useState<ScheduleDraftRow[]>([createScheduleDraft()]);
   const [scheduleErrors, setScheduleErrors] = useState<string[]>([]);
   const sameDayWarnings = useMemo(() => getSameDayWarnings(scheduleRows), [scheduleRows]);
@@ -1013,14 +1019,18 @@ function StudentActionDrawer({
       onClose={onClose}
       footer={(
         <>
-          <ActionButton type="submit" form={formId} variant="copper" disabled={saving || !canWrite}>{saving ? 'Saving' : 'Save'}</ActionButton>
+          <ActionButton type="submit" form={formId} variant="copper" disabled={saving || !canWrite || (['complete_setup', 'assign_teacher', 'set_schedule'].includes(action) && teacherBlocked)}>{saving ? 'Saving' : 'Save'}</ActionButton>
           <ActionButton variant="secondary" onClick={onClose}><DashboardText>Cancel</DashboardText></ActionButton>
         </>
       )}
     >
       {!canWrite && <p className="dashboard-inline-error"><DashboardText>This action requires a live Supabase student record.</DashboardText></p>}
       {action === 'complete_setup' && <MissingFields row={row} />}
-      <form id={formId} className="dashboard-form" onSubmit={(event) => { event.preventDefault(); handleActionSubmit(new FormData(event.currentTarget)); }}>
+      <form id={formId} className="dashboard-form" onSubmit={(event) => { event.preventDefault(); handleActionSubmit(new FormData(event.currentTarget)); }}
+        onChange={(event) => {
+          const target = event.target as unknown as HTMLSelectElement;
+          if (target.name === 'teacherProfileId' || target.name === 'programId') setChoice((current) => ({ ...current, [target.name]: target.value }));
+        }}>
         {(action === 'complete_setup' || action === 'assign_teacher' || action === 'set_schedule') && (
           <>
             <label><span><DashboardText>Student</DashboardText></span><input value={String(row.name)} readOnly /></label>
@@ -1029,6 +1039,9 @@ function StudentActionDrawer({
             )}
             <label><span><DashboardText>Teacher</DashboardText></span><select name="teacherProfileId" defaultValue={String(row.assignedTeacherId || '')} required={action === 'assign_teacher' || action === 'set_schedule'}><option value=""><DashboardText>Unassigned</DashboardText></option>{teachers.map((teacher) => <option key={teacher.teacherId} value={teacher.profileId}>{teacher.full_name}{teacher.email ? `  ${teacher.email}` : ''}</option>)}</select></label>
             {action === 'assign_teacher' && <label><span><DashboardText>Current program</DashboardText></span><input value={String(row.program)} readOnly /></label>}
+            {chosenTeacherId && (teacherChanged || action === 'set_schedule') && (
+              <TeacherSetupStatus teacherId={chosenTeacherId} programId={choice.programId || null} learner={{ studentId: String(row.id) }} onBlockedChange={setTeacherBlocked} />
+            )}
           </>
         )}
         {(action === 'complete_setup' || action === 'update_level') && (
@@ -1299,6 +1312,9 @@ function AdminOperationDrawer({
   onSubmit: (formData: FormData) => void;
 }) {
   const formId = `admin-operation-${section}-${action}`;
+  // Teacher changes follow the server's matching rule (checked before saving).
+  const [teacherChoice, setTeacherChoice] = useState(String(row.teacherId || ''));
+  const [teacherBlocked, setTeacherBlocked] = useState(false);
   const titleByAction: Partial<Record<AdminActionType, string>> = {
     assign_teacher: 'Assign Teacher',
     reschedule: section === 'free-trials' ? 'Reschedule Trial' : 'Reschedule Class',
@@ -1319,14 +1335,20 @@ function AdminOperationDrawer({
       onClose={onClose}
       footer={(
         <>
-          <ActionButton type="submit" form={formId} variant={action === 'cancel' ? 'danger' : 'copper'} disabled={saving}>{saving ? 'Saving' : 'Save'}</ActionButton>
+          <ActionButton type="submit" form={formId} variant={action === 'cancel' ? 'danger' : 'copper'} disabled={saving || (action === 'assign_teacher' && teacherBlocked)}>{saving ? 'Saving' : 'Save'}</ActionButton>
           <ActionButton variant="secondary" onClick={onClose}><DashboardText>Cancel</DashboardText></ActionButton>
         </>
       )}
     >
       <form id={formId} className="dashboard-form" onSubmit={(event) => { event.preventDefault(); onSubmit(new FormData(event.currentTarget)); }}>
         {action === 'assign_teacher' && (
-          <label><span><DashboardText>Teacher</DashboardText></span><select name="teacherId" defaultValue={String(row.teacherId || '')} required><option value=""><DashboardText>Select teacher</DashboardText></option>{teachers.map((teacher) => <option key={teacher.teacherId} value={teacher.teacherId}>{teacher.full_name}</option>)}</select></label>
+          <>
+            <label><span><DashboardText>Teacher</DashboardText></span><select name="teacherId" value={teacherChoice} onChange={(event) => setTeacherChoice(event.target.value)} required><option value=""><DashboardText>Select teacher</DashboardText></option>{teachers.map((teacher) => <option key={teacher.teacherId} value={teacher.teacherId}>{teacher.full_name}</option>)}</select></label>
+            {teacherChoice && (
+              <TeacherSetupStatus teacherId={teacherChoice} programId={row.programId ? String(row.programId) : undefined}
+                learner={{ leadId: row.leadId ? String(row.leadId) : null, studentId: row.studentId ? String(row.studentId) : null }} onBlockedChange={setTeacherBlocked} />
+            )}
+          </>
         )}
         {action === 'reschedule' && section === 'free-trials' && (
           <>
@@ -2041,7 +2063,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
       return [
         { label: 'View Profile', onClick: () => openAction('view_details', row) },
         { label: 'Profile, Metrics and Pay', onClick: () => navigate(`/dashboard/admin/teachers/${row.id}`) },
-        { label: 'Teaching Hours and Qualifications', onClick: () => navigate(`/dashboard/admin/teachers/${row.id}#availability`) },
+        { label: 'Teaching Setup (Programs, Languages, Hours)', onClick: () => navigate(`/dashboard/admin/teachers/${row.id}#availability`) },
         { label: 'Assign Students', onClick: () => navigate('/dashboard/admin/students') },
         { label: 'View Timetable', onClick: () => navigate(`/dashboard/admin/timetable?teacher=${row.id}`) },
         { label: 'View Trials', onClick: () => navigate('/dashboard/admin/free-trials') },
@@ -2254,6 +2276,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
         action={(
           <div className="dashboard-page-actions">
             {section === 'payments' && <ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', status: 'pending', currency: 'USD' }); setActiveAction('record_payment'); }}><DashboardText>Record Payment</DashboardText></ActionButton>}
+            {section === 'teachers' && (role === 'super_admin' || role === 'admin') && <ActionButton variant="copper" onClick={() => navigate('/dashboard/admin/teachers/new')}><Icon name="plus" size={17} /><DashboardText>Add Teacher</DashboardText></ActionButton>}
             {section === 'settings' && <ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', area: activeSettingsTab, value: '{\n  "enabled": true\n}' }); setActiveAction(activeSettingsTab === 'Programs' ? 'edit_program' : 'save_setting'); }}>{activeSettingsTab === 'Programs' ? 'Add Program' : 'Save Setting'}</ActionButton>}
             <ActionButton variant="secondary" onClick={() => exportRows(section, visibleRows)}>
               <Icon name="download" size={18} />

@@ -31,6 +31,7 @@ const SessionDetailPage = lazy(() => import('./admin/SessionDetailPage'));
 const PayrollPage = lazy(() => import('./admin/PayrollPage'));
 const TimetablePage = lazy(() => import('./admin/TimetablePage'));
 const TeacherProfilePage = lazy(() => import('./admin/TeacherProfilePage'));
+const TeacherOnboardingPage = lazy(() => import('./admin/TeacherOnboardingPage'));
 const TeacherSessionsPage = lazy(() => import('./teacher/TeacherSessionsPage'));
 const TeacherEarningsPage = lazy(() => import('./teacher/TeacherEarningsPage'));
 const GuestJoinPage = lazy(() => import('./GuestJoinPage'));
@@ -160,6 +161,14 @@ export default function DashboardRoutes() {
                 element={
                   <ProtectedPage allowedRoles={[...adminAreaAccess.payroll]}>
                     <PayrollPage />
+                  </ProtectedPage>
+                }
+              />
+              <Route
+                path="teachers/new"
+                element={
+                  <ProtectedPage allowedRoles={['super_admin', 'admin']}>
+                    <TeacherOnboardingPage />
                   </ProtectedPage>
                 }
               />

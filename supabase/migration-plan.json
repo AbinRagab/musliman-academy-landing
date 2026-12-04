@@ -180,6 +180,12 @@
       "phase": "migration",
       "sha256": "18d8f20900dd22770e92e834e6b851f43f2886e4933fc5ccc475e760a7d0081d",
       "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261205100000_academy_teacher_onboarding.sql",
+      "phase": "migration",
+      "sha256": "52f8b5f08aee1480eb0d4d130df501f9a0050b7726b2cd751176854922c11f1f",
+      "transaction": true
     }
   ]
 }

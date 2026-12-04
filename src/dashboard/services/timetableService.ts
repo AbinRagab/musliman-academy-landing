@@ -138,6 +138,10 @@ export type IncompleteTeacher = {
   timezone: string | null;
   configured: boolean;
   missing: SetupGap[];
+  // General setup gaps (any program), and the pairs the teacher is set up for.
+  // Empty setup_missing with a missing qualification = not qualified for this request.
+  setup_missing?: SetupGap[];
+  qualified_for?: Qualification[];
 };
 
 export type EligibleTeachersResult = {
@@ -326,6 +330,17 @@ export function saveTeacherQualifications(teacherId: string, items: Qualificatio
   });
 }
 
+// Time zone, weekly hours and program–language qualifications in one
+// transaction: either all are saved or nothing changes. Never creates a teacher.
+export function saveTeacherSetup(teacherId: string, setup: { timezone: string | null; windows: WeeklyWindow[]; qualifications: Qualification[] | null }) {
+  return rpc<{ saved: boolean; missing: SetupGap[]; attention: AttentionItem[]; profile: TeacherSchedulingProfile }>('save_teacher_setup', {
+    p_teacher_id: teacherId,
+    p_timezone: setup.timezone || null,
+    p_windows: setup.windows.map(({ weekday, start_time, end_time }) => ({ weekday, start_time, end_time })),
+    p_qualifications: setup.qualifications === null ? null : setup.qualifications.map(({ program_id, language_code }) => ({ program_id, language_code })),
+  });
+}
+
 export function updateLearnerBookingDetails(learner: { studentId?: string | null; leadId?: string | null }, patch: { programId?: string | null; language?: string | null; timezone?: string | null }) {
   return rpc<LearnerSchedulingProfile>('update_learner_booking_details', {
     p_student_id: learner.studentId || null, p_lead_id: learner.studentId ? null : learner.leadId || null,
@@ -384,8 +399,18 @@ export const getSchedulingReadiness = (weeks = 12) => rpc<SchedulingReadiness>('
 export const setSchedulingMode = (mode: SchedulingMode, note: string, acknowledgeOpenItems: boolean) =>
   rpc<{ mode: SchedulingMode; changed: boolean }>('set_scheduling_mode', { p_mode: mode, p_note: note || null, p_acknowledge_open_items: acknowledgeOpenItems });
 
+// The session's own teaching language (null for sessions booked before the
+// timetable release): the language a teacher change is checked against.
+export async function getClassTeachingLanguage(classId: string): Promise<string | null> {
+  if (!supabase) throw new Error('Supabase is not configured for this environment.');
+  const { data, error } = await supabase.from('classes').select('teaching_language').eq('id', classId).maybeSingle();
+  if (error) throw toAcademyError(error);
+  return (data?.teaching_language as string | null | undefined) ?? null;
+}
+
 export const getTeacherSetupStatus = (teacherId: string, programId?: string | null, language?: string | null) =>
-  rpc<{ mode: SchedulingMode; teacher_id: string; missing: SetupGap[] }>('get_teacher_setup_status', {
+  // not_qualified: set up completely, but not for this program and language (refused in both modes).
+  rpc<{ mode: SchedulingMode; teacher_id: string; missing: SetupGap[]; not_qualified?: boolean }>('get_teacher_setup_status', {
     p_teacher_id: teacherId, p_program_id: programId || null, p_language: language || null,
   });
 
