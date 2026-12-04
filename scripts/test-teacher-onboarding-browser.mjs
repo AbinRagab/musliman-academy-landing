@@ -39,17 +39,22 @@ export function arabicDictionary() {
 }
 
 // ctx: { base, shots, browser, newPage(email, language) -> page, api: { asStaff(email) -> supabase client, countTeachersByEmail(email) },
-//        staff: { admin, admissions, manager } emails, programs: { quran, islamic } ids and names, lead(name) -> id, sunday, stamp, check }
+//        staff: { admin, admissions, manager } emails, programs: { quran, islamic } ids and names, lead(name) -> id, sunday, stamp, check,
+//        namePrefix?, emailDomain? }
 export async function runOnboardingJourney(ctx) {
   const { base, shots, check } = ctx;
   const ar = arabicDictionary();
   const shot = (page, name, fullPage = true) => page.screenshot({ path: path.join(shots, `${name}.png`), fullPage });
-  const teacherA = { name: `Teacher A ${ctx.stamp}`, email: `teacher.a.${ctx.stamp}@demo.test` };
-  const teacherB = { name: `Teacher B ${ctx.stamp}`, email: `teacher.b.${ctx.stamp}@demo.test` };
-  const teacherC = { name: `Teacher C ${ctx.stamp}`, email: `teacher.c.${ctx.stamp}@demo.test` };
-  const teacherD = { name: `Teacher D ${ctx.stamp}`, email: `teacher.d.${ctx.stamp}@demo.test` };
-  const learner = `Learner Available ${ctx.stamp}`;
-  const learner2 = `Learner Open ${ctx.stamp}`;
+  // Synthetic people only; staging runs mark them (e.g. "STG ", @example.com) so they can be locked afterwards.
+  const prefix = ctx.namePrefix || '';
+  const domain = ctx.emailDomain || 'demo.test';
+  const person = (key) => ({ name: `${prefix}Teacher ${key.toUpperCase()} ${ctx.stamp}`, email: `${prefix ? 'stg-ob-' : ''}teacher.${key}.${ctx.stamp}@${domain}` });
+  const teacherA = person('a');
+  const teacherB = person('b');
+  const teacherC = person('c');
+  const teacherD = person('d');
+  const learner = `${prefix}Learner Available ${ctx.stamp}`;
+  const learner2 = `${prefix}Learner Open ${ctx.stamp}`;
   const leadId = await ctx.lead(learner);
   const lead2Id = await ctx.lead(learner2);
   const quranName = ctx.programs.quranName;
@@ -338,11 +343,11 @@ export async function runOnboardingJourney(ctx) {
 
   // -------------------------------------------------------------------------
   console.log('Other roles keep the existing account flow');
-  const adminEmail = `admissions.${ctx.stamp}@demo.test`;
+  const adminEmail = `${prefix ? 'stg-ob-' : ''}admissions.${ctx.stamp}@${domain}`;
   await page.goto(`${base}/dashboard/admin/accounts`);
   await page.getByRole('button', { name: 'Create Account' }).click();
   await drawer.getByLabel('Role').selectOption('admissions');
-  await drawer.getByLabel('Full Name').fill(`Admissions ${ctx.stamp}`);
+  await drawer.getByLabel('Full Name').fill(`${prefix}Admissions ${ctx.stamp}`);
   await drawer.getByLabel('Email Address').fill(adminEmail);
   await drawer.getByLabel('Temporary Password').fill('Onboard-Temp-2026');
   await drawer.getByRole('button', { name: 'Create Account', exact: true }).click();
@@ -369,7 +374,7 @@ export async function runOnboardingJourney(ctx) {
   await arPage.getByRole('heading', { name: ar('Add Teacher') }).waitFor();
   check('Arabic: the page is right-to-left', await arPage.evaluate(() => document.documentElement.dir) === 'rtl');
   const arForm = arPage.locator('form.teacher-setup');
-  const teacherE = { name: `Teacher E ${ctx.stamp}`, email: `teacher.e.${ctx.stamp}@demo.test` };
+  const teacherE = person('e');
   await arForm.getByLabel(ar('Full Name')).fill(teacherE.name);
   await arForm.getByLabel(ar('Email Address')).fill(teacherE.email);
   await arForm.getByLabel(ar('Temporary Password')).fill('Onboard-Temp-2026');
