@@ -32,6 +32,7 @@ const arabic: Record<string, string> = {
   '“And say, My Lord, increase me in knowledge.”': '﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾',
   'Surah Taha 20:114': 'سورة طه 20:114',
   'Close dashboard menu': 'إغلاق قائمة لوحة التحكم',
+  'Dashboard menu': 'قائمة لوحة التحكم',
   '{{role}} dashboard navigation': 'قائمة لوحة {{role}}',
   'Open dashboard menu': 'فتح قائمة لوحة التحكم',
   'Musliman Academy': 'أكاديمية مسلمَن',

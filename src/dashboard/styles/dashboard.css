@@ -9106,3 +9106,194 @@ body,
   overflow-wrap: anywhere;
   text-align: start;
 }
+
+/* ==========================================================================
+   Dashboard shell: single source of truth (UX review).
+   Earlier blocks set the sidebar width to 250, 260 or 280 px and changed mode
+   at 900 px with left-only (LTR) offsets. This block wins over them:
+   - from 1024 px the sidebar is docked and the content takes the rest;
+   - below 1024 px the navigation is a drawer from the reading-start edge
+     (the right in Arabic). A closed drawer is hidden and inert, so it never
+     catches taps or keyboard focus. Keep in sync with DASHBOARD_DRAWER_QUERY.
+   ========================================================================== */
+.dashboard-shell {
+  --dashboard-sidebar-width: 260px;
+}
+
+.dashboard-sidebar {
+  border-right: 0;
+  border-left: 0;
+  border-inline-end: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.dashboard-sidebar__brand {
+  position: relative;
+}
+
+.dashboard-sidebar__close {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.dashboard-sidebar__close:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.dashboard-sidebar__close:focus-visible,
+.dashboard-menu-toggle:focus-visible {
+  outline: 3px solid rgba(184, 115, 51, 0.75);
+  outline-offset: 2px;
+}
+
+@media (min-width: 1024px) {
+  .dashboard-shell {
+    display: flex;
+  }
+
+  .dashboard-sidebar {
+    position: sticky;
+    inset: auto;
+    top: 0;
+    flex: 0 0 var(--dashboard-sidebar-width);
+    width: var(--dashboard-sidebar-width);
+    min-width: var(--dashboard-sidebar-width);
+    max-width: var(--dashboard-sidebar-width);
+    height: 100vh;
+    transform: none;
+    visibility: visible;
+  }
+
+  .dashboard-main {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+  }
+
+  .dashboard-shell .dashboard-menu-toggle,
+  .dashboard-sidebar__close,
+  .dashboard-sidebar-backdrop {
+    display: none !important;
+  }
+}
+
+@media (max-width: 1023.98px) {
+  .dashboard-shell {
+    display: block;
+  }
+
+  .dashboard-main {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0;
+  }
+
+  .dashboard-sidebar {
+    position: fixed;
+    inset: 0 auto;
+    inset-inline-start: 0;
+    z-index: calc(var(--z-dropdown) - 2);
+    flex: none;
+    width: min(86vw, 320px);
+    min-width: 0;
+    max-width: none;
+    height: 100%;
+    height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    visibility: hidden;
+    transform: translateX(-104%);
+    transition: transform 200ms ease, visibility 0s linear 200ms;
+  }
+
+  .dashboard-language-root[dir='rtl'] .dashboard-sidebar {
+    transform: translateX(104%);
+  }
+
+  .dashboard-shell .dashboard-sidebar.is-open {
+    visibility: visible;
+    transform: none;
+    box-shadow: 0 24px 60px rgba(6, 24, 45, 0.35);
+    transition: transform 200ms ease;
+  }
+
+  .dashboard-sidebar__brand {
+    padding-inline-end: 48px;
+  }
+
+  .dashboard-sidebar-backdrop.is-open {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-dropdown) - 3);
+    display: block;
+    background: rgba(6, 24, 45, 0.48);
+    border: 0;
+  }
+
+  .dashboard-shell .dashboard-menu-toggle {
+    display: inline-grid !important;
+    flex: 0 0 auto;
+  }
+
+  /* The page scrolls inside .dashboard-content: hold it still while the drawer is open. */
+  .dashboard-shell.is-drawer-open .dashboard-content {
+    overflow: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-sidebar,
+  .dashboard-shell .dashboard-sidebar.is-open {
+    transition: none;
+  }
+}
+
+/* Page headers: actions wrap below the title instead of being cut at the edge. */
+.dashboard-page-header {
+  flex-wrap: wrap;
+}
+
+.dashboard-page-header > div:first-child {
+  flex: 1 1 320px;
+}
+
+.dashboard-page-header > :not(:first-child) {
+  max-width: 100%;
+}
+
+/* Language select: the arrow sits at the inline end in both directions. */
+.dashboard-language-select select {
+  padding-inline: 12px 30px;
+}
+
+/* Language switch inside the mobile/tablet drawer (the topbar sits under it while it is open). */
+.dashboard-language-select--sidebar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  margin: 0 0 14px;
+}
+
+.dashboard-language-select--sidebar select {
+  width: 100%;
+  color: #fff;
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.dashboard-language-select--sidebar select option {
+  color: #0b1f3a;
+}

@@ -1,7 +1,8 @@
+import { useEffect, useRef } from 'react';
 import { NavLink } from 'react-router-dom';
 import Icon from '../../components/Icon';
 import type { DashboardRole } from '../types';
-import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { DashboardLanguageSelect, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { useAuth } from '../auth/AuthProvider';
 import { canAccessAdminPath } from '../auth/accessControl';
 
@@ -63,21 +64,48 @@ const linksByRole: Record<DashboardRole, SidebarLink[]> = {
 
 type SidebarProps = {
   role: DashboardRole;
+  /** The viewport shows the navigation as a drawer (below the docked-sidebar width). */
+  isDrawer: boolean;
   isOpen: boolean;
   onClose: () => void;
+  onNavigate: () => void;
 };
 
-export default function Sidebar({ role, isOpen, onClose }: SidebarProps) {
+export const DASHBOARD_SIDEBAR_ID = 'dashboard-sidebar';
+
+export default function Sidebar({ role, isDrawer, isOpen, onClose, onNavigate }: SidebarProps) {
   const { t } = useDashboardLanguage();
   const { role: authRole } = useAuth();
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const visibleLinks =
     role === 'admin' ? linksByRole.admin.filter((link) => canAccessAdminPath(authRole, link.path)) : linksByRole[role];
+  const hiddenDrawer = isDrawer && !isOpen;
+
+  useEffect(() => {
+    if (isDrawer && isOpen) closeButtonRef.current?.focus();
+  }, [isDrawer, isOpen]);
+
   return (
     <>
-      <aside className={`dashboard-sidebar ${isOpen ? 'is-open' : ''}`}>
+      <aside
+        id={DASHBOARD_SIDEBAR_ID}
+        className={`dashboard-sidebar ${isOpen ? 'is-open' : ''}`}
+        // A closed drawer is out of the tab order and cannot catch taps or clicks.
+        inert={hiddenDrawer || undefined}
+        aria-hidden={hiddenDrawer || undefined}
+        role={isDrawer && isOpen ? 'dialog' : undefined}
+        aria-modal={isDrawer && isOpen ? true : undefined}
+        aria-label={isDrawer && isOpen ? t('Dashboard menu') : undefined}
+      >
         <div className="dashboard-sidebar__brand">
           <img src="/assets/musliman-logo-dark-bg-transparent.png" alt="Musliman Academy" />
+          {isDrawer ? (
+            <button ref={closeButtonRef} className="dashboard-sidebar__close" type="button" aria-label={t('Close dashboard menu')} onClick={onClose}>
+              <Icon name="x" size={20} />
+            </button>
+          ) : null}
         </div>
+        {isDrawer ? <DashboardLanguageSelect className="dashboard-language-select--sidebar" /> : null}
         <nav
           className="dashboard-sidebar__nav"
           aria-label={t('{{role}} dashboard navigation', { role: t(roleLabel(role)) })}
@@ -87,7 +115,7 @@ export default function Sidebar({ role, isOpen, onClose }: SidebarProps) {
               key={link.label}
               to={link.path}
               end={link.path === `/dashboard/${role}` || link.path === '/dashboard/admin'}
-              onClick={onClose}
+              onClick={onNavigate}
               className={({ isActive }) => `dashboard-sidebar__link ${isActive ? 'is-active' : ''}`}
             >
               <Icon name={link.icon} size={19} />
@@ -101,12 +129,8 @@ export default function Sidebar({ role, isOpen, onClose }: SidebarProps) {
           <small>{t('Surah Taha 20:114')}</small>
         </div>
       </aside>
-      <button
-        className={`dashboard-sidebar-backdrop ${isOpen ? 'is-open' : ''}`}
-        type="button"
-        aria-label={t('Close dashboard menu')}
-        onClick={onClose}
-      />
+      {/* Only rendered while the drawer is open, so nothing invisible is left over the page. */}
+      {isDrawer && isOpen ? <div className="dashboard-sidebar-backdrop is-open" aria-hidden="true" onClick={onClose} /> : null}
     </>
   );
 }

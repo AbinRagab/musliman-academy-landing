@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../../components/Icon';
 import { useAuth } from '../auth/AuthProvider';
@@ -17,9 +17,11 @@ import { DashboardLanguageSelect, useDashboardLanguage } from '../i18n/Dashboard
 type TopbarProps = {
   role: DashboardRole;
   onOpenSidebar: () => void;
+  menuButtonRef?: RefObject<HTMLButtonElement | null>;
+  menuOpen?: boolean;
 };
 
-export default function Topbar({ role, onOpenSidebar }: TopbarProps) {
+export default function Topbar({ role, onOpenSidebar, menuButtonRef, menuOpen = false }: TopbarProps) {
   const { t } = useDashboardLanguage();
   const navigate = useNavigate();
   const { isConfigured, profile, role: authRole, signOut } = useAuth();
@@ -156,9 +158,12 @@ export default function Topbar({ role, onOpenSidebar }: TopbarProps) {
   return (
     <header className="dashboard-topbar">
       <button
+        ref={menuButtonRef}
         className="dashboard-menu-toggle"
         type="button"
         aria-label={t('Open dashboard menu')}
+        aria-controls="dashboard-sidebar"
+        aria-expanded={menuOpen}
         onClick={onOpenSidebar}
       >
         <Icon name="menu" />
