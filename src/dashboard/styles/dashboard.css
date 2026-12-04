@@ -9389,3 +9389,15 @@ body,
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Action menus: the primary button shares the row with the "more" button
+   instead of pushing it out (student quick actions were cut at 390 px). */
+.dashboard-action-menu {
+  max-width: 100%;
+}
+
+.dashboard-action-menu > .dashboard-action-menu__primary {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}

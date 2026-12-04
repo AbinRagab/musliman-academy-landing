@@ -662,7 +662,7 @@ export default function LeadsCRMPage() {
       accessor: (row) => (
         <CompactCell
           primary={row.assignedOwnerName || t('Unassigned')}
-          secondary={row.lead_type === 'teacher_training' ? t('Reviewer') : row.assignedTeacherName || t('No teacher')}
+          secondary={row.lead_type === 'teacher_training' ? t('Reviewer') : (row.assignedTeacherName ? t(row.assignedTeacherName) : t('No teacher'))}
         />
       ),
     },

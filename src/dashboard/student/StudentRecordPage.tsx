@@ -320,13 +320,13 @@ export default function StudentRecordPage({
               className="student-record-section"
               title={section.title}
               subtitle={section.description}
-              action={<span className={`student-owner-badge student-owner-badge--${ownerClass(section.owner)}`}>{ownershipLabel[section.owner]}</span>}
+              action={<span className={`student-owner-badge student-owner-badge--${ownerClass(section.owner)}`}><DashboardText>{ownershipLabel[section.owner]}</DashboardText></span>}
             >
               <form onSubmit={(event) => handleSectionSave(event, section)}>
                 <FieldGrid fields={section.fields} values={drafts[sectionKey] || {}} onChange={(key, value) => updateDraft(section, key, value)} role={role} />
                 {canSave ? (
                   <div className="dashboard-form-actions">
-                    <ActionButton type="submit" variant="copper"><DashboardText>Save</DashboardText> {section.title}</ActionButton>
+                    <ActionButton type="submit" variant="copper"><DashboardText>Save</DashboardText> <DashboardText>{section.title}</DashboardText></ActionButton>
                   </div>
                 ) : (
                   <p className="student-record-readonly"><DashboardText>View only for your role.</DashboardText></p>

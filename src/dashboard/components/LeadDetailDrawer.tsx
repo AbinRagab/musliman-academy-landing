@@ -235,7 +235,7 @@ export default function LeadDetailDrawer({
               </div>
               <div className="lead-summary-grid">
                 <span>{t(isTeacherTraining ? 'Reviewer' : 'Admissions owner')} <strong>{lead.assignedOwnerName || t('Unassigned')}</strong></span>
-                {!isTeacherTraining && <span>{t('Assigned teacher')} <strong>{lead.assignedTeacherName || t('Unassigned')}</strong></span>}
+                {!isTeacherTraining && <span>{t('Assigned teacher')} <strong>{t(lead.assignedTeacherName || 'Unassigned')}</strong></span>}
               </div>
             </div>
 

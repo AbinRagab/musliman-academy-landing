@@ -2280,7 +2280,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
             {section === 'settings' && <ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', area: activeSettingsTab, value: '{\n  "enabled": true\n}' }); setActiveAction(activeSettingsTab === 'Programs' ? 'edit_program' : 'save_setting'); }}>{activeSettingsTab === 'Programs' ? 'Add Program' : 'Save Setting'}</ActionButton>}
             <ActionButton variant="secondary" onClick={() => exportRows(section, visibleRows)}>
               <Icon name="download" size={18} />
-              {page.exportLabel}
+              <DashboardText>{page.exportLabel}</DashboardText>
             </ActionButton>
           </div>
         )}
@@ -2301,7 +2301,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
       {section === 'settings' && (
         <div className="admin-tabs admin-tabs--settings" role="tablist" aria-label="Settings sections">
           {settingsTabs.map((tab) => (
-            <button key={tab} type="button" className={activeSettingsTab === tab ? 'is-active' : ''} onClick={() => setActiveSettingsTab(tab)}>{tab}</button>
+            <button key={tab} type="button" className={activeSettingsTab === tab ? 'is-active' : ''} onClick={() => setActiveSettingsTab(tab)}><DashboardText>{tab}</DashboardText></button>
           ))}
         </div>
       )}
