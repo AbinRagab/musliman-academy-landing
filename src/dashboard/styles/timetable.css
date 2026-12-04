@@ -932,10 +932,10 @@
 /* The time step keeps the chosen teacher, the time zone and "Change teacher" in view while scrolling. */
 .dashboard-modal__panel .booking-slot-header {
   position: sticky;
-  top: -22px;
+  top: calc(-1 * var(--modal-pad, 22px));
   z-index: 3;
-  margin-inline: -22px;
-  padding: 10px 22px;
+  margin-inline: calc(-1 * var(--modal-pad, 22px));
+  padding: 10px var(--modal-pad, 22px);
   background: #fff;
   border-bottom: 1px solid var(--dashboard-line, #dfe5e2);
   box-shadow: 0 6px 12px -10px rgba(6, 24, 45, 0.35);
@@ -1014,12 +1014,12 @@
 /* Assign-teacher dialog: search above a long list; selection, status and Save stay in view. */
 .dashboard-modal__panel .teacher-picker-footer {
   position: sticky;
-  bottom: -22px;
+  bottom: calc(-1 * var(--modal-pad, 22px));
   z-index: 2;
   display: grid;
   gap: 8px;
-  margin: 12px -22px -22px;
-  padding: 12px 22px 16px;
+  margin: 12px calc(-1 * var(--modal-pad, 22px)) calc(-1 * var(--modal-pad, 22px));
+  padding: 12px var(--modal-pad, 22px) 16px;
   background: #fff;
   border-top: 1px solid var(--dashboard-line, #dfe5e2);
   box-shadow: 0 -6px 12px -10px rgba(6, 24, 45, 0.35);

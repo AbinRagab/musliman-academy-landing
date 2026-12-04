@@ -9297,3 +9297,95 @@ body,
 .dashboard-language-select--sidebar select option {
   color: #0b1f3a;
 }
+
+/* Filters and form selects never grow past their column (a long program name
+   used to push the select, and its arrow, beyond the card edge). */
+.dashboard-shell select {
+  max-width: 100%;
+}
+
+.dashboard-filters > label,
+.dashboard-filters > div,
+.dashboard-filters label {
+  min-width: 0;
+}
+
+.dashboard-filters select {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Wide tables scroll sideways inside their card instead of hiding columns
+   (the Accounts actions column was unreachable at tablet width). */
+.dashboard-table-wrap,
+.dashboard-table-wrapper,
+.accounts-table-wrap {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+/* Topbar language select: room for "العربية" next to the arrow on phones. */
+@media (max-width: 760px) {
+  .dashboard-topbar .dashboard-language-select--topbar select {
+    min-width: 84px;
+    max-width: 104px;
+    padding-inline: 8px 26px;
+  }
+}
+
+/* Dialogs: one padding variable (sticky headers and footers follow it), heights
+   that follow the visible viewport, so the phone keyboard does not hide fields. */
+.dashboard-modal__panel {
+  --modal-pad: 22px;
+  padding: var(--modal-pad);
+  max-height: min(760px, 92dvh);
+}
+
+.dashboard-modal__panel--wide {
+  max-height: 92dvh;
+}
+
+.dashboard-modal__panel:focus {
+  outline: none;
+}
+
+@media (max-width: 600px) {
+  .dashboard-modal {
+    padding: 8px;
+  }
+
+  .dashboard-modal__panel,
+  .dashboard-modal__panel--wide {
+    --modal-pad: 16px;
+    width: 100%;
+    max-height: calc(100dvh - 16px);
+  }
+
+  .dashboard-modal__header h2 {
+    font-size: 1.6rem;
+    line-height: 1.15;
+  }
+}
+
+.dashboard-modal__confirm {
+  position: sticky;
+  top: calc(-1 * var(--modal-pad, 22px));
+  z-index: 5;
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  background: #fff8eb;
+  border: 1px solid #e3c98a;
+  border-radius: 10px;
+}
+
+.dashboard-modal__confirm p {
+  margin: 0;
+}
+
+.dashboard-modal__confirm div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

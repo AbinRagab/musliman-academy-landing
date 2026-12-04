@@ -2345,6 +2345,10 @@ const arabic: Record<string, string> = {
   'This is the current teacher. Choose a different teacher to reassign the session.': 'هذا هو المعلم الحالي. اختر معلمًا آخر لإعادة إسناد الحصة.',
   'Choose a teacher': 'اختر معلمًا',
   'Selected': 'المحدد',
+  'Close without saving?': 'الإغلاق دون حفظ؟',
+  'What you entered in this window will be lost.': 'ستفقد ما أدخلته في هذه النافذة.',
+  'Keep editing': 'متابعة التعديل',
+  'Discard and close': 'تجاهل وإغلاق',
 };
 
 type TranslateParams = Record<string, string | number>;

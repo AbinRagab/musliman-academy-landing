@@ -274,6 +274,16 @@ for (const language of ['en', 'ar']) {
   await wizard.locator('.eligible-teachers').first().waitFor();
   check(`${language} 390px: "Change teacher" returns to the list with the current choice marked`,
     await wizard.locator('.eligible-teacher.is-selected[aria-pressed="true"]', { hasText: 'Amina Hassan' }).count() === 1);
+  // Typed-in dialogs are not lost to an accidental dismissal (Escape or a tap outside).
+  await page.keyboard.press('Escape');
+  await wizard.locator('.dashboard-modal__confirm').waitFor();
+  check(`${language} 390px: Escape on a dialog with entered details asks before discarding them`, await wizard.count() === 1);
+  await wizard.locator('.dashboard-modal__confirm button').first().click();
+  check(`${language} 390px: "Keep editing" keeps the wizard on the same step`, await wizard.locator('.eligible-teachers').first().isVisible() && await wizard.locator('.dashboard-modal__confirm').count() === 0);
+  await page.keyboard.press('Escape');
+  await wizard.locator('.dashboard-modal__confirm button').nth(1).click();
+  await page.waitForTimeout(200);
+  check(`${language} 390px: "Discard and close" closes it`, await page.locator('.booking-steps').count() === 0);
   await context.close();
 }
 

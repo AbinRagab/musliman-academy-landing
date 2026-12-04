@@ -54,7 +54,7 @@ export default function LeadCard({
       </div>
       <div className="lead-card__meta">
         <span>{lead.whatsapp || '-'}</span>
-        <span>{assignmentLabel}</span>
+        <span><DashboardText>{assignmentLabel}</DashboardText></span>
         <span>{formatFollowUp(lead.next_follow_up_at)}</span>
       </div>
       <div className="lead-card__actions">

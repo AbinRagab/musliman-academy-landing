@@ -35,5 +35,7 @@ export default function StatusBadge({ label, tone }: { label: string; tone?: Sta
   const normalizedLabel = label.toLowerCase().replace(/_/g, ' ');
   const resolvedTone = tone || toneByStatus[label.toLowerCase()] || toneByStatus[normalizedLabel] || 'neutral';
 
-  return <span className={`dashboard-status dashboard-status--${resolvedTone}`}>{t(normalizedLabel)}</span>;
+  // Prefer the label as written ("Calculated by System"); fall back to the normalised status key ("in_progress").
+  const text = t(label) !== label ? t(label) : t(normalizedLabel);
+  return <span className={`dashboard-status dashboard-status--${resolvedTone}`}>{text}</span>;
 }

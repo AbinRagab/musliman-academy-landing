@@ -1053,7 +1053,7 @@ function StudentActionDrawer({
             <label><span><DashboardText>Class time</DashboardText></span><input name="classTime" type="time" /></label>
             <label><span><DashboardText>Timezone</DashboardText></span><input name="timezone" defaultValue="Africa/Cairo" /></label>
             <label><span><DashboardText>Session duration</DashboardText></span><input name="durationMinutes" type="number" min="15" step="15" defaultValue="30" /></label>
-            <label><span><DashboardText>Platform</DashboardText></span><select name="platform" defaultValue="Zoom"><option><DashboardText>Zoom</DashboardText></option><option><DashboardText>Google Meet</DashboardText></option><option><DashboardText>Academy Classroom</DashboardText></option></select></label>
+            <label><span><DashboardText>Platform</DashboardText></span><select name="platform" defaultValue="Zoom"><option value="Zoom"><DashboardText>Zoom</DashboardText></option><option value="Google Meet"><DashboardText>Google Meet</DashboardText></option><option value="Academy Classroom"><DashboardText>Academy Classroom</DashboardText></option></select></label>
             <label><span><DashboardText>Meeting link</DashboardText></span><input name="meetingLink" type="url" /></label>
             <label><span><DashboardText>Start date</DashboardText></span><input name="startDate" type="date" defaultValue={String(row.startDate || '')} /></label>
           </>
@@ -2293,7 +2293,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
       {section === 'reports' && (
         <div className="admin-tabs" role="tablist" aria-label="Report sections">
           {reportTabs.map((tab) => (
-            <button key={tab} type="button" className={activeReportTab === tab ? 'is-active' : ''} onClick={() => setActiveReportTab(tab)}>{tab}</button>
+            <button key={tab} type="button" className={activeReportTab === tab ? 'is-active' : ''} onClick={() => setActiveReportTab(tab)}><DashboardText>{tab}</DashboardText></button>
           ))}
         </div>
       )}

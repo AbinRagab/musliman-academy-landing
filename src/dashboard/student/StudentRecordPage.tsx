@@ -84,7 +84,7 @@ function FieldGrid({
         return (
           <label className={editable ? 'is-editable' : 'is-readonly'} key={field.key}>
             <span>
-              {field.label}
+              <DashboardText>{field.label}</DashboardText>
               <em>{editable ? 'Editable' : 'View only'}</em>
             </span>
             <FieldControl field={field} editable={editable} value={values[field.key] ?? field.value} onChange={(value) => onChange(field.key, value)} />
@@ -304,7 +304,7 @@ export default function StudentRecordPage({
             type="button"
             onClick={() => setActiveTab(tab.id)}
           >
-            {tab.label}
+            <DashboardText>{tab.label}</DashboardText>
           </button>
         ))}
       </div>
