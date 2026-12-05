@@ -313,6 +313,7 @@ async function tapNearEdge(page, locator, inset = 4) {
   await page.touchscreen.tap(rtl ? box.x + inset : box.x + box.width - inset, box.y + box.height - inset);
 }
 
+const measured = [];
 for (const [language, width] of [['ar', 360], ['en', 360], ['ar', 390], ['en', 390]]) {
   const label = `${language} ${width}px`;
   const programText = language === 'ar' ? 'قراءة القرآن' : 'Quran Reading';
@@ -339,8 +340,18 @@ for (const [language, width] of [['ar', 360], ['en', 360], ['ar', 390], ['en', 3
     filters.programs.some((option) => option.text === programText) && filters.website.length === 1
       && filters.website[0].text === (language === 'ar' ? 'الموقع الإلكتروني' : 'Website'), filters);
 
-  const pageTargets = await targets(page, '.dashboard-shell', '.dashboard-filters select, .dashboard-filters input:not([type="checkbox"]), .lead-drawer .dashboard-icon-button');
-  check(`${label}: Leads filter fields and the lead panel's close button are at least 44 px`, pageTargets.length > 3 && tooSmall(pageTargets).length === 0, tooSmall(pageTargets));
+  // Lead details close button: visible, and at least 44 x 44 px.
+  const closeButton = page.locator('.lead-drawer .dashboard-icon-button').first();
+  await closeButton.waitFor({ state: 'visible' });
+  const closeBox = await closeButton.boundingBox();
+  check(`${label}: the lead details close button is visible and at least 44 x 44 px`,
+    closeBox && closeBox.width >= 44 && closeBox.height >= 44, closeBox && { width: Math.round(closeBox.width), height: Math.round(closeBox.height) });
+  // Leads filter fields, measured on their own: every visible field is at least 44 px high.
+  const filterHeights = await page.evaluate(() => [...document.querySelectorAll('.dashboard-filters select, .dashboard-filters input:not([type="checkbox"]):not([type="radio"])')]
+    .filter((el) => { const r = el.getBoundingClientRect(); const st = getComputedStyle(el); return r.width > 0 && r.height > 0 && st.visibility !== 'hidden'; })
+    .map((el) => Math.round(el.getBoundingClientRect().height * 10) / 10));
+  check(`${label}: every visible Leads filter field is at least 44 px high`, filterHeights.length >= 4 && filterHeights.every((h) => h >= 44), filterHeights);
+  measured.push({ view: label, close: closeBox && `${Math.round(closeBox.width)}x${Math.round(closeBox.height)}`, filters: [...new Set(filterHeights)] });
 
   await page.getByRole('button', { name: language === 'ar' ? /حجز حصة تجريبية/ : /Book Free Trial/ }).first().click();
   const wizard = page.locator('[role="dialog"]').filter({ has: page.locator('.booking-steps') });
@@ -413,8 +424,28 @@ for (const [language, width] of [['ar', 360], ['en', 360], ['ar', 390], ['en', 3
   // Leave without booking.
   await page.keyboard.press('Escape');
   await wizard.locator('.dashboard-modal__confirm button').nth(1).click();
+  // Timetable filters share the field CSS: fields stay 44 px, wrap inside the card, no sideways scroll.
+  await page.goto(`${base}/dashboard/admin/timetable?week=${fixtures.sunday}`);
+  await page.locator('.timetable-filters').waitFor();
+  await page.waitForTimeout(800);
+  const timetable = await page.evaluate(() => {
+    const box = document.querySelector('.timetable-filters').getBoundingClientRect();
+    const fields = [...document.querySelectorAll('.timetable-filters select, .timetable-filters input:not([type="checkbox"])')].filter((el) => el.getBoundingClientRect().width > 0);
+    return {
+      pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      filtersOverflow: document.querySelector('.timetable-filters').scrollWidth > document.querySelector('.timetable-filters').clientWidth + 1,
+      fieldsInside: fields.every((el) => { const r = el.getBoundingClientRect(); return r.left >= box.left - 1 && r.right <= box.right + 1; }),
+      rows: new Set(fields.map((el) => Math.round(el.getBoundingClientRect().top))).size,
+      heights: [...new Set(fields.map((el) => Math.round(el.getBoundingClientRect().height)))],
+      count: fields.length,
+    };
+  });
+  check(`${label}: Timetable filters wrap inside their card with no horizontal overflow, fields at least 44 px`,
+    timetable.count > 0 && !timetable.pageOverflow && !timetable.filtersOverflow && timetable.fieldsInside && timetable.heights.every((h) => h >= 44), timetable);
+  measured.push({ view: `${label} timetable`, rows: timetable.rows, heights: timetable.heights });
   await context.close();
 }
 
 await browser.close();
+console.log('Measured on phones:', JSON.stringify(measured));
 console.log(`\n${passed} checks passed.`);
