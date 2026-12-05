@@ -1145,3 +1145,20 @@
     min-height: 44px;
   }
 }
+
+/* Follow-up from the live check of #50: two phone controls still measured below 44 px.
+   - Leads filter fields: `.lead-toolbar .dashboard-filters select` (dashboard.css) is more
+     specific than the shared phone rule above and held them at 40 px.
+   - The close (X) of the lead details panel was 36 px. */
+@media (max-width: 600px) {
+  .dashboard-shell .dashboard-content .dashboard-filters :where(input:not([type='checkbox']):not([type='radio']), select),
+  .dashboard-shell .lead-toolbar .dashboard-filters :where(input:not([type='checkbox']):not([type='radio']), select),
+  .dashboard-shell .lead-date-range input {
+    min-height: 44px;
+  }
+
+  .lead-drawer .dashboard-icon-button {
+    width: 44px;
+    height: 44px;
+  }
+}

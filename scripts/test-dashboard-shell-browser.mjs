@@ -339,6 +339,9 @@ for (const [language, width] of [['ar', 360], ['en', 360], ['ar', 390], ['en', 3
     filters.programs.some((option) => option.text === programText) && filters.website.length === 1
       && filters.website[0].text === (language === 'ar' ? 'الموقع الإلكتروني' : 'Website'), filters);
 
+  const pageTargets = await targets(page, '.dashboard-shell', '.dashboard-filters select, .dashboard-filters input:not([type="checkbox"]), .lead-drawer .dashboard-icon-button');
+  check(`${label}: Leads filter fields and the lead panel's close button are at least 44 px`, pageTargets.length > 3 && tooSmall(pageTargets).length === 0, tooSmall(pageTargets));
+
   await page.getByRole('button', { name: language === 'ar' ? /حجز حصة تجريبية/ : /Book Free Trial/ }).first().click();
   const wizard = page.locator('[role="dialog"]').filter({ has: page.locator('.booking-steps') });
   await wizard.locator('.booking-step .dashboard-form-actions button').first().click();
