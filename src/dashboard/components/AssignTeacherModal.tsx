@@ -3,6 +3,7 @@ import ActionButton from './ActionButton';
 import TeacherSetupStatus from './scheduling/TeacherSetupStatus';
 import type { LeadRecord, TeacherOption } from '../services/leadsService';
 import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { ProgramName } from '../i18n/CatalogText';
 
 export default function AssignTeacherModal({
   lead,
@@ -33,7 +34,7 @@ export default function AssignTeacherModal({
         <div className="dashboard-card__header">
           <div>
             <h2>{t('Assign Teacher')}</h2>
-            <p><bdi>{lead.full_name}</bdi> - {lead.programName}</p>
+            <p><bdi>{lead.full_name}</bdi> - <ProgramName id={lead.program_id} name={lead.programName} /></p>
           </div>
           <ActionButton variant="ghost" onClick={onClose}>{t('Close')}</ActionButton>
         </div>

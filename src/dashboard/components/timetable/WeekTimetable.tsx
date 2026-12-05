@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
+import { useCatalogLabels } from '../../i18n/catalogLabels';
 import {
   formatDayHeader,
   formatTime,
@@ -61,6 +62,7 @@ export default function WeekTimetable({ appointments, weekStart, zone, onOpen, e
   emptyLabel?: string;
 }) {
   const { t, language } = useDashboardLanguage();
+  const { programLabel } = useCatalogLabels();
   const locale = language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
   const days = useMemo(() => weekDates(weekStart), [weekStart]);
   const today = zonedParts(new Date(), zone).date;
@@ -88,7 +90,7 @@ export default function WeekTimetable({ appointments, weekStart, zone, onOpen, e
       t(typeLabel(item.session_type)),
       item.learner_name || t('Learner not recorded'),
       item.teacher_name || t('No teacher'),
-      item.program_name || t('No program'),
+      item.program_name ? programLabel(item.program_id, item.program_name) : t('No program'),
       t(statusLabels[item.status] || item.status),
     ].join(' · ');
   }
@@ -109,7 +111,7 @@ export default function WeekTimetable({ appointments, weekStart, zone, onOpen, e
           <span className="timetable-event__type">{t(item.session_type === 'trial' ? 'Trial' : 'Regular')}</span> · {t(statusLabels[item.status] || item.status)}
         </span>
         <strong className="timetable-event__learner">{item.learner_name || t('Learner not recorded')}</strong>
-        <span className="timetable-event__meta">{item.teacher_name || t('No teacher')} · {item.program_name || t('No program')}</span>
+        <span className="timetable-event__meta">{item.teacher_name || t('No teacher')} · {item.program_name ? programLabel(item.program_id, item.program_name) : t('No program')}</span>
       </button>
     );
   }

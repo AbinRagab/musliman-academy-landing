@@ -13,6 +13,7 @@ import SessionTimeText from '../components/academy/SessionTimeText';
 import { academyOpsOverview, retryAcademyNotification, toAcademyError, type StatementTotals } from '../services/academyOpsService';
 import { formatMoney, minutesToHours } from '../services/sessionTime';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { ProgramName } from '../i18n/CatalogText';
 
 type Row = Record<string, any>;
 
@@ -74,7 +75,7 @@ export default function OperationsPage() {
       {hasAdmissions && (
         <div className="dashboard-grid dashboard-grid-2">
           <List title="New leads" subtitle="Assign an owner and book a trial." rows={data.new_leads} empty="No new leads."
-            render={(row) => <><Link to={`/dashboard/admin/leads?lead=${row.lead_id}`}>{row.full_name}</Link> · {row.program || '-'} · {row.country || '-'} · {row.owner ? row.owner : <StatusBadge label="unassigned" tone="warning" />}</>} />
+            render={(row) => <><Link to={`/dashboard/admin/leads?lead=${row.lead_id}`}>{row.full_name}</Link> · {row.program ? <ProgramName name={row.program} /> : '-'} · {row.country || '-'} · {row.owner ? row.owner : <StatusBadge label="unassigned" tone="warning" />}</>} />
           <List title="Upcoming trials" rows={data.upcoming_trials} empty="No trials in the next 7 days."
             render={(row) => <>{sessionLink(row.class_id, row.learner)} · <SessionTimeText startsAt={row.starts_at} timezone={row.timezone} compact /> · {row.teacher} · <StatusBadge label={String(row.invitation_status).replace(/_/g, ' ')} tone={row.invitation_status === 'sent' ? 'success' : row.invitation_status === 'failed' || row.invitation_status === 'no_email' ? 'danger' : 'warning'} />{row.manual_status && row.manual_status !== 'not_shared' && <> · <StatusBadge label={`WhatsApp: ${String(row.manual_status).replace(/_/g, ' ')}`} tone={row.manual_status === 'shared_current' ? 'success' : 'warning'} /></>}{row.link_status !== 'ready' && <> · <StatusBadge label="link missing" tone="danger" /></>}</>} />
           <List title="Invitations and emails that failed" rows={data.failed_invitations} empty="No failed emails."

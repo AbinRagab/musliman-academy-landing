@@ -16,6 +16,7 @@ import LeadKanbanBoard from '../components/LeadKanbanBoard';
 import LeadStatusBadge from '../components/LeadStatusBadge';
 import LeadTypeBadge from '../components/LeadTypeBadge';
 import ProgramSelect from '../components/ProgramSelect';
+import { useCatalogLabels } from '../i18n/catalogLabels';
 import BookingWizard from '../components/scheduling/BookingWizard';
 import SectionCard from '../components/SectionCard';
 import StatCard from '../components/StatCard';
@@ -224,6 +225,7 @@ export default function LeadsCRMPage() {
   const locale = language === 'ar' ? 'ar-EG' : 'en';
   const { role } = useAuth();
   const { programs } = usePrograms();
+  const { programLabel, sourceLabel } = useCatalogLabels();
   const [leads, setLeads] = useState<LeadRecord[]>([]);
   const [owners, setOwners] = useState<OwnerOption[]>([]);
   const [teachers, setTeachers] = useState<TeacherOption[]>([]);
@@ -623,7 +625,7 @@ export default function LeadsCRMPage() {
     },
     {
       header: t('Contact'),
-      accessor: (row) => <CompactCell primary={row.whatsapp || '-'} secondary={row.source || t('website')} />,
+      accessor: (row) => <CompactCell primary={row.whatsapp || '-'} secondary={sourceLabel(row.source || 'website')} />,
     },
     {
       header: t('Program'),
@@ -637,7 +639,7 @@ export default function LeadsCRMPage() {
                 : row.form_type || undefined
           }
         >
-          <strong>{row.programName || '-'}</strong>
+          <strong>{row.programName ? programLabel(row.program_id, row.programName) : '-'}</strong>
           <LeadTypeBadge type={row.lead_type} />
         </CompactCell>
       ),
@@ -649,7 +651,7 @@ export default function LeadsCRMPage() {
 
         return (
           <CompactCell
-            primary={acquisition.primary}
+            primary={sourceLabel(acquisition.primary)}
             secondary={acquisition.secondary}
             tertiary={acquisition.tertiary ? `Ad: ${acquisition.tertiary}` : null}
           />
@@ -661,7 +663,7 @@ export default function LeadsCRMPage() {
       header: t('Assignment'),
       accessor: (row) => (
         <CompactCell
-          primary={row.assignedOwnerName || t('Unassigned')}
+          primary={row.assigned_to ? row.assignedOwnerName || t('Assigned owner') : t('Unassigned')}
           secondary={row.lead_type === 'teacher_training' ? t('Reviewer') : (row.assignedTeacherName ? t(row.assignedTeacherName) : t('No teacher'))}
         />
       ),
@@ -783,7 +785,7 @@ export default function LeadsCRMPage() {
                 <option value="all">{t('All sources')}</option>
                 {sources.map((source) => (
                   <option key={source} value={source}>
-                    {source}
+                    {sourceLabel(source)}
                   </option>
                 ))}
               </select>

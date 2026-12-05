@@ -23,6 +23,7 @@ import {
   type TeacherDashboardEvaluation as EvaluationRow,
 } from '../services/teacherDashboardService';
 import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { ProgramName } from '../i18n/CatalogText';
 
 function getScheduledStartAt(time: string) {
   const normalized = time.replace(/^Today\s+/i, '').trim();
@@ -157,7 +158,7 @@ function TeacherTrialDetailsModal({ trial, onClose }: { trial: Record<string, un
           <button type="button" className="dashboard-icon-button" aria-label="Close trial details" onClick={onClose}><Icon name="x" /></button>
         </div>
         <div className="student-info-grid">
-          <span><DashboardText>Program</DashboardText> <strong>{lead?.programName || String(trial.program || 'Program not assigned')}</strong></span>
+          <span><DashboardText>Program</DashboardText> <strong><ProgramName name={lead?.programName || (trial.program ? String(trial.program) : null)} /></strong></span>
           <span><DashboardText>WhatsApp</DashboardText> <strong>{lead?.whatsapp || '-'}</strong></span>
           <span><DashboardText>Date</DashboardText> <strong>{String(trial.trial_date || 'Date pending')}</strong></span>
           <span><DashboardText>Time</DashboardText> <strong>{String(trial.trial_time || '')}</strong></span>

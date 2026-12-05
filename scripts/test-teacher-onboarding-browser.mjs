@@ -466,9 +466,11 @@ export async function runOnboardingJourney(ctx) {
   await arForm.getByLabel(ar('Email Address')).fill(teacherE.email);
   await arForm.getByLabel(ar('Temporary Password')).fill('Onboard-Temp-2026');
   await arForm.getByRole('button', { name: ar('Continue') }).click();
-  await arForm.getByRole('checkbox', { name: quranName, exact: true }).check();
-  await arForm.getByRole('checkbox', { name: ar('{{program}} taught in {{language}}').replace('{{program}}', quranName).replace('{{language}}', 'العربية') }).check();
-  check('Arabic: the summary uses Arabic language names', (await arForm.locator('.teacher-setup__summary li').allTextContents()).includes(`${quranName} — العربية`));
+  // Program names are shown in the screen language (catalogue labels); the stored name stays English.
+  const quranNameAr = ar(quranName);
+  await arForm.getByRole('checkbox', { name: quranNameAr, exact: true }).check();
+  await arForm.getByRole('checkbox', { name: ar('{{program}} taught in {{language}}').replace('{{program}}', quranNameAr).replace('{{language}}', 'العربية') }).check();
+  check('Arabic: the summary uses Arabic language names', (await arForm.locator('.teacher-setup__summary li').allTextContents()).includes(`${quranNameAr} — العربية`));
   await arForm.getByRole('button', { name: ar('Continue') }).click();
   await arForm.getByLabel(ar('Teacher time zone')).selectOption('Africa/Cairo');
   await arForm.getByRole('button', { name: ar('Add a {{day}} window').replace('{{day}}', ar('Sunday')) }).click();
@@ -484,7 +486,7 @@ export async function runOnboardingJourney(ctx) {
   const arWizard = wizardOf(arPage);
   await arWizard.locator('.booking-facts').first().waitFor();
   await arWizard.getByRole('button', { name: ar('Continue') }).click();
-  await arWizard.locator(`label:has(> span:text-is("${ar('Program')}")) select`).selectOption({ label: islamicName });
+  await arWizard.locator(`label:has(> span:text-is("${ar('Program')}")) select`).selectOption({ label: ar(islamicName) });
   await arWizard.getByLabel(ar('Teaching language')).selectOption('en');
   await arWizard.getByRole('button', { name: ar('Find teachers') }).click();
   await arWizard.locator('.eligible-teachers--other').waitFor();

@@ -42,6 +42,7 @@ import {
   type TeacherProfileData,
 } from '../services/teacherProfileService';
 import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { ProgramName } from '../i18n/CatalogText';
 
 type TeacherSection =
   | 'students'
@@ -666,7 +667,7 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
             <div className="dashboard-modal__panel">
               <div className="dashboard-card__header"><div><h2>{String(('lead' in trialDetails && typeof trialDetails.lead === 'object' ? (trialDetails.lead as { full_name?: string }).full_name : (trialDetails as TrialRow).lead) || 'Trial student')}</h2><p><DashboardText>Trial details and academy contact policy.</DashboardText></p></div><button type="button" className="dashboard-icon-button" aria-label="Close trial details" onClick={() => setTrialDetails(null)}><Icon name="x" /></button></div>
               <div className="student-info-grid">
-                <span><DashboardText>Program interest</DashboardText><strong>{String((trialDetails as TrialRow).program || ((trialDetails.lead as { programName?: string } | undefined)?.programName) || 'Program not assigned')}</strong></span>
+                <span><DashboardText>Program interest</DashboardText><strong><ProgramName name={String((trialDetails as TrialRow).program || ((trialDetails.lead as { programName?: string } | undefined)?.programName) || '') || null} /></strong></span>
                 <span><DashboardText>Trial time</DashboardText><strong>{String((trialDetails as TrialRow).dateTime || `${(trialDetails as Record<string, unknown>).trial_date || 'Date pending'} ${(trialDetails as Record<string, unknown>).trial_time || ''}`)}</strong></span>
                 <span><DashboardText>Status</DashboardText><strong><StatusBadge label={String(trialDetails.status || 'scheduled')} /></strong></span>
                 <span><DashboardText>Admin owner</DashboardText><strong>{String((trialDetails as TrialRow).adminOwner || 'Admissions Team')}</strong></span>

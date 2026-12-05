@@ -31,6 +31,7 @@ import TeacherSetupStatus from '../components/scheduling/TeacherSetupStatus';
 import SelectedValueHint from '../components/SelectedValueHint';
 import { getClassTeachingLanguage } from '../services/timetableService';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { useCatalogLabels } from '../i18n/catalogLabels';
 
 type Panel = 'reschedule' | 'cancel' | 'reassign' | 'link' | 'outcome' | 'decision' | null;
 
@@ -52,6 +53,7 @@ function Fact({ label, value, tone }: { label: string; value: string; tone?: 'su
 
 export default function SessionDetailPage() {
   const { classId = '' } = useParams();
+  const { programLabel } = useCatalogLabels();
   const { t } = useDashboardLanguage();
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [error, setError] = useState('');
@@ -106,7 +108,7 @@ export default function SessionDetailPage() {
   const upcoming = ['scheduled', 'rescheduled', 'live'].includes(s.status);
   const learnerJoins = detail.joins.filter((join) => join.role === 'learner');
   const teacherJoins = detail.joins.filter((join) => join.role === 'teacher');
-  const title = `${s.program || t('Session')} · ${s.learner_name || ''}`;
+  const title = `${s.program ? programLabel(s.program_id, s.program) : t('Session')} · ${s.learner_name || ''}`;
 
   function openPanel(next: Panel) {
     setForm({ kind: 'academy', reason: '', teacherId: s.teacher_id || '', link: s.meeting_link || '' });

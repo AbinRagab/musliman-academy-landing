@@ -2,6 +2,7 @@ import Icon from '../../components/Icon';
 import DashboardActionMenu from './DashboardActionMenu';
 import StatusBadge from './StatusBadge';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { ProgramName } from '../i18n/CatalogText';
 
 export default function TeacherTrialCard({
   trial,
@@ -39,7 +40,7 @@ export default function TeacherTrialCard({
     <article className="teacher-trial-card">
       <div>
         <h3>{trial.lead?.full_name || t('Trial student')}</h3>
-        <p>{trial.lead?.programName || t('Program not assigned')}</p>
+        <p><ProgramName name={trial.lead?.programName} /></p>
       </div>
       <div className="teacher-trial-card__meta">
         <span><Icon name="calendar" size={15} /> {trial.trial_date || t('Date pending')} {trial.trial_time || ''}</span>

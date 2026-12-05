@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { usePrograms } from '../../shared/services/programsService';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { useCatalogLabels } from '../i18n/catalogLabels';
 
 type ProgramSelectProps = {
   value?: string | null;
@@ -29,6 +30,7 @@ export default function ProgramSelect({
 }: ProgramSelectProps) {
   const { t } = useDashboardLanguage();
   const { loading, error, programs } = usePrograms();
+  const { programLabel } = useCatalogLabels();
   const [internalValue, setInternalValue] = useState(value || (includeAllOption ? 'all' : ''));
   const selectedValue = onChange ? value || (includeAllOption ? 'all' : '') : internalValue;
   const selectedMissing = Boolean(
@@ -94,7 +96,7 @@ export default function ProgramSelect({
       {selectedMissing && <option value={selectedValue}>{t('Previously selected program')}</option>}
       {programs.map((program) => (
         <option key={program.id} value={program.id}>
-          {program.name}
+          {programLabel(program.id, program.name)}
         </option>
       ))}
     </select>
