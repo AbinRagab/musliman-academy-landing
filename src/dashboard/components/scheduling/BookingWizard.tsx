@@ -6,6 +6,7 @@ import ProgramSelect from '../ProgramSelect';
 import LearnerAvailabilityEditor from './LearnerAvailabilityEditor';
 import SlotPicker, { type PickedSlot } from './SlotPicker';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
+import { useCatalogLabels } from '../../i18n/catalogLabels';
 import { bookTrialSession, newBookingKey, rescheduleSession, toAcademyError } from '../../services/academyOpsService';
 import { timezoneOptions } from '../../services/sessionTime';
 import {
@@ -103,6 +104,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
   onDone: (result: { classId: string | null; created: boolean }) => void;
 }) {
   const { t, language: uiLanguage } = useDashboardLanguage();
+  const { programLabel, labelledPrograms } = useCatalogLabels();
   const locale = uiLanguage === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
   const learnerRef = useMemo(() => ({
     studentId: session ? session.student_id : studentId || null,
@@ -161,7 +163,10 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
     const found = languages.find((item) => item.code === code);
     return found ? (uiLanguage === 'ar' ? found.name_ar : found.name_en) : code || t('Not set');
   };
-  const programName = profile?.program_id === programId ? profile?.program_name : session?.program_id === programId ? session?.program : null;
+  // Display name only: the id is what is saved and matched on.
+  const programName = programId
+    ? programLabel(programId, profile?.program_id === programId ? profile?.program_name : session?.program_id === programId ? session?.program : null)
+    : '';
   const viewZone = viewZoneChoice === 'teacher' && teacher?.timezone ? teacher.timezone
     : viewZoneChoice === 'learner' && learnerZone ? learnerZone : ACADEMY_TIMEZONE;
   const bookingZone = learnerZone || ACADEMY_TIMEZONE;
@@ -225,7 +230,18 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
     setStep(next);
   }
 
+  // Going back to the list and choosing the same teacher keeps the chosen time;
+  // another teacher (or a different session length) starts again.
+  const pickedFor = `${teacher?.id || ''}:${duration}`;
+  const [pickedKey, setPickedKey] = useState('');
+  function chooseTeacher(next: ChosenTeacher) {
+    if (`${next.id}:${duration}` !== pickedKey) setPicked([]);
+    setTeacher(next);
+    setStep('slot');
+  }
+
   function choose(slot: PickedSlot) {
+    setPickedKey(pickedFor);
     if (mode !== 'recurring') {
       setPicked([slot]);
       return;
@@ -330,7 +346,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
       <li key={item.id}>
         <button type="button" className={`eligible-teacher eligible-teacher--${state}${teacher?.id === item.id ? ' is-selected' : ''}`} disabled={!item.configured}
           aria-pressed={item.configured ? teacher?.id === item.id : undefined}
-          onClick={() => { setTeacher({ ...item, manual: false }); setStep('slot'); setPicked([]); }}>
+          onClick={() => chooseTeacher({ ...item, manual: false })}>
           <span className="eligible-teacher__top"><strong><bdi>{item.full_name}</bdi></strong><span className="eligible-teacher__chip">{chip}</span></span>
           <span>{programName || ''} · {languageName(item.language_code)} · <bdi>{item.timezone || t('No time zone')}</bdi></span>
           <span>
@@ -369,7 +385,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
             <>
               <dl className="booking-facts">
                 <dt>{t('Learner')}</dt><dd>{profile.full_name} <span className="academy-muted">({t(profile.kind === 'lead' ? 'Lead' : 'Enrolled student')})</span></dd>
-                <dt>{t('Program')}</dt><dd>{profile.program_name || t('Not set')}</dd>
+                <dt>{t('Program')}</dt><dd>{profile.program_name ? programLabel(profile.program_id, profile.program_name) : t('Not set')}</dd>
                 <dt>{t('Teaching language')}</dt><dd>{profile.teaching_language ? languageName(profile.teaching_language) : t('Not set')}</dd>
                 <dt>{t('Time zone')}</dt><dd>{profile.timezone || t('Not set')}</dd>
                 {profile.preferred_time && <><dt>{t('Preferred time from the form')}</dt><dd>{profile.preferred_time}</dd></>}
@@ -387,7 +403,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
       {step === 'program' && (
         <div className="booking-step">
           <p className="academy-note">{t('The program is the subject; the teaching language is the language the teacher explains in (for example Arabic taught in English).')}</p>
-          <div className="convert-form-grid">
+          <div className="convert-form-grid dashboard-fields">
             <ProgramSelect label={t('Program')} value={programId} onChange={setProgramId} required />
             <label>
               <span>{t('Teaching language')}</span>
@@ -504,7 +520,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
                       <li key={item.id} className="eligible-teacher eligible-teacher--other">
                         <strong><bdi>{item.full_name}</bdi></strong>
                         <span className="eligible-teacher__chip">{t('Not qualified')}</span>
-                        <span>{t('Qualified for')}: <bdi>{qualificationSummary(item.qualified_for || [], [], languages, uiLanguage).join(programSeparator(uiLanguage))}</bdi></span>
+                        <span>{t('Qualified for')}: <bdi>{qualificationSummary(item.qualified_for || [], labelledPrograms, languages, uiLanguage).join(programSeparator(uiLanguage))}</bdi></span>
                         <Link to={`/dashboard/admin/teachers/${item.id}#availability`}>{t('Open teacher profile')}</Link>
                       </li>
                     ))}
@@ -521,7 +537,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
                       <li key={item.id}>
                         <button type="button" className={`eligible-teacher eligible-teacher--manual${teacher?.id === item.id ? ' is-selected' : ''}`}
                           aria-pressed={teacher?.id === item.id}
-                          onClick={() => { setTeacher({ ...item, manual: true }); setStep('slot'); setPicked([]); }}>
+                          onClick={() => chooseTeacher({ ...item, manual: true })}>
                           <span className="eligible-teacher__top"><strong><bdi>{item.full_name}</bdi></strong><span className="eligible-teacher__chip">{t('Manual choice')}</span></span>
                           <span><bdi>{item.timezone || t('No time zone')}</bdi></span>
                           <span className="eligible-teacher__unconfirmed">{t('Unconfirmed')}: {item.missing.map((gap) => t(setupGapLabels[gap])).join(' · ')}</span>
@@ -598,7 +614,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
           <dl className="booking-facts">
             <dt>{t('Learner')}</dt><dd>{learnerName}</dd>
             <dt>{t('Teacher')}</dt><dd>{teacher.full_name}</dd>
-            <dt>{t('Program')}</dt><dd>{programName || session?.program || t('Not set')}</dd>
+            <dt>{t('Program')}</dt><dd>{programName || (session?.program ? programLabel(session.program_id, session.program) : t('Not set'))}</dd>
             <dt>{t('Teaching language')}</dt><dd>{mode === 'reschedule' ? t('Unchanged') : languageName(teachingLanguage)}</dd>
             <dt>{t('Appointment type')}</dt><dd>{t(mode === 'trial' || session?.session_type === 'trial' ? 'Free trial' : mode === 'recurring' ? 'Weekly recurring sessions' : 'Regular session')}</dd>
             <dt>{t('Duration')}</dt><dd>{t('{{count}} minutes', { count: duration })}</dd>
@@ -673,7 +689,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
 
           {!summaryUnconfirmed.length && picked.some((slot) => !slot.learnerConfirmed) && <p className="academy-warning-inline">{t('Learner availability unconfirmed')}</p>}
 
-          <div className="convert-form-grid">
+          <div className="convert-form-grid dashboard-fields">
             {mode !== 'reschedule' && (
               <label className="convert-form-grid__wide">
                 <span>{t('Meeting link')}</span>

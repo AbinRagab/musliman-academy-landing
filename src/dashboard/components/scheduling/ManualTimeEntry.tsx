@@ -50,7 +50,7 @@ export default function ManualTimeEntry({
   return (
     <div className="manual-time" role="group" aria-label={t('Manual time')}>
       <p className="manual-time__title"><strong>{t('Choose a time manually')}</strong></p>
-      <div className="manual-time__fields">
+      <div className="manual-time__fields dashboard-fields">
         <label><span>{t('Date ({{zone}})', { zone })}</span><input type="date" value={date} onChange={(event) => { setDate(event.target.value); setResult(null); }} /></label>
         <label><span>{t('Start time ({{zone}})', { zone })}</span><input type="time" step={300} value={time} onChange={(event) => { setTime(event.target.value); setResult(null); }} /></label>
         <ActionButton type="button" variant="secondary" disabled={!date || !time || busy} onClick={check}>{t(busy ? 'Checking...' : 'Check this time')}</ActionButton>

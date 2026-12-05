@@ -287,5 +287,131 @@ for (const language of ['en', 'ar']) {
   await context.close();
 }
 
+console.log('One continuous booking on a phone: translated labels, tap targets, edge taps and preserved choices');
+// Size of each visible control (and the closest gap to another control) inside `scope`.
+const targets = (page, scope, selector) => page.evaluate(({ scope, selector }) => {
+  const root = document.querySelector(scope);
+  const els = [...root.querySelectorAll(selector)].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !el.closest('details:not([open])'); });
+  return els.map((el) => {
+    const r = el.getBoundingClientRect();
+    let gap = Infinity;
+    for (const other of els) {
+      if (other === el) continue;
+      const o = other.getBoundingClientRect();
+      gap = Math.min(gap, Math.hypot(Math.max(0, o.left - r.right, r.left - o.right), Math.max(0, o.top - r.bottom, r.top - o.bottom)));
+    }
+    return { text: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height), gap: gap === Infinity ? null : Math.round(gap) };
+  });
+}, { scope, selector });
+const tooSmall = (rows) => rows.filter((row) => row.w < 44 || row.h < 44);
+// Tap a few pixels inside one corner of an element (the "aim badly" case).
+async function tapNearEdge(page, locator, inset = 4) {
+  await locator.scrollIntoViewIfNeeded();
+  const box = await locator.boundingBox();
+  const rtl = await page.evaluate(() => document.documentElement.dir === 'rtl');
+  // The corner away from the label text: bottom, on the reading-end side.
+  await page.touchscreen.tap(rtl ? box.x + inset : box.x + box.width - inset, box.y + box.height - inset);
+}
+
+for (const [language, width] of [['ar', 360], ['en', 360], ['ar', 390], ['en', 390]]) {
+  const label = `${language} ${width}px`;
+  const programText = language === 'ar' ? 'قراءة القرآن' : 'Quran Reading';
+  const context = await browser.newContext({ viewport: { width, height: 780 }, timezoneId: 'Africa/Cairo', hasTouch: true, isMobile: true });
+  await context.addInitScript((lang) => window.localStorage.setItem('musliman-dashboard-language', lang), language);
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  await page.goto(`${base}/dashboard/login`);
+  await page.locator('input[type="email"]').fill('sara.admissions@demo.test');
+  await page.locator('input[type="password"]').fill('local-test-password-1');
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL((url) => !url.pathname.endsWith('/login'));
+  await page.goto(`${base}/dashboard/admin/leads?lead=${lead.id}`);
+
+  // Filters: program and source show translated labels; the stored values still filter.
+  await page.waitForFunction(() => [...document.querySelectorAll('.dashboard-filters select option')].some((option) => /^[0-9a-f-]{36}$/.test(option.value))
+    && [...document.querySelectorAll('.dashboard-filters select option')].some((option) => option.value === 'website'));
+  const filters = await page.evaluate(() => {
+    const options = (pattern) => [...document.querySelectorAll('.dashboard-filters select')].flatMap((select) => [...select.options])
+      .filter((option) => pattern.test(option.value)).map((option) => ({ value: option.value, text: option.textContent.trim() }));
+    return { programs: options(/^[0-9a-f-]{36}$/), website: options(/^website$/) };
+  });
+  check(`${label}: filters show "${programText}" and the website source in the screen language, with stored values unchanged`,
+    filters.programs.some((option) => option.text === programText) && filters.website.length === 1
+      && filters.website[0].text === (language === 'ar' ? 'الموقع الإلكتروني' : 'Website'), filters);
+
+  await page.getByRole('button', { name: language === 'ar' ? /حجز حصة تجريبية/ : /Book Free Trial/ }).first().click();
+  const wizard = page.locator('[role="dialog"]').filter({ has: page.locator('.booking-steps') });
+  await wizard.locator('.booking-step .dashboard-form-actions button').first().click();
+
+  // Program step.
+  const programSelect = wizard.locator('.convert-form-grid select').first();
+  await programSelect.selectOption(fixtures.programs.quran);
+  await wizard.locator('.convert-form-grid select').nth(1).selectOption('en');
+  check(`${label}: the chosen program reads "${programText}"`, (await programSelect.locator('option:checked').textContent()).trim() === programText);
+  const programTargets = await targets(page, '[role="dialog"] .dashboard-modal__panel', 'select, button');
+  check(`${label}: every field and button on the program step is at least 44 px`, tooSmall(programTargets).length === 0, tooSmall(programTargets));
+
+  // Teacher step.
+  await wizard.locator('.booking-step .dashboard-form-actions button').first().click();
+  await wizard.locator('.eligible-teachers, .booking-empty').first().waitFor();
+  for (let tries = 0; tries < 4 && !await wizard.locator('.eligible-teacher--available', { hasText: 'Amina Hassan' }).count(); tries += 1) {
+    await wizard.locator('.booking-week-nav button').nth(1).click();
+    await page.waitForTimeout(800);
+  }
+  const amina = wizard.locator('.eligible-teacher--available', { hasText: 'Amina Hassan' });
+  const sentence = await wizard.locator('.booking-step--teachers > .academy-note').first().textContent();
+  check(`${label}: the booking sentence and the teacher card both say "${programText}"`,
+    sentence.includes(programText) && (await amina.textContent()).includes(programText), { sentence });
+  const cardTargets = await targets(page, '[role="dialog"] .dashboard-modal__panel', '.eligible-teacher:not([disabled]), .booking-week-nav button, .dashboard-icon-button, .teacher-search input');
+  check(`${label}: teacher cards, week buttons, search and close are at least 44 px and kept apart`,
+    tooSmall(cardTargets).length === 0 && cardTargets.every((row) => row.gap === null || row.gap >= 6), tooSmall(cardTargets).concat(cardTargets.filter((row) => row.gap !== null && row.gap < 6)));
+  await tapNearEdge(page, amina);
+  await wizard.locator('.slot-chip').first().waitFor();
+  check(`${label}: a tap near the corner of the Amina Hassan card (away from "${language === 'ar' ? 'اختر وقتًا' : 'Choose a time'}") selects her`,
+    (await wizard.locator('.booking-slot-header__teacher').textContent()).includes('Amina Hassan'));
+
+  // Time step.
+  const chipTargets = await targets(page, '[role="dialog"] .dashboard-modal__panel', '.slot-chip, .booking-slot-header__change, .slot-picker__toolbar button, .dashboard-icon-button');
+  check(`${label}: time chips, "Change teacher", week buttons and close are at least 44 px; chips are 8 px apart`,
+    tooSmall(chipTargets).length === 0 && chipTargets.filter((row) => /^\d/.test(row.text)).every((row) => row.gap >= 8), tooSmall(chipTargets).slice(0, 5));
+  const chip = wizard.locator('.slot-chip:not(.slot-chip--manual)').nth(1);
+  const chipTime = (await chip.textContent()).trim();
+  await tapNearEdge(page, chip, 3);
+  check(`${label}: a tap 3 px inside the edge of the ${chipTime} chip selects that time`, (await wizard.locator('.slot-chip.is-selected').first().textContent()).trim() === chipTime);
+
+  // Summary, then back through every step and forward again.
+  await wizard.locator('.booking-step > .dashboard-form-actions button').first().click();
+  await wizard.locator('.booking-facts').waitFor();
+  const facts = await wizard.locator('.booking-facts').textContent();
+  check(`${label}: the summary shows "${programText}", Amina Hassan and the time`, facts.includes(programText) && facts.includes('Amina Hassan'), facts.slice(0, 160));
+  await wizard.locator('.booking-step > .dashboard-form-actions button').nth(1).click();
+  await wizard.locator('.slot-chip').first().waitFor();
+  check(`${label}: Back from the summary keeps the ${chipTime} time selected`, (await wizard.locator('.slot-chip.is-selected').first().textContent()).trim() === chipTime);
+  await wizard.locator('.booking-slot-header__change').click();
+  await wizard.locator('.eligible-teachers').first().waitFor();
+  await wizard.locator('.booking-step--teachers > .dashboard-form-actions button').click();
+  await programSelect.waitFor();
+  check(`${label}: back on the program step, the program ("${programText}") and teaching language are kept`,
+    await programSelect.inputValue() === fixtures.programs.quran && await wizard.locator('.convert-form-grid select').nth(1).inputValue() === 'en'
+      && (await programSelect.locator('option:checked').textContent()).trim() === programText);
+  await wizard.locator('.booking-step .dashboard-form-actions button').first().click();
+  await wizard.locator('.eligible-teachers').first().waitFor();
+  for (let tries = 0; tries < 4 && !await amina.count(); tries += 1) {
+    await wizard.locator('.booking-week-nav button').nth(1).click();
+    await page.waitForTimeout(800);
+  }
+  check(`${label}: the teacher list still marks Amina Hassan as chosen`, await wizard.locator('.eligible-teacher.is-selected', { hasText: 'Amina Hassan' }).count() === 1);
+  await amina.click();
+  await wizard.locator('.slot-chip').first().waitFor();
+  check(`${label}: choosing the same teacher again keeps the ${chipTime} time`, (await wizard.locator('.slot-chip.is-selected').first().textContent()).trim() === chipTime);
+  await wizard.locator('.booking-step > .dashboard-form-actions button').first().click();
+  await wizard.locator('.booking-facts').waitFor();
+  check(`${label}: the summary still reads "${programText}" after going back and forward`, (await wizard.locator('.booking-facts').textContent()).includes(programText));
+  // Leave without booking.
+  await page.keyboard.press('Escape');
+  await wizard.locator('.dashboard-modal__confirm button').nth(1).click();
+  await context.close();
+}
+
 await browser.close();
 console.log(`\n${passed} checks passed.`);
