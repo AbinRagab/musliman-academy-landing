@@ -144,26 +144,32 @@ export async function seedTimetableFixtures(env) {
   }
 
   // Next Sunday: Amina has a trial 17:00-17:30 and a regular session 18:00-18:30 (Cairo).
+  // Booking keys carry the date: once the demo Sunday moves on, the fixtures book it again.
   const sunday = nextSunday();
   const admissions = await signIn(env, 'sara.admissions@demo.test');
+  // A fixture lead keeps one upcoming trial: release the one left on an earlier demo Sunday.
+  for (const leadId of [leads.khadija, leads.idris]) {
+    const stale = await must(service.from('classes').select('id').eq('lead_id', leadId).in('status', ['scheduled', 'rescheduled']).neq('class_date', sunday), 'earlier fixture trials');
+    for (const row of stale) await must(manager.rpc('cancel_session', { p_class_id: row.id, p_kind: 'academy', p_reason: 'Fixture moved to the next demo Sunday' }), 'release earlier fixture trial');
+  }
   const trial = await must(admissions.rpc('book_trial_session', {
     p_lead_id: leads.khadija, p_teacher_id: teachers.amina.id, p_program_id: quran, p_class_date: sunday, p_start_time: '17:00',
     p_timezone: 'Africa/Cairo', p_duration_minutes: 30, p_meeting_link: 'https://zoom.us/j/1000000001', p_preparation_notes: null,
-    p_booking_key: 'demo-khadija-trial', p_teaching_language: 'en',
+    p_booking_key: `demo-khadija-trial-${sunday}`, p_teaching_language: 'en',
   }), 'existing trial');
   const regular = await must(manager.rpc('book_regular_session', {
     p_student_id: student.id, p_teacher_id: teachers.amina.id, p_program_id: quran, p_teaching_language: 'en', p_class_date: sunday,
-    p_start_time: '18:00', p_timezone: 'Africa/Cairo', p_duration_minutes: 30, p_meeting_link: 'https://zoom.us/j/1000000002', p_booking_key: 'demo-ibrahim-regular',
+    p_start_time: '18:00', p_timezone: 'Africa/Cairo', p_duration_minutes: 30, p_meeting_link: 'https://zoom.us/j/1000000002', p_booking_key: `demo-ibrahim-regular-${sunday}`,
   }), 'existing regular session');
   // Bilal teaches at the same time as Amina's trial: two teachers, one time.
   await must(manager.rpc('book_regular_session', {
     p_student_id: student.id, p_teacher_id: teachers.bilal.id, p_program_id: quran, p_teaching_language: 'ar', p_class_date: sunday,
-    p_start_time: '16:00', p_timezone: 'Africa/Cairo', p_duration_minutes: 30, p_meeting_link: null, p_booking_key: 'demo-ibrahim-bilal',
+    p_start_time: '16:00', p_timezone: 'Africa/Cairo', p_duration_minutes: 30, p_meeting_link: null, p_booking_key: `demo-ibrahim-bilal-${sunday}`,
   }), 'parallel session');
   await must(admissions.rpc('book_trial_session', {
     p_lead_id: leads.idris, p_teacher_id: teachers.yusuf.id, p_program_id: quran, p_class_date: sunday, p_start_time: '15:00',
     p_timezone: 'Europe/London', p_duration_minutes: 30, p_meeting_link: null, p_preparation_notes: null,
-    p_booking_key: 'demo-idris-trial', p_teaching_language: 'en',
+    p_booking_key: `demo-idris-trial-${sunday}`, p_teaching_language: 'en',
   }), 'parallel trial');
 
   return { staff, teachers, leads, studentId: student.id, programs: { quran, islamic }, sunday, trialClassId: trial.class_id, regularClassId: regular.class_id };

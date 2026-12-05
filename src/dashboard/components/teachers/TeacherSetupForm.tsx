@@ -4,6 +4,7 @@ import ActionButton from '../ActionButton';
 import WeeklyWindowsEditor from '../scheduling/WeeklyWindowsEditor';
 import { QualificationLines, WeeklyHoursLines } from './TeacherSetupSummary';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
+import { useCatalogLabels } from '../../i18n/catalogLabels';
 import { usePrograms } from '../../../shared/services/programsService';
 import { timezoneOptions } from '../../services/sessionTime';
 import { WEEKDAY_KEYS } from '../../services/schedulingTime';
@@ -68,6 +69,7 @@ export default function TeacherSetupForm({ mode, teacherId, initialAccount, init
   onCancel?: () => void;
 }) {
   const { t, language } = useDashboardLanguage();
+  const { labelledPrograms } = useCatalogLabels();
   const { programs } = usePrograms();
   const steps: Step[] = mode === 'create' ? ['account', 'programs', 'hours', 'review'] : ['programs', 'hours', 'review'];
   const [step, setStep] = useState<Step>(steps[0]);
@@ -92,7 +94,7 @@ export default function TeacherSetupForm({ mode, teacherId, initialAccount, init
   const windowProblems = useMemo(() => validateWindows(draft.windows), [draft.windows]);
   const unlanguaged = programsWithoutLanguage(selectedPrograms, draft.qualifications);
   const missing = draftMissing(draft);
-  const summary = qualificationSummary(draft.qualifications, programs, languages, language);
+  const summary = qualificationSummary(draft.qualifications, labelledPrograms, languages, language);
   const accountProblems = {
     full_name: !account.full_name.trim() ? 'Full name is required.' : '',
     email: !EMAIL.test(account.email.trim()) ? 'Enter a valid email address.' : '',
@@ -268,7 +270,7 @@ export default function TeacherSetupForm({ mode, teacherId, initialAccount, init
           <legend>{t('Programs and teaching languages')}</legend>
           <p className="academy-muted">{t('Tick each program this teacher teaches, then the language or languages they teach that program in. Matching uses only these pairs; languages the teacher speaks do not qualify them for every program.')}</p>
           <ul className="teacher-programs">
-            {programs.map((program) => {
+            {labelledPrograms.map((program) => {
               const selected = selectedPrograms.includes(program.id);
               return (
                 <li key={program.id} className={`teacher-programs__item${selected ? ' is-selected' : ''}`}>
@@ -385,7 +387,7 @@ export default function TeacherSetupForm({ mode, teacherId, initialAccount, init
           <p>{partial.message}</p>
           <p>{t('Saved on {{name}} now', { name: created.fullName })}: {partial.saved
             ? `${partial.saved.timezone || t('no time zone')} · ${t('{{count}} weekly windows', { count: partial.saved.weekly.length })} · ${partial.saved.qualifications.length
-              ? qualificationSummary(partial.saved.qualifications, programs, languages, language).join(programSeparator(language)) : t('no qualifications')}`
+              ? qualificationSummary(partial.saved.qualifications, labelledPrograms, languages, language).join(programSeparator(language)) : t('no qualifications')}`
             : t('could not be read')}</p>
           <div className="dashboard-form-actions">
             <ActionButton type="button" variant="copper" onClick={() => void saveSetup(created.teacherId, true)} disabled={Boolean(busy)}>{t('Retry saving setup')}</ActionButton>

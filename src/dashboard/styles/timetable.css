@@ -826,3 +826,322 @@
   .teacher-setup__review { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .teacher-setup__review dd { margin-block-end: 10px; }
 }
+
+/* --------------------------------------------------------------------------
+   Teacher selection (UX review): state chips, next action, search, and a
+   time step that keeps the chosen teacher and time zone in view.
+   -------------------------------------------------------------------------- */
+.eligible-teacher__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.eligible-teacher .eligible-teacher__chip,
+.booking-slot-header .eligible-teacher__chip,
+.eligible-teacher__chip {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 0.74rem;
+  font-weight: 750;
+  line-height: 1.5;
+  color: #35574b;
+  background: #e8f3ef;
+  border-radius: 999px;
+}
+
+.eligible-teacher--no-time .eligible-teacher__chip {
+  color: #6b5a1f;
+  background: #f7efd6;
+}
+
+.eligible-teacher--unconfigured .eligible-teacher__chip,
+.eligible-teacher--other .eligible-teacher__chip {
+  color: #5d6a66;
+  background: #eceff0;
+}
+
+.eligible-teacher--manual .eligible-teacher__chip,
+.booking-slot-header .eligible-teacher__chip {
+  color: #7a5200;
+  background: #fbefd2;
+}
+
+.eligible-teacher .eligible-teacher__cta {
+  margin-top: 4px;
+  font-weight: 750;
+  color: #2f6f58;
+}
+
+.eligible-teacher--no-time {
+  background: #fcfbf7;
+}
+
+.eligible-teacher--no-time .eligible-teacher__cta {
+  color: #6b5a1f;
+}
+
+.eligible-teacher.is-selected {
+  box-shadow: inset 4px 0 0 #4f8f78;
+}
+
+.dashboard-language-root[dir='rtl'] .eligible-teacher.is-selected {
+  box-shadow: inset -4px 0 0 #4f8f78;
+}
+
+.eligible-teachers__summary {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: var(--dashboard-ink, #0b1f3a);
+}
+
+.teacher-search {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--dashboard-muted, #66736f);
+}
+
+.teacher-search input {
+  min-height: 44px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--dashboard-ink, #0b1f3a);
+  background: #fff;
+  border: 1px solid var(--dashboard-line, #dfe5e2);
+  border-radius: 10px;
+}
+
+.teacher-search input:focus-visible {
+  outline: none;
+  border-color: #b87333;
+  box-shadow: 0 0 0 3px rgba(184, 115, 51, 0.2);
+}
+
+/* Week navigation stays one compact row (range first on narrow screens). */
+.slot-picker__toolbar .dashboard-action {
+  width: auto;
+  min-height: 40px;
+}
+
+/* The time step keeps the chosen teacher, the time zone and "Change teacher" in view while scrolling. */
+.dashboard-modal__panel .booking-slot-header {
+  position: sticky;
+  top: calc(-1 * var(--modal-pad, 22px));
+  z-index: 3;
+  margin-inline: calc(-1 * var(--modal-pad, 22px));
+  padding: 10px var(--modal-pad, 22px);
+  background: #fff;
+  border-bottom: 1px solid var(--dashboard-line, #dfe5e2);
+  box-shadow: 0 6px 12px -10px rgba(6, 24, 45, 0.35);
+}
+
+.booking-slot-header__teacher {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.booking-slot-header.dashboard-fields label {
+  flex: 0 1 300px;
+  min-width: 0;
+}
+
+.booking-slot-header__change {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 600px) {
+  .slot-picker__toolbar.booking-week-nav,
+  .slot-picker > .slot-picker__toolbar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .slot-picker__toolbar > strong {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    text-align: center;
+  }
+
+  .slot-picker__toolbar .dashboard-action {
+    width: 100%;
+    min-height: 40px;
+    padding-inline: 8px;
+  }
+
+  .slot-picker__toolbar .timetable-zone-label {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  .dashboard-modal__panel .booking-slot-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 10px;
+  }
+
+  .booking-slot-header__teacher {
+    grid-column: 1;
+  }
+
+  .booking-slot-header__change {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 36px;
+    padding-inline: 10px;
+  }
+
+  .booking-slot-header.dashboard-fields label {
+    grid-column: 1 / -1;
+  }
+
+  .teacher-search {
+    max-width: none;
+  }
+}
+
+.eligible-teacher .eligible-teacher__top {
+  font-size: inherit;
+  color: var(--dashboard-ink, #0b1f3a);
+}
+
+/* Assign-teacher dialog: search above a long list; selection, status and Save stay in view. */
+.dashboard-modal__panel .teacher-picker-footer {
+  position: sticky;
+  bottom: calc(-1 * var(--modal-pad, 22px));
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  margin: 12px calc(-1 * var(--modal-pad, 22px)) calc(-1 * var(--modal-pad, 22px));
+  padding: 12px var(--modal-pad, 22px) 16px;
+  background: #fff;
+  border-top: 1px solid var(--dashboard-line, #dfe5e2);
+  box-shadow: 0 -6px 12px -10px rgba(6, 24, 45, 0.35);
+}
+
+.teacher-picker-footer__chosen {
+  margin: 0;
+}
+
+.teacher-picker-footer .dashboard-form-actions {
+  margin: 0;
+}
+
+.dashboard-modal__panel > .teacher-search {
+  margin-block: 10px;
+}
+
+/* Phone tap targets (owner-approved follow-up to the UX review).
+   Goal: every frequent control is at least 44 x 44 px to touch, and neighbours
+   keep a visible gap so a tap on one never lands on the next.
+   - Controls that stand alone get a real 44 px size.
+   - Tightly packed topbar icons keep their look and get an invisible hit area
+     (::before) that stops short of the neighbouring control. */
+@media (max-width: 600px) {
+  /* Buttons, links styled as buttons, and the shared field style. */
+  .dashboard-shell .dashboard-action,
+  .dashboard-modal .dashboard-action {
+    min-height: 44px;
+  }
+
+  .dashboard-shell :where(.dashboard-form, .dashboard-filters, .dashboard-fields) :where(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select),
+  .dashboard-modal :where(.dashboard-form, .dashboard-filters, .dashboard-fields) :where(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select),
+  .dashboard-shell .dashboard-language-select select,
+  .teacher-search input {
+    min-height: 44px;
+  }
+
+  /* Dialog close (X): alone in the header, so it can simply be larger. */
+  .dashboard-modal .dashboard-icon-button,
+  .dashboard-sidebar__close {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Topbar icons sit 7-8 px from the language menu: grow the touch area by 4 px
+     outwards, which still leaves a gap between neighbouring hit areas. */
+  .dashboard-shell .dashboard-menu-toggle,
+  .dashboard-shell .topbar-notification-button,
+  .dashboard-shell .dashboard-notification-button {
+    position: relative;
+  }
+
+  .dashboard-shell .dashboard-menu-toggle::before,
+  .dashboard-shell .topbar-notification-button::before,
+  .dashboard-shell .dashboard-notification-button::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+
+  /* Choose a time: one day per row, larger chips with a clear gap between them. */
+  .slot-picker__week {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .slot-picker__slots {
+    gap: 8px;
+  }
+
+  .slot-chip {
+    min-width: 64px;
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 0.86rem;
+  }
+
+  .slot-picker__manual summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  /* Change teacher, beside the chosen teacher in the sticky header. */
+  .booking-slot-header__change {
+    min-width: 44px;
+  }
+
+  /* The whole teacher card is the button: show the press anywhere on it. */
+  .eligible-teacher,
+  .slot-chip,
+  .teacher-setup__step {
+    touch-action: manipulation;
+  }
+
+  .eligible-teacher:not(:disabled):active {
+    background: #f1f7f4;
+    border-color: #4f8f78;
+  }
+
+  /* Teacher cards: links under a card ("Open teacher profile", "Complete setup")
+     become full-height targets, kept apart from the card above. */
+  .eligible-teachers li > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 4px;
+  }
+
+  /* Teacher setup steps (Account, Programs, Availability, Review). */
+  .teacher-setup .booking-steps {
+    gap: 8px 14px;
+  }
+
+  .teacher-setup__step {
+    min-height: 44px;
+    padding: 0 6px;
+  }
+
+  /* Operations task lists: the record link that opens each row. */
+  .academy-task-list li > a:first-child {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

@@ -1,5 +1,7 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useRef, type CSSProperties, type ReactNode } from 'react';
 import Icon from '../../../components/Icon';
+import { DismissConfirm } from '../DashboardModal';
+import { useModalBehaviour } from '../useModalBehaviour';
 import ActionButton from '../ActionButton';
 import DashboardActionMenu from '../DashboardActionMenu';
 import DashboardPageHeader from '../DashboardPageHeader';
@@ -55,11 +57,13 @@ export function StudentStatCard({
 
 export function StudentModal({ title, description, children, footer, onClose, wide = false }: ModalProps) {
   const { t } = useDashboardLanguage();
+  const panelRef = useRef<HTMLElement>(null);
+  const { requestDismiss, confirmingDismiss, keepEditing } = useModalBehaviour(panelRef, onClose);
 
   return (
     <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label={t(title)}>
-      <button className="dashboard-modal__backdrop" type="button" aria-label={t('Close modal')} onClick={onClose} />
-      <section className={`dashboard-modal__panel ${wide ? 'dashboard-modal__panel--wide' : ''}`}>
+      <button className="dashboard-modal__backdrop" type="button" tabIndex={-1} aria-hidden="true" onClick={requestDismiss} />
+      <section ref={panelRef} tabIndex={-1} className={`dashboard-modal__panel ${wide ? 'dashboard-modal__panel--wide' : ''}`}>
         <div className="dashboard-modal__header">
           <div>
             <h2>{t(title)}</h2>
@@ -69,6 +73,7 @@ export function StudentModal({ title, description, children, footer, onClose, wi
             <Icon name="x" size={17} />
           </button>
         </div>
+        {confirmingDismiss && <DismissConfirm onKeep={keepEditing} onDiscard={onClose} />}
         <div className="dashboard-modal__body">{children}</div>
         {footer && <div className="dashboard-modal__footer">{footer}</div>}
       </section>

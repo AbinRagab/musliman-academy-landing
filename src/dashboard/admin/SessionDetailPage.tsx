@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import ActionButton from '../components/ActionButton';
 import DashboardModal from '../components/DashboardModal';
@@ -28,8 +28,10 @@ import {
 } from '../services/academyOpsService';
 import { formatMoney, guestJoinUrl } from '../services/sessionTime';
 import TeacherSetupStatus from '../components/scheduling/TeacherSetupStatus';
+import SelectedValueHint from '../components/SelectedValueHint';
 import { getClassTeachingLanguage } from '../services/timetableService';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { useCatalogLabels } from '../i18n/catalogLabels';
 
 type Panel = 'reschedule' | 'cancel' | 'reassign' | 'link' | 'outcome' | 'decision' | null;
 
@@ -51,6 +53,7 @@ function Fact({ label, value, tone }: { label: string; value: string; tone?: 'su
 
 export default function SessionDetailPage() {
   const { classId = '' } = useParams();
+  const { programLabel } = useCatalogLabels();
   const { t } = useDashboardLanguage();
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [error, setError] = useState('');
@@ -62,6 +65,7 @@ export default function SessionDetailPage() {
   // A teacher change is checked against the session's own teaching language.
   const [sessionLanguage, setSessionLanguage] = useState<string | null | undefined>(undefined);
   const [teacherBlocked, setTeacherBlocked] = useState(false);
+  const teacherSelect = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     if (panel !== 'reassign' || !classId) return;
     getClassTeachingLanguage(classId).then(setSessionLanguage).catch(() => setSessionLanguage(null));
@@ -104,7 +108,7 @@ export default function SessionDetailPage() {
   const upcoming = ['scheduled', 'rescheduled', 'live'].includes(s.status);
   const learnerJoins = detail.joins.filter((join) => join.role === 'learner');
   const teacherJoins = detail.joins.filter((join) => join.role === 'teacher');
-  const title = `${s.program || t('Session')} · ${s.learner_name || ''}`;
+  const title = `${s.program ? programLabel(s.program_id, s.program) : t('Session')} · ${s.learner_name || ''}`;
 
   function openPanel(next: Panel) {
     setForm({ kind: 'academy', reason: '', teacherId: s.teacher_id || '', link: s.meeting_link || '' });
@@ -378,19 +382,26 @@ export default function SessionDetailPage() {
             {panel === 'reassign' && (
               <label>
                 <span>{t('New teacher')}</span>
-                <select value={form.teacherId} onChange={(event) => setForm((current) => ({ ...current, teacherId: event.target.value }))} required>
-                  {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.full_name}{teacher.specialization ? ` - ${teacher.specialization}` : ''}</option>)}
+                <select ref={teacherSelect} value={form.teacherId} onChange={(event) => setForm((current) => ({ ...current, teacherId: event.target.value }))} required aria-describedby="reassign-selected-teacher">
+                  {!teachers.some((teacher) => teacher.id === form.teacherId) && <option value="">{t('Choose a teacher')}</option>}
+                  {teachers.map((teacher) => (
+                    <option key={teacher.id} value={teacher.id}>
+                      {teacher.full_name}{teacher.specialization ? ` - ${teacher.specialization}` : ''}{teacher.id === s.teacher_id ? ` (${t('current teacher')})` : ''}
+                    </option>
+                  ))}
                 </select>
+                <SelectedValueHint selectRef={teacherSelect} text={teachers.find((teacher) => teacher.id === form.teacherId)?.full_name || ''} id="reassign-selected-teacher" />
+                {form.teacherId === s.teacher_id && <small className="academy-muted">{t('This is the current teacher. Choose a different teacher to reassign the session.')}</small>}
               </label>
             )}
-            {panel === 'reassign' && form.teacherId && sessionLanguage !== undefined && <TeacherSetupStatus teacherId={form.teacherId} programId={s.program_id} language={sessionLanguage} onBlockedChange={setTeacherBlocked} />}
+            {panel === 'reassign' && form.teacherId && form.teacherId !== s.teacher_id && sessionLanguage !== undefined && <TeacherSetupStatus teacherId={form.teacherId} programId={s.program_id} language={sessionLanguage} onBlockedChange={setTeacherBlocked} />}
             {panel === 'link' && (
               <label><span>{t('Meeting link')}</span><input type="url" value={form.link} onChange={(event) => setForm((current) => ({ ...current, link: event.target.value }))} placeholder="https://zoom.us/j/..." /></label>
             )}
             {panel !== 'link' && <label><span>{t('Reason')}</span><textarea rows={2} value={form.reason} onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))} required /></label>}
             {panel === 'cancel' && form.kind === 'student_late' && <p className="academy-warning">{t('Late cancellations follow the academy policy for packages and teacher pay. If no policy is set, finance reviews it.')}</p>}
             <div className="dashboard-form-actions">
-              <ActionButton type="submit" variant={panel === 'cancel' ? 'danger' : 'copper'} disabled={saving || (panel === 'reassign' && teacherBlocked)}>{t(saving ? 'Saving...' : 'Save')}</ActionButton>
+              <ActionButton type="submit" variant={panel === 'cancel' ? 'danger' : 'copper'} disabled={saving || (panel === 'reassign' && (teacherBlocked || !form.teacherId || form.teacherId === s.teacher_id))}>{t(saving ? 'Saving...' : 'Save')}</ActionButton>
               <ActionButton type="button" variant="secondary" onClick={() => setPanel(null)}>{t('Close')}</ActionButton>
             </div>
           </form>

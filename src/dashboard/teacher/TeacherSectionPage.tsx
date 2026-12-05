@@ -42,6 +42,7 @@ import {
   type TeacherProfileData,
 } from '../services/teacherProfileService';
 import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { ProgramName } from '../i18n/CatalogText';
 
 type TeacherSection =
   | 'students'
@@ -656,7 +657,7 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
           <SectionCard title="Trial Feedback Checklist">
             <div className="teacher-checklist">
               {['Reading level', 'Tajweed level', 'Arabic level', 'Student engagement', 'Recommended level', 'Teacher feedback', 'Recommendation', 'Trial result'].map((item) => (
-                <span key={item}><Icon name="check" size={16} />{item}</span>
+                <span key={item}><Icon name="check" size={16} /><DashboardText>{item}</DashboardText></span>
               ))}
             </div>
           </SectionCard>
@@ -666,7 +667,7 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
             <div className="dashboard-modal__panel">
               <div className="dashboard-card__header"><div><h2>{String(('lead' in trialDetails && typeof trialDetails.lead === 'object' ? (trialDetails.lead as { full_name?: string }).full_name : (trialDetails as TrialRow).lead) || 'Trial student')}</h2><p><DashboardText>Trial details and academy contact policy.</DashboardText></p></div><button type="button" className="dashboard-icon-button" aria-label="Close trial details" onClick={() => setTrialDetails(null)}><Icon name="x" /></button></div>
               <div className="student-info-grid">
-                <span><DashboardText>Program interest</DashboardText><strong>{String((trialDetails as TrialRow).program || ((trialDetails.lead as { programName?: string } | undefined)?.programName) || 'Program not assigned')}</strong></span>
+                <span><DashboardText>Program interest</DashboardText><strong><ProgramName name={String((trialDetails as TrialRow).program || ((trialDetails.lead as { programName?: string } | undefined)?.programName) || '') || null} /></strong></span>
                 <span><DashboardText>Trial time</DashboardText><strong>{String((trialDetails as TrialRow).dateTime || `${(trialDetails as Record<string, unknown>).trial_date || 'Date pending'} ${(trialDetails as Record<string, unknown>).trial_time || ''}`)}</strong></span>
                 <span><DashboardText>Status</DashboardText><strong><StatusBadge label={String(trialDetails.status || 'scheduled')} /></strong></span>
                 <span><DashboardText>Admin owner</DashboardText><strong>{String((trialDetails as TrialRow).adminOwner || 'Admissions Team')}</strong></span>
@@ -803,7 +804,7 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
         <Toast toast={toast} onClose={() => setToast(null)} />
         {commonHeader}
         <div className="student-message-tabs" role="tablist" aria-label="Class record filters">
-          {['Today', 'Upcoming', 'Completed', 'Needs Report', 'Cancelled / Rescheduled'].map((tab) => <button key={tab} type="button" className={activeClassTab === tab ? 'is-active' : ''} onClick={() => setActiveClassTab(tab)}>{tab}</button>)}
+          {['Today', 'Upcoming', 'Completed', 'Needs Report', 'Cancelled / Rescheduled'].map((tab) => <button key={tab} type="button" className={activeClassTab === tab ? 'is-active' : ''} onClick={() => setActiveClassTab(tab)}><DashboardText>{tab}</DashboardText></button>)}
         </div>
         <SectionCard title="Class Records" subtitle="Schedule shows when classes happen. My Classes records what happened in class.">
           {rowsByTab.length > 0 ? (
@@ -911,7 +912,7 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
         <Toast toast={toast} onClose={() => setToast(null)} />
         {commonHeader}
         <FilterBar search={search} onSearchChange={setSearch}>
-          <label><span><DashboardText>Status</DashboardText></span><select defaultValue="pending"><option><DashboardText>Pending evaluations</DashboardText></option><option><DashboardText>Drafts</DashboardText></option><option><DashboardText>Submitted</DashboardText></option><option><DashboardText>Needs review</DashboardText></option></select></label>
+          <label><span><DashboardText>Status</DashboardText></span><select defaultValue="Pending evaluations"><option value="Pending evaluations"><DashboardText>Pending evaluations</DashboardText></option><option value="Drafts"><DashboardText>Drafts</DashboardText></option><option value="Submitted"><DashboardText>Submitted</DashboardText></option><option value="Needs review"><DashboardText>Needs review</DashboardText></option></select></label>
         </FilterBar>
         <SectionCard title="Evaluation Queue">
           <DataTable columns={columns} rows={evaluationRows} getRowKey={(row) => row.id} />
@@ -967,7 +968,7 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
         <Toast toast={toast} onClose={() => setToast(null)} />
         <DashboardPageHeader eyebrow="TEACHER PORTAL" title="Messages" subtitle={subtitleBySection.messages} action={<ActionButton variant="copper" onClick={() => setComposeOpen(true)}><Icon name="send" size={16} /><DashboardText>New Message</DashboardText></ActionButton>} />
         <FilterBar search={search} onSearchChange={setSearch}>
-          <label><span><DashboardText>Filter by student</DashboardText></span><select defaultValue="all"><option><DashboardText>All students</DashboardText></option>{students.map((student) => <option key={student.id}>{student.student}</option>)}</select></label>
+          <label><span><DashboardText>Filter by student</DashboardText></span><select defaultValue="All students"><option value="All students"><DashboardText>All students</DashboardText></option>{students.map((student) => <option key={student.id}>{student.student}</option>)}</select></label>
         </FilterBar>
         <div className="dashboard-grid dashboard-grid--two student-messages-layout">
           <SectionCard title="Inbox">
@@ -1051,9 +1052,9 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
               ['evaluationReminders', 'Evaluation reminders'],
               ['whatsapp', 'WhatsApp notifications'],
               ['email', 'Email notifications'],
-            ].map(([key, label]) => <label className="student-setting-toggle" key={key}><span><strong>{label}</strong><small><DashboardText>Stored on your profile preferences.</DashboardText></small></span><input type="checkbox" checked={Boolean(teacherPrefs[key])} onChange={(event) => setTeacherPrefs((current) => ({ ...current, [key]: event.target.checked }))} /></label>)}
-            <label><span><DashboardText>Language</DashboardText></span><select name="language" defaultValue={teacherProfile?.language || 'English'}><option><DashboardText>English</DashboardText></option><option><DashboardText>Arabic</DashboardText></option><option><DashboardText>Urdu</DashboardText></option></select></label>
-            <label><span><DashboardText>Timezone</DashboardText></span><select name="timezone" defaultValue={teacherProfile?.timezone || 'Africa/Cairo'}><option><DashboardText>Africa/Cairo</DashboardText></option><option><DashboardText>Europe/London</DashboardText></option><option><DashboardText>America/New_York</DashboardText></option><option><DashboardText>Asia/Riyadh</DashboardText></option></select></label>
+            ].map(([key, label]) => <label className="student-setting-toggle" key={key}><span><strong><DashboardText>{label}</DashboardText></strong><small><DashboardText>Stored on your profile preferences.</DashboardText></small></span><input type="checkbox" checked={Boolean(teacherPrefs[key])} onChange={(event) => setTeacherPrefs((current) => ({ ...current, [key]: event.target.checked }))} /></label>)}
+            <label><span><DashboardText>Language</DashboardText></span><select name="language" defaultValue={teacherProfile?.language || 'English'}><option value="English"><DashboardText>English</DashboardText></option><option value="Arabic"><DashboardText>Arabic</DashboardText></option><option value="Urdu"><DashboardText>Urdu</DashboardText></option></select></label>
+            <label><span><DashboardText>Timezone</DashboardText></span><select name="timezone" defaultValue={teacherProfile?.timezone || 'Africa/Cairo'}><option value="Africa/Cairo"><DashboardText>Africa/Cairo</DashboardText></option><option value="Europe/London"><DashboardText>Europe/London</DashboardText></option><option value="America/New_York"><DashboardText>America/New_York</DashboardText></option><option value="Asia/Riyadh"><DashboardText>Asia/Riyadh</DashboardText></option></select></label>
             <div className="dashboard-form-actions"><ActionButton type="submit" variant="copper" disabled={savingAction === 'teacher-settings'}>{savingAction === 'teacher-settings' ? 'Saving' : 'Save Preferences'}</ActionButton></div>
           </form>
         </SectionCard>

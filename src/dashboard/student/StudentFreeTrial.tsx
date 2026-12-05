@@ -47,7 +47,7 @@ export default function StudentFreeTrial() {
       {feedbackOpen && (
         <StudentModal title="Trial Feedback" onClose={() => setFeedbackOpen(false)} footer={<ActionButton onClick={() => setFeedbackOpen(false)}><DashboardText>Close</DashboardText></ActionButton>}>
           <div className="student-info-grid">
-            <span><DashboardText>Recommended level</DashboardText> <strong>{trial.recommendedLevel}</strong></span>
+            <span><DashboardText>Recommended level</DashboardText> <strong><DashboardText>{trial.recommendedLevel}</DashboardText></strong></span>
             <span><DashboardText>Result</DashboardText> <strong>{trial.result}</strong></span>
           </div>
           <p className="student-modal-copy">{trial.teacherFeedback}</p>
@@ -102,7 +102,7 @@ export default function StudentFreeTrial() {
           <SectionCard title="Teacher Feedback" subtitle="Placement result and recommended next step">
             <div className="student-feedback-note">{trial.teacherFeedback}</div>
             <div className="student-info-grid">
-              <span><DashboardText>Recommended level</DashboardText> <strong>{trial.recommendedLevel}</strong></span>
+              <span><DashboardText>Recommended level</DashboardText> <strong><DashboardText>{trial.recommendedLevel}</DashboardText></strong></span>
               <span><DashboardText>Recommendation</DashboardText> <strong>{trial.recommendation}</strong></span>
             </div>
             <div className="student-card-actions">
@@ -122,7 +122,7 @@ export default function StudentFreeTrial() {
             <div className="student-info-grid">
               <span><DashboardText>Start date</DashboardText> <strong>{trial.enrollmentDate || 'Confirmed by academy'}</strong></span>
               <span><DashboardText>Current program</DashboardText> <strong>{trial.program}</strong></span>
-              <span><DashboardText>Level</DashboardText> <strong>{trial.recommendedLevel}</strong></span>
+              <span><DashboardText>Level</DashboardText> <strong><DashboardText>{trial.recommendedLevel}</DashboardText></strong></span>
               <span><DashboardText>Teacher</DashboardText> <strong>{trial.teacher}</strong></span>
             </div>
             <ActionButton onClick={() => navigate('/dashboard/student/schedule')}>

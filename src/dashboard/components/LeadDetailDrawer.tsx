@@ -9,6 +9,7 @@ import NotesBox from './NotesBox';
 import ProgramSelect from './ProgramSelect';
 import StatusBadge from './StatusBadge';
 import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { ProgramName, SourceName } from '../i18n/CatalogText';
 import type { LeadActivity, LeadRecord, LeadStatus, LeadType, TeacherOption, UpdateLeadPayload } from '../services/leadsService';
 import { getMarketingAttributionDisplayItems, hasMarketingAttribution } from '../services/leadAttribution';
 
@@ -145,7 +146,7 @@ export default function LeadDetailDrawer({
           <div>
             <span className="dashboard-eyebrow">{t(mode === 'edit' ? 'EDIT LEAD' : 'LEAD DETAIL')}</span>
             <h2>{lead.full_name}</h2>
-            <p>{lead.programName || t('Program not assigned')} - {lead.country || t('Country not set')}</p>
+            <p><ProgramName id={lead.program_id} name={lead.programName} /> - {lead.country || t('Country not set')}</p>
           </div>
           <div className="lead-drawer__header-actions">
             {mode === 'view' && onEdit && <ActionButton variant="secondary" onClick={onEdit}><DashboardText>Edit Lead</DashboardText></ActionButton>}
@@ -207,7 +208,7 @@ export default function LeadDetailDrawer({
                 <span><DashboardText>WhatsApp</DashboardText> <strong>{lead.whatsapp || '-'}</strong></span>
                 <span>{t('Age')} <strong>{lead.student_age || '-'}</strong></span>
                 <span>{t('Preferred Time')} <strong>{lead.preferred_time || '-'}</strong></span>
-                <span>{t('Source')} <strong>{t(lead.source || 'website')}</strong></span>
+                <span>{t('Source')} <strong><SourceName code={lead.source} /></strong></span>
                 <span>{t('Lead Type')} <LeadTypeBadge type={lead.lead_type} /></span>
                 <span>{t('Created')} <strong>{formatDate(lead.created_at, language)}</strong></span>
                 <span>{t('Status')} <LeadStatusBadge status={lead.status} /></span>
@@ -235,7 +236,7 @@ export default function LeadDetailDrawer({
               </div>
               <div className="lead-summary-grid">
                 <span>{t(isTeacherTraining ? 'Reviewer' : 'Admissions owner')} <strong>{lead.assignedOwnerName || t('Unassigned')}</strong></span>
-                {!isTeacherTraining && <span>{t('Assigned teacher')} <strong>{lead.assignedTeacherName || t('Unassigned')}</strong></span>}
+                {!isTeacherTraining && <span>{t('Assigned teacher')} <strong>{t(lead.assignedTeacherName || 'Unassigned')}</strong></span>}
               </div>
             </div>
 

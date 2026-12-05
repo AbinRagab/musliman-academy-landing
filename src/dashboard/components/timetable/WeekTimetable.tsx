@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
+import { useCatalogLabels } from '../../i18n/catalogLabels';
 import {
   formatDayHeader,
   formatTime,
@@ -25,6 +26,10 @@ export const statusLabels: Record<string, string> = {
   converted: 'Enrolled',
   not_converted: 'Not enrolled',
 };
+
+// Readable widths for the week grid: a day column, and one lane of overlapping sessions.
+const MIN_DAY_WIDTH = 160;
+const MIN_LANE_WIDTH = 116;
 
 export function typeLabel(type: string) {
   return type === 'trial' ? 'Free trial' : 'Regular session';
@@ -57,6 +62,7 @@ export default function WeekTimetable({ appointments, weekStart, zone, onOpen, e
   emptyLabel?: string;
 }) {
   const { t, language } = useDashboardLanguage();
+  const { programLabel } = useCatalogLabels();
   const locale = language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
   const days = useMemo(() => weekDates(weekStart), [weekStart]);
   const today = zonedParts(new Date(), zone).date;
@@ -84,7 +90,7 @@ export default function WeekTimetable({ appointments, weekStart, zone, onOpen, e
       t(typeLabel(item.session_type)),
       item.learner_name || t('Learner not recorded'),
       item.teacher_name || t('No teacher'),
-      item.program_name || t('No program'),
+      item.program_name ? programLabel(item.program_id, item.program_name) : t('No program'),
       t(statusLabels[item.status] || item.status),
     ].join(' · ');
   }
@@ -105,14 +111,22 @@ export default function WeekTimetable({ appointments, weekStart, zone, onOpen, e
           <span className="timetable-event__type">{t(item.session_type === 'trial' ? 'Trial' : 'Regular')}</span> · {t(statusLabels[item.status] || item.status)}
         </span>
         <strong className="timetable-event__learner">{item.learner_name || t('Learner not recorded')}</strong>
-        <span className="timetable-event__meta">{item.teacher_name || t('No teacher')} · {item.program_name || t('No program')}</span>
+        <span className="timetable-event__meta">{item.teacher_name || t('No teacher')} · {item.program_name ? programLabel(item.program_id, item.program_name) : t('No program')}</span>
       </button>
     );
   }
 
+  // Lanes per day: a busy day gets a wider column (and the grid scrolls sideways)
+  // instead of squeezing overlapping sessions into unreadable slivers.
+  const lanesByDay = new Map(days.map((day) => [day, layoutLanes((byDay.get(day) || []).map((item) => ({ id: item.appointment_id, start: item.start, end: item.end })))]));
+  const columns = days.map((day) => {
+    const widest = Math.max(1, ...[...(lanesByDay.get(day)?.values() || [])].map((lane) => lane.lanes));
+    return `minmax(${Math.max(MIN_DAY_WIDTH, widest * MIN_LANE_WIDTH)}px, 1fr)`;
+  });
+
   return (
     <div className="timetable">
-      <div className="timetable-grid" style={{ ['--timetable-height' as string]: `${height}px` }}>
+      <div className="timetable-grid" style={{ ['--timetable-height' as string]: `${height}px`, gridTemplateColumns: `56px ${columns.join(' ')}` }}>
         <div className="timetable-grid__corner" aria-hidden="true" />
         {days.map((day) => {
           const header = formatDayHeader(day, locale);
@@ -130,7 +144,7 @@ export default function WeekTimetable({ appointments, weekStart, zone, onOpen, e
         </div>
         {days.map((day) => {
           const items = byDay.get(day) || [];
-          const lanes = layoutLanes(items.map((item) => ({ id: item.appointment_id, start: item.start, end: item.end })));
+          const lanes = lanesByDay.get(day) || new Map();
           return (
             <div key={day} className={`timetable-grid__column${day === today ? ' is-today' : ''}`} style={{ height }}>
               {Array.from({ length: lastHour - firstHour }, (_, index) => (

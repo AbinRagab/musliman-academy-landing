@@ -77,10 +77,10 @@ export default function StudentAttendance() {
             <label>
               <span><DashboardText>Reason</DashboardText></span>
               <select name="reason">
-                <option><DashboardText>Status looks incorrect</DashboardText></option>
-                <option><DashboardText>I joined but was marked absent</DashboardText></option>
-                <option><DashboardText>Late record needs review</DashboardText></option>
-                <option><DashboardText>Other attendance issue</DashboardText></option>
+                <option value="Status looks incorrect"><DashboardText>Status looks incorrect</DashboardText></option>
+                <option value="I joined but was marked absent"><DashboardText>I joined but was marked absent</DashboardText></option>
+                <option value="Late record needs review"><DashboardText>Late record needs review</DashboardText></option>
+                <option value="Other attendance issue"><DashboardText>Other attendance issue</DashboardText></option>
               </select>
             </label>
             <label>

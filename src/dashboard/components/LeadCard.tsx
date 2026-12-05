@@ -3,6 +3,7 @@ import ActionButton from './ActionButton';
 import LeadStatusBadge from './LeadStatusBadge';
 import LeadTypeBadge from './LeadTypeBadge';
 import { DashboardText } from '../i18n/DashboardLanguageProvider';
+import { ProgramName } from '../i18n/CatalogText';
 
 function formatFollowUp(value: string | null) {
   if (!value) {
@@ -45,7 +46,7 @@ export default function LeadCard({
       <div className="lead-card__top">
         <div>
           <h3>{lead.full_name}</h3>
-          <p>{lead.programName || 'Program not assigned'} - {lead.country || 'Country not set'}</p>
+          <p><ProgramName id={lead.program_id} name={lead.programName} /> - {lead.country || <DashboardText>Country not set</DashboardText>}</p>
         </div>
         <div className="lead-card__badges">
           <LeadTypeBadge type={lead.lead_type} />
@@ -54,7 +55,7 @@ export default function LeadCard({
       </div>
       <div className="lead-card__meta">
         <span>{lead.whatsapp || '-'}</span>
-        <span>{assignmentLabel}</span>
+        <span><DashboardText>{assignmentLabel}</DashboardText></span>
         <span>{formatFollowUp(lead.next_follow_up_at)}</span>
       </div>
       <div className="lead-card__actions">

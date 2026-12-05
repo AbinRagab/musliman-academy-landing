@@ -6,6 +6,7 @@ import ProgramSelect from '../ProgramSelect';
 import LearnerAvailabilityEditor from './LearnerAvailabilityEditor';
 import SlotPicker, { type PickedSlot } from './SlotPicker';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
+import { useCatalogLabels } from '../../i18n/catalogLabels';
 import { bookTrialSession, newBookingKey, rescheduleSession, toAcademyError } from '../../services/academyOpsService';
 import { timezoneOptions } from '../../services/sessionTime';
 import {
@@ -30,6 +31,7 @@ import {
   previewRecurringSchedule,
   replaceRecurringSchedule,
   updateLearnerBookingDetails,
+  type EligibleTeacher,
   type EligibleTeachersResult,
   type LearnerSchedulingProfile,
   type RecurringPreview,
@@ -72,6 +74,8 @@ const stepLabels: Record<Step, string> = {
   done: 'Confirmed',
 };
 const durations = [20, 30, 45, 60, 90];
+// A name search appears once the teacher step lists more teachers than this.
+const SEARCH_FROM = 6;
 const recurringWeeks = [4, 8, 12, 26, 46];
 const retryCodes = ['TEACHER_CONFLICT', 'STUDENT_CONFLICT', 'OUTSIDE_TEACHER_HOURS', 'TEACHER_TIME_OFF', 'AVAILABILITY_NOT_CONFIGURED', 'RECURRING_CONFLICT', 'STALE_SESSION'];
 const issueLabels: Record<string, string> = {
@@ -100,6 +104,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
   onDone: (result: { classId: string | null; created: boolean }) => void;
 }) {
   const { t, language: uiLanguage } = useDashboardLanguage();
+  const { programLabel, labelledPrograms } = useCatalogLabels();
   const locale = uiLanguage === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
   const learnerRef = useMemo(() => ({
     studentId: session ? session.student_id : studentId || null,
@@ -133,6 +138,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
   const [result, setResult] = useState<{ classId: string | null; created: boolean; count?: number } | null>(null);
   const [schedulingMode, setSchedulingMode] = useState<SchedulingMode | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
+  const [teacherQuery, setTeacherQuery] = useState('');
 
   useEffect(() => { getSchedulingMode().then(setSchedulingMode).catch(() => setSchedulingMode(null)); }, []);
 
@@ -157,7 +163,10 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
     const found = languages.find((item) => item.code === code);
     return found ? (uiLanguage === 'ar' ? found.name_ar : found.name_en) : code || t('Not set');
   };
-  const programName = profile?.program_id === programId ? profile?.program_name : session?.program_id === programId ? session?.program : null;
+  // Display name only: the id is what is saved and matched on.
+  const programName = programId
+    ? programLabel(programId, profile?.program_id === programId ? profile?.program_name : session?.program_id === programId ? session?.program : null)
+    : '';
   const viewZone = viewZoneChoice === 'teacher' && teacher?.timezone ? teacher.timezone
     : viewZoneChoice === 'learner' && learnerZone ? learnerZone : ACADEMY_TIMEZONE;
   const bookingZone = learnerZone || ACADEMY_TIMEZONE;
@@ -221,7 +230,18 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
     setStep(next);
   }
 
+  // Going back to the list and choosing the same teacher keeps the chosen time;
+  // another teacher (or a different session length) starts again.
+  const pickedFor = `${teacher?.id || ''}:${duration}`;
+  const [pickedKey, setPickedKey] = useState('');
+  function chooseTeacher(next: ChosenTeacher) {
+    if (`${next.id}:${duration}` !== pickedKey) setPicked([]);
+    setTeacher(next);
+    setStep('slot');
+  }
+
   function choose(slot: PickedSlot) {
+    setPickedKey(pickedFor);
     if (mode !== 'recurring') {
       setPicked([slot]);
       return;
@@ -304,6 +324,42 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
   ])];
   const needsAcknowledgement = summaryUnconfirmed.some((code) => !code.startsWith('LEARNER') && code !== 'OUTSIDE_LEARNER_AVAILABILITY') || picked.some((slot) => slot.manual);
   const blockingIssues = preview ? preview.issues.filter((issue) => issue.blocking !== false) : [];
+  // Teacher step: the four situations staff need to tell apart, each with its next action.
+  const query = teacherQuery.trim().toLocaleLowerCase();
+  const matchesQuery = (name: string) => !query || name.toLocaleLowerCase().includes(query);
+  const listed = eligible ? eligible.teachers.filter((item) => eligible.mode !== 'prepare' || item.configured) : [];
+  const available = listed.filter((item) => item.configured && item.next_slot);
+  const noSharedTime = listed.filter((item) => item.configured && !item.next_slot);
+  const hoursMissing = listed.filter((item) => !item.configured);
+  const shownAvailable = available.filter((item) => matchesQuery(item.full_name));
+  const shownNoSharedTime = noSharedTime.filter((item) => matchesQuery(item.full_name));
+  const shownHoursMissing = hoursMissing.filter((item) => matchesQuery(item.full_name));
+  const listedTeacherCount = listed.length + notQualified.length + (eligible?.mode === 'prepare' ? manualTeachers.length : 0);
+  const hasQueryMatch = shownAvailable.length + shownNoSharedTime.length + shownHoursMissing.length
+    + notQualified.filter((item) => matchesQuery(item.full_name)).length
+    + (eligible?.mode === 'prepare' ? manualTeachers.filter((item) => matchesQuery(item.full_name)).length : 0) > 0;
+  // First-strong isolate: the time reads in its own direction inside either language.
+  const isolate = (text: string) => `\u2068${text}\u2069`;
+  function renderMatch(item: EligibleTeacher, state: 'available' | 'no-time' | 'unconfigured') {
+    const chip = state === 'available' ? t('Shared time this week') : state === 'no-time' ? t('No shared time this week') : t('Hours not set up');
+    return (
+      <li key={item.id}>
+        <button type="button" className={`eligible-teacher eligible-teacher--${state}${teacher?.id === item.id ? ' is-selected' : ''}`} disabled={!item.configured}
+          aria-pressed={item.configured ? teacher?.id === item.id : undefined}
+          onClick={() => chooseTeacher({ ...item, manual: false })}>
+          <span className="eligible-teacher__top"><strong><bdi>{item.full_name}</bdi></strong><span className="eligible-teacher__chip">{chip}</span></span>
+          <span>{programName || ''} · {languageName(item.language_code)} · <bdi>{item.timezone || t('No time zone')}</bdi></span>
+          <span>
+            {!item.configured ? t('Availability not configured')
+              : item.next_slot ? t('Next available: {{time}}', { time: isolate(`${formatDayHeader(zonedParts(item.next_slot, viewZone).date, locale).short} ${formatTime(item.next_slot, viewZone, locale)} (${viewZone})`) })
+                : t('Qualified, but no shared time this week: try another week')}
+          </span>
+          {item.configured && <span className="eligible-teacher__cta">{state === 'available' ? t('Choose a time') : t('Open this week anyway')}</span>}
+        </button>
+        {!item.configured && <Link to={`/dashboard/admin/teachers/${item.id}#availability`}>{t('Set up hours')}</Link>}
+      </li>
+    );
+  }
   const unconfirmedIssues = preview ? preview.issues.filter((issue) => issue.blocking === false) : [];
 
   return (
@@ -329,7 +385,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
             <>
               <dl className="booking-facts">
                 <dt>{t('Learner')}</dt><dd>{profile.full_name} <span className="academy-muted">({t(profile.kind === 'lead' ? 'Lead' : 'Enrolled student')})</span></dd>
-                <dt>{t('Program')}</dt><dd>{profile.program_name || t('Not set')}</dd>
+                <dt>{t('Program')}</dt><dd>{profile.program_name ? programLabel(profile.program_id, profile.program_name) : t('Not set')}</dd>
                 <dt>{t('Teaching language')}</dt><dd>{profile.teaching_language ? languageName(profile.teaching_language) : t('Not set')}</dd>
                 <dt>{t('Time zone')}</dt><dd>{profile.timezone || t('Not set')}</dd>
                 {profile.preferred_time && <><dt>{t('Preferred time from the form')}</dt><dd>{profile.preferred_time}</dd></>}
@@ -347,7 +403,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
       {step === 'program' && (
         <div className="booking-step">
           <p className="academy-note">{t('The program is the subject; the teaching language is the language the teacher explains in (for example Arabic taught in English).')}</p>
-          <div className="convert-form-grid">
+          <div className="convert-form-grid dashboard-fields">
             <ProgramSelect label={t('Program')} value={programId} onChange={setProgramId} required />
             <label>
               <span>{t('Teaching language')}</span>
@@ -379,10 +435,10 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
       )}
 
       {step === 'teacher' && (
-        <div className="booking-step">
-          <div className="slot-picker__toolbar">
+        <div className="booking-step booking-step--teachers">
+          <div className="slot-picker__toolbar booking-week-nav">
             <ActionButton type="button" variant="ghost" onClick={() => setWeekStart(addDays(weekStart, -7))}>{t('Previous week')}</ActionButton>
-            <strong>{formatDayHeader(weekStart, locale).date} – {formatDayHeader(addDays(weekStart, 6), locale).date}</strong>
+            <strong aria-live="polite">{formatDayHeader(weekStart, locale).date} – {formatDayHeader(addDays(weekStart, 6), locale).date}</strong>
             <ActionButton type="button" variant="ghost" onClick={() => setWeekStart(addDays(weekStart, 7))}>{t('Next week')}</ActionButton>
           </div>
           <p className="academy-note">{t('Active teachers qualified for {{program}} taught in {{language}}.', { program: programName || t('this program'), language: languageName(teachingLanguage) })}</p>
@@ -410,27 +466,49 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
                   <ActionButton type="button" variant="ghost" onClick={() => goTo('program')}>{t('Change criteria')}</ActionButton>
                 </div>
               )}
+              {listedTeacherCount > SEARCH_FROM && (
+                <label className="teacher-search">
+                  <span>{t('Find a teacher')}</span>
+                  <input type="search" value={teacherQuery} onChange={(event) => setTeacherQuery(event.target.value)} placeholder={t('Type part of a name')} />
+                </label>
+              )}
+              <p className="eligible-teachers__summary" role="status">
+                {[
+                  t('{{count}} with a shared time this week', { count: available.length }),
+                  noSharedTime.length ? t('{{count}} qualified without a shared time', { count: noSharedTime.length }) : '',
+                  hoursMissing.length ? t('{{count}} without teaching hours', { count: hoursMissing.length }) : '',
+                  eligible.mode === 'prepare' && manualTeachers.length ? t('{{count}} manual choice', { count: manualTeachers.length }) : '',
+                  notQualified.length ? t('{{count}} not qualified', { count: notQualified.length }) : '',
+                ].filter(Boolean).join(' · ')}
+              </p>
+              {teacherQuery && !hasQueryMatch && <p className="academy-muted">{t('No teacher name contains “{{query}}”.', { query: teacherQuery })}</p>}
               {eligible.mode === 'prepare' && <h4 className="eligible-teachers__heading">{t('Confirmed matches')}</h4>}
               {eligible.mode === 'prepare' && !eligible.teachers.some((item) => item.configured) && (
                 <p className="academy-muted">{t('No teacher has complete records for this program and language yet. Use a manual choice below.')}</p>
               )}
-              <ul className="eligible-teachers">
-                {eligible.teachers.filter((item) => eligible.mode !== 'prepare' || item.configured).map((item) => (
-                  <li key={item.id}>
-                    <button type="button" className={`eligible-teacher${teacher?.id === item.id ? ' is-selected' : ''}`} disabled={!item.configured}
-                      onClick={() => { setTeacher({ ...item, manual: false }); setStep('slot'); setPicked([]); }}>
-                      <strong>{item.full_name}</strong>
-                      <span>{programName || ''} · {languageName(item.language_code)} · {item.timezone || t('No time zone')}</span>
-                      <span>
-                        {!item.configured ? t('Availability not configured')
-                          : item.next_slot ? t('Next available: {{time}}', { time: `${formatDayHeader(zonedParts(item.next_slot, viewZone).date, locale).short} ${formatTime(item.next_slot, viewZone, locale)} (${viewZone})` })
-                            : t('Qualified, but no shared time this week: try another week')}
-                      </span>
-                    </button>
-                    {!item.configured && <Link to={`/dashboard/admin/teachers/${item.id}#availability`}>{t('Set up hours')}</Link>}
-                  </li>
-                ))}
-              </ul>
+              {eligible.mode !== 'prepare' && available.length > 0 && <h4 className="eligible-teachers__heading">{t('Available this week')}</h4>}
+              {shownAvailable.length > 0 && (
+                <ul className="eligible-teachers eligible-teachers--available">
+                  {shownAvailable.map((item) => renderMatch(item, 'available'))}
+                </ul>
+              )}
+              {shownNoSharedTime.length > 0 && (
+                <>
+                  <h4 className="eligible-teachers__heading">{t('Qualified, but no shared time this week')}</h4>
+                  <p className="academy-muted">{t('Their hours do not overlap the learner\'s availability in this week. Try another week, or open a teacher to see the week anyway.')}</p>
+                  <ul className="eligible-teachers eligible-teachers--no-time">
+                    {shownNoSharedTime.map((item) => renderMatch(item, 'no-time'))}
+                  </ul>
+                </>
+              )}
+              {shownHoursMissing.length > 0 && (
+                <>
+                  <h4 className="eligible-teachers__heading">{t('Qualified, teaching hours not set up')}</h4>
+                  <ul className="eligible-teachers eligible-teachers--unconfigured">
+                    {shownHoursMissing.map((item) => renderMatch(item, 'unconfigured'))}
+                  </ul>
+                </>
+              )}
               {notQualified.length > 0 && (
                 <section className="eligible-teachers--other" aria-label={t('Not qualified for this request')}>
                   <h4 className="eligible-teachers__heading">{t('Not qualified for {{program}} in {{language}}', { program: programName || t('this program'), language: languageName(teachingLanguage) })}</h4>
@@ -438,10 +516,11 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
                   <details open={notQualified.length <= 5}>
                   <summary>{notQualified.length === 1 ? t('1 teacher') : t('{{count}} teachers', { count: notQualified.length })}</summary>
                   <ul className="eligible-teachers">
-                    {notQualified.map((item) => (
+                    {notQualified.filter((item) => matchesQuery(item.full_name)).map((item) => (
                       <li key={item.id} className="eligible-teacher eligible-teacher--other">
-                        <strong>{item.full_name}</strong>
-                        <span>{t('Qualified for')}: <bdi>{qualificationSummary(item.qualified_for || [], [], languages, uiLanguage).join(programSeparator(uiLanguage))}</bdi></span>
+                        <strong><bdi>{item.full_name}</bdi></strong>
+                        <span className="eligible-teacher__chip">{t('Not qualified')}</span>
+                        <span>{t('Qualified for')}: <bdi>{qualificationSummary(item.qualified_for || [], labelledPrograms, languages, uiLanguage).join(programSeparator(uiLanguage))}</bdi></span>
                         <Link to={`/dashboard/admin/teachers/${item.id}#availability`}>{t('Open teacher profile')}</Link>
                       </li>
                     ))}
@@ -454,13 +533,15 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
                   <h4 className="eligible-teachers__heading">{t('Manual choice: teacher setup incomplete')}</h4>
                   <p className="academy-muted">{t('These teachers can be booked while the academy is preparing, but their records do not confirm the items listed. You choose the time; the summary repeats what is unconfirmed.')}</p>
                   <ul className="eligible-teachers">
-                    {manualTeachers.map((item) => (
+                    {manualTeachers.filter((item) => matchesQuery(item.full_name)).map((item) => (
                       <li key={item.id}>
                         <button type="button" className={`eligible-teacher eligible-teacher--manual${teacher?.id === item.id ? ' is-selected' : ''}`}
-                          onClick={() => { setTeacher({ ...item, manual: true }); setStep('slot'); setPicked([]); }}>
-                          <strong>{item.full_name}</strong>
-                          <span>{item.timezone || t('No time zone')}</span>
+                          aria-pressed={teacher?.id === item.id}
+                          onClick={() => chooseTeacher({ ...item, manual: true })}>
+                          <span className="eligible-teacher__top"><strong><bdi>{item.full_name}</bdi></strong><span className="eligible-teacher__chip">{t('Manual choice')}</span></span>
+                          <span><bdi>{item.timezone || t('No time zone')}</bdi></span>
                           <span className="eligible-teacher__unconfirmed">{t('Unconfirmed')}: {item.missing.map((gap) => t(setupGapLabels[gap])).join(' · ')}</span>
+                          <span className="eligible-teacher__cta">{t('Choose a time yourself')}</span>
                         </button>
                         <Link to={`/dashboard/admin/teachers/${item.id}#availability`}>{t('Complete setup')}</Link>
                       </li>
@@ -478,8 +559,10 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
 
       {step === 'slot' && teacher && (
         <div className="booking-step">
-          <div className="booking-slot-header">
-            <p><strong>{teacher.full_name}</strong> · {t('{{count}} minutes', { count: duration })}{mode === 'reschedule' ? ` · ${t('Current time')}: ${formatTime(session!.starts_at, viewZone, locale)} ${formatDayHeader(zonedParts(session!.starts_at, viewZone).date, locale).short}` : ''}</p>
+          <div className="booking-slot-header dashboard-fields">
+            <p className="booking-slot-header__teacher">
+              <span className="academy-muted">{t('Teacher')}</span>{' '}
+              <strong><bdi>{teacher.full_name}</bdi></strong>{teacher.manual ? <span className="eligible-teacher__chip">{t('Manual choice')}</span> : null} · {t('{{count}} minutes', { count: duration })}{mode === 'reschedule' ? ` · ${t('Current time')}: ${formatTime(session!.starts_at, viewZone, locale)} ${formatDayHeader(zonedParts(session!.starts_at, viewZone).date, locale).short}` : ''}</p>
             <label>
               <span>{t('Show times in')}</span>
               <select value={viewZoneChoice} onChange={(event) => setViewZoneChoice(event.target.value as typeof viewZoneChoice)}>
@@ -495,6 +578,9 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
                   {Array.from(new Set([...durations, duration])).sort((a, b) => a - b).map((minutes) => <option key={minutes} value={minutes}>{t('{{count}} minutes', { count: minutes })}</option>)}
                 </select>
               </label>
+            )}
+            {mode !== 'reschedule' && (
+              <ActionButton type="button" variant="ghost" className="booking-slot-header__change" onClick={() => goTo('teacher')}>{t('Change teacher')}</ActionButton>
             )}
           </div>
           <SlotPicker
@@ -528,7 +614,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
           <dl className="booking-facts">
             <dt>{t('Learner')}</dt><dd>{learnerName}</dd>
             <dt>{t('Teacher')}</dt><dd>{teacher.full_name}</dd>
-            <dt>{t('Program')}</dt><dd>{programName || session?.program || t('Not set')}</dd>
+            <dt>{t('Program')}</dt><dd>{programName || (session?.program ? programLabel(session.program_id, session.program) : t('Not set'))}</dd>
             <dt>{t('Teaching language')}</dt><dd>{mode === 'reschedule' ? t('Unchanged') : languageName(teachingLanguage)}</dd>
             <dt>{t('Appointment type')}</dt><dd>{t(mode === 'trial' || session?.session_type === 'trial' ? 'Free trial' : mode === 'recurring' ? 'Weekly recurring sessions' : 'Regular session')}</dd>
             <dt>{t('Duration')}</dt><dd>{t('{{count}} minutes', { count: duration })}</dd>
@@ -603,7 +689,7 @@ export default function BookingWizard({ mode, studentId, leadId, session, onClos
 
           {!summaryUnconfirmed.length && picked.some((slot) => !slot.learnerConfirmed) && <p className="academy-warning-inline">{t('Learner availability unconfirmed')}</p>}
 
-          <div className="convert-form-grid">
+          <div className="convert-form-grid dashboard-fields">
             {mode !== 'reschedule' && (
               <label className="convert-form-grid__wide">
                 <span>{t('Meeting link')}</span>

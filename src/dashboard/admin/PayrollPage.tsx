@@ -29,6 +29,7 @@ import {
 } from '../services/academyOpsService';
 import { formatMoney, minutesToHours, monthStart, shiftMonth } from '../services/sessionTime';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { ProgramName } from '../i18n/CatalogText';
 
 type Tab = 'statements' | 'rates' | 'policies' | 'reconciliation';
 
@@ -89,7 +90,7 @@ export function StatementView({ statement, canManage, onAction }: {
             {statement.rows.map((row) => (
               <tr key={row.class_id} className={row.flag ? 'academy-row--flagged' : ''}>
                 <td>{row.session_date}</td>
-                <td>{canManage ? <Link to={`/dashboard/admin/sessions/${row.class_id}`}>{row.program || t('Session')}</Link> : row.program || t('Session')}</td>
+                <td>{canManage ? <Link to={`/dashboard/admin/sessions/${row.class_id}`}>{row.program ? <ProgramName name={row.program} /> : t('Session')}</Link> : row.program ? <ProgramName name={row.program} /> : t('Session')}</td>
                 <td>{row.learner || '-'}</td>
                 <td>{t(row.session_type)}</td>
                 <td>{t(row.outcome.replace(/_/g, ' '))}</td>

@@ -1,4 +1,5 @@
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
+import { useCatalogLabels } from '../../i18n/catalogLabels';
 import { WEEKDAY_KEYS } from '../../services/schedulingTime';
 import type { Qualification, TeachingLanguage, WeeklyWindow } from '../../services/timetableService';
 import { qualificationSummary, weeklySummary } from './teacherSetupModel';
@@ -11,7 +12,13 @@ export function QualificationLines({ qualifications, programs, languages }: {
   languages: TeachingLanguage[];
 }) {
   const { t, language } = useDashboardLanguage();
-  const lines = qualificationSummary(qualifications, programs, languages, language);
+  const { programLabel } = useCatalogLabels();
+  const lines = qualificationSummary(
+    qualifications.map((item) => ({ ...item, program_name: programLabel(item.program_id, item.program_name) })),
+    programs.map((program) => ({ id: program.id, name: programLabel(program.id, program.name) })),
+    languages,
+    language,
+  );
   if (!lines.length) return <span className="academy-warning-inline">{t('None')}</span>;
   return (
     <ul className="teacher-setup__pairs">

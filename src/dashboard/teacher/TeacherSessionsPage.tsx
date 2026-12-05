@@ -13,14 +13,16 @@ import TrialReportModal from '../components/academy/TrialReportModal';
 import type { MySession } from '../services/academyOpsService';
 import { useMySessions } from './useMySessions';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { useCatalogLabels } from '../i18n/catalogLabels';
 
 type Action = { kind: 'outcome' | 'report' | 'trial'; session: MySession } | null;
 
 function SessionRow({ session, onAction, onError }: { session: MySession; onAction: (action: Action) => void; onError: (message: string) => void }) {
   const { t } = useDashboardLanguage();
+  const { programLabel } = useCatalogLabels();
   const started = new Date(session.starts_at) <= new Date();
   const upcoming = ['scheduled', 'rescheduled', 'live'].includes(session.status);
-  const title = `${session.program || t('Session')} · ${session.learner_name || ''}`;
+  const title = `${session.program ? programLabel(null, session.program) : t('Session')} · ${session.learner_name || ''}`;
   return (
     <article className="academy-session-row">
       <div>

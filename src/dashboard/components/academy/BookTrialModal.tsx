@@ -6,6 +6,7 @@ import ProgramSelect from '../ProgramSelect';
 import { bookTrialSession, listTrialTeacherOptions, newBookingKey, toAcademyError, type TrialTeacherOption } from '../../services/academyOpsService';
 import { timezoneOptions } from '../../services/sessionTime';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
+import { useCatalogLabels } from '../../i18n/catalogLabels';
 
 const durations = [20, 30, 45, 60];
 
@@ -15,6 +16,7 @@ export default function BookTrialModal({ lead, onClose, onBooked }: {
   onBooked: (result: { trialId: string; classId: string; created: boolean }) => void;
 }) {
   const { t } = useDashboardLanguage();
+  const { programLabel } = useCatalogLabels();
   // One key per opened form: double clicks and retries return the same booking.
   const [bookingKey] = useState(newBookingKey);
   const [teachers, setTeachers] = useState<TrialTeacherOption[]>([]);
@@ -60,7 +62,7 @@ export default function BookTrialModal({ lead, onClose, onBooked }: {
   }
 
   return (
-    <DashboardModal title="Book Free Trial" subtitle={t('{{name}} - {{program}}', { name: lead.full_name, program: lead.programName || '' })} onClose={onClose} wide>
+    <DashboardModal title="Book Free Trial" subtitle={t('{{name}} - {{program}}', { name: lead.full_name, program: lead.programName ? programLabel(lead.program_id, lead.programName) : '' })} onClose={onClose} wide>
       <form className="dashboard-form" onSubmit={handleSubmit}>
         {lead.preferred_time && <p className="academy-note">{t('Preferred time from the form: {{time}}', { time: lead.preferred_time })}</p>}
         <div className="convert-form-grid">

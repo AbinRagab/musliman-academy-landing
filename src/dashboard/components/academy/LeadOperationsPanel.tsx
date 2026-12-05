@@ -17,6 +17,7 @@ import {
 } from '../../services/academyOpsService';
 import { guestJoinUrl } from '../../services/sessionTime';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
+import { ProgramName } from '../../i18n/CatalogText';
 
 const stageTone: Record<LeadTrial['stage'], 'success' | 'info' | 'warning' | 'danger' | 'neutral'> = {
   scheduled: 'info',
@@ -134,7 +135,7 @@ export default function LeadOperationsPanel({ leadId, learnerName, refreshKey, o
           </header>
           <div className="academy-trial-card__facts">
             <span>{t('Teacher')}: <strong>{trial.teacher_name || '-'}</strong></span>
-            <span>{t('Program')}: <strong>{trial.program || '-'}</strong></span>
+            <span>{t('Program')}: <strong>{trial.program ? <ProgramName name={trial.program} /> : '-'}</strong></span>
             <span>{t('Duration')}: <strong>{t('{{count}} minutes', { count: trial.duration_minutes || 30 })}</strong></span>
             {trial.invitation_status && <span>{t('Email invitation')}: <strong>{t(invitationLabels[trial.invitation_status] || trial.invitation_status)}</strong></span>}
             <span>{t('Meeting link')}: <strong>{t(trial.link_status === 'ready' ? 'Ready' : trial.link_status === 'missing' ? 'Missing' : 'Needs review')}</strong></span>

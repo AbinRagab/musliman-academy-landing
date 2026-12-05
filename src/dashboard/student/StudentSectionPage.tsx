@@ -128,8 +128,8 @@ function SettingToggle({ label, description, enabled }: { label: string; descrip
   return (
     <label className="student-setting-toggle">
       <span>
-        <strong>{label}</strong>
-        {description && <small>{description}</small>}
+        <strong><DashboardText>{label}</DashboardText></strong>
+        {description && <small><DashboardText>{description}</DashboardText></small>}
       </span>
       <input type="checkbox" defaultChecked={enabled} />
     </label>
@@ -519,35 +519,35 @@ export default function StudentSectionPage({ section }: { section: StudentSectio
               <label>
                 <span><DashboardText>Preferred class time</DashboardText></span>
                 <select defaultValue={studentDetails.preferredClassTime}>
-                  <option><DashboardText>Morning</DashboardText></option>
-                  <option><DashboardText>Afternoon</DashboardText></option>
-                  <option><DashboardText>Evening</DashboardText></option>
+                  <option value="Morning"><DashboardText>Morning</DashboardText></option>
+                  <option value="Afternoon"><DashboardText>Afternoon</DashboardText></option>
+                  <option value="Evening"><DashboardText>Evening</DashboardText></option>
                 </select>
               </label>
               <label>
                 <span><DashboardText>Preferred teacher gender</DashboardText></span>
                 <select defaultValue="No preference">
-                  <option><DashboardText>No preference</DashboardText></option>
-                  <option><DashboardText>Female teacher</DashboardText></option>
-                  <option><DashboardText>Male teacher</DashboardText></option>
+                  <option value="No preference"><DashboardText>No preference</DashboardText></option>
+                  <option value="Female teacher"><DashboardText>Female teacher</DashboardText></option>
+                  <option value="Male teacher"><DashboardText>Male teacher</DashboardText></option>
                 </select>
               </label>
               <label>
                 <span><DashboardText>Preferred language</DashboardText></span>
                 <select defaultValue={studentDetails.languagePreference}>
-                  <option><DashboardText>English with Arabic terms</DashboardText></option>
-                  <option><DashboardText>Arabic</DashboardText></option>
-                  <option><DashboardText>English</DashboardText></option>
-                  <option><DashboardText>Urdu</DashboardText></option>
+                  <option value="English with Arabic terms"><DashboardText>English with Arabic terms</DashboardText></option>
+                  <option value="Arabic"><DashboardText>Arabic</DashboardText></option>
+                  <option value="English"><DashboardText>English</DashboardText></option>
+                  <option value="Urdu"><DashboardText>Urdu</DashboardText></option>
                 </select>
               </label>
               <label>
                 <span><DashboardText>Timezone</DashboardText></span>
                 <select defaultValue={studentDetails.timezone}>
-                  <option><DashboardText>Africa/Cairo</DashboardText></option>
-                  <option><DashboardText>Europe/London</DashboardText></option>
-                  <option><DashboardText>America/New_York</DashboardText></option>
-                  <option><DashboardText>Asia/Dubai</DashboardText></option>
+                  <option value="Africa/Cairo"><DashboardText>Africa/Cairo</DashboardText></option>
+                  <option value="Europe/London"><DashboardText>Europe/London</DashboardText></option>
+                  <option value="America/New_York"><DashboardText>America/New_York</DashboardText></option>
+                  <option value="Asia/Dubai"><DashboardText>Asia/Dubai</DashboardText></option>
                 </select>
               </label>
             </div>
@@ -583,32 +583,32 @@ export default function StudentSectionPage({ section }: { section: StudentSectio
               <label>
                 <span><DashboardText>Language</DashboardText></span>
                 <select defaultValue="English">
-                  <option><DashboardText>English</DashboardText></option>
-                  <option><DashboardText>Arabic</DashboardText></option>
-                  <option><DashboardText>Urdu</DashboardText></option>
+                  <option value="English"><DashboardText>English</DashboardText></option>
+                  <option value="Arabic"><DashboardText>Arabic</DashboardText></option>
+                  <option value="Urdu"><DashboardText>Urdu</DashboardText></option>
                 </select>
               </label>
               <label>
                 <span><DashboardText>Theme</DashboardText></span>
                 <select defaultValue="Light">
-                  <option><DashboardText>Light</DashboardText></option>
-                  <option><DashboardText>System</DashboardText></option>
+                  <option value="Light"><DashboardText>Light</DashboardText></option>
+                  <option value="System"><DashboardText>System</DashboardText></option>
                 </select>
               </label>
               <label>
                 <span><DashboardText>Calendar format</DashboardText></span>
                 <select defaultValue="Weekly">
-                  <option><DashboardText>Weekly</DashboardText></option>
-                  <option><DashboardText>Monthly</DashboardText></option>
+                  <option value="Weekly"><DashboardText>Weekly</DashboardText></option>
+                  <option value="Monthly"><DashboardText>Monthly</DashboardText></option>
                 </select>
               </label>
               <label>
                 <span><DashboardText>Timezone</DashboardText></span>
                 <select defaultValue={studentDetails.timezone}>
-                  <option><DashboardText>Africa/Cairo</DashboardText></option>
-                  <option><DashboardText>Europe/London</DashboardText></option>
-                  <option><DashboardText>America/New_York</DashboardText></option>
-                  <option><DashboardText>Asia/Dubai</DashboardText></option>
+                  <option value="Africa/Cairo"><DashboardText>Africa/Cairo</DashboardText></option>
+                  <option value="Europe/London"><DashboardText>Europe/London</DashboardText></option>
+                  <option value="America/New_York"><DashboardText>America/New_York</DashboardText></option>
+                  <option value="Asia/Dubai"><DashboardText>Asia/Dubai</DashboardText></option>
                 </select>
               </label>
             </div>

@@ -130,10 +130,10 @@ export default function StudentClasses() {
             <label>
               <span><DashboardText>Reason</DashboardText></span>
               <select name="reason">
-                <option><DashboardText>Attendance looks wrong</DashboardText></option>
-                <option><DashboardText>Class status looks wrong</DashboardText></option>
-                <option><DashboardText>Meeting link did not work</DashboardText></option>
-                <option><DashboardText>Other class issue</DashboardText></option>
+                <option value="Attendance looks wrong"><DashboardText>Attendance looks wrong</DashboardText></option>
+                <option value="Class status looks wrong"><DashboardText>Class status looks wrong</DashboardText></option>
+                <option value="Meeting link did not work"><DashboardText>Meeting link did not work</DashboardText></option>
+                <option value="Other class issue"><DashboardText>Other class issue</DashboardText></option>
               </select>
             </label>
             <label>
