@@ -222,10 +222,35 @@ describe('LandingPage', () => {
     render(<LandingPage programPages />);
     const carousel = screen.getByRole('region', { name: i18n.t('teachers.aria.region') });
     const links = () => within(carousel).getAllByRole('link');
-    expect(links().map(link => link.getAttribute('href'))).toEqual(['/de/teachers/mazin-yasser', '/de/teachers/fatimah-al-shazly', '/de/teachers/ahmed-yasser']);
-    expect(links()[1]).toHaveAccessibleName('Profil ansehen: Fatimah Al Shazly');
+    expect(links().map(link => link.getAttribute('href'))).toEqual(['/de/teachers/mazin-yasser', '/de/teachers/fatimah-al-shazly', '/de/teachers/hoda-abdullah']);
+    expect(links()[1]).toHaveAccessibleName('Profil ansehen: Fatimah Al-Shazly');
     for (const link of links()) expect(link.querySelector('a, button')).toBeNull();
     fireEvent.click(within(carousel).getByRole('button', { name: i18n.t('teachers.aria.next') }));
-    expect(links().map(link => link.getAttribute('href'))).toEqual(['/de/teachers/fatimah-al-shazly', '/de/teachers/ahmed-yasser', '/de/teachers/gehad-ragab']);
+    expect(links().map(link => link.getAttribute('href'))).toEqual(['/de/teachers/fatimah-al-shazly', '/de/teachers/hoda-abdullah', '/de/teachers/donia-badr']);
+  });
+
+  it('shows the six approved teachers in order with localized facts and placeholders', async () => {
+    await loadLanguageResource('ar');
+    await i18n.changeLanguage('ar');
+    render(<LandingPage programPages />);
+    const carousel = screen.getByRole('region', { name: i18n.t('teachers.aria.region') });
+    const next = within(carousel).getByRole('button', { name: i18n.t('teachers.aria.next') });
+    const seen: string[] = [];
+    for (let step = 0; step < 6; step += 1) {
+      seen.push(within(carousel).getAllByRole('heading', { level: 3 })[0].textContent ?? '');
+      fireEvent.click(next);
+    }
+    expect(seen).toEqual(['مازن ياسر', 'فاطمة الشاذلي', 'هدى عبدالله', 'دنيا بدر', 'نسمة محمد', 'عبد الله عبد العزيز']);
+    // After six steps the carousel is back at the first teacher.
+    const cards = within(carousel).getAllByRole('article');
+    expect(cards[0]).toHaveTextContent('أكثر من 3 سنوات');
+    expect(cards[0]).toHaveTextContent('القرآن الكريم، الدراسات الإسلامية، قراءة القرآن');
+    expect(cards[2]).toHaveTextContent('العربية، الإيطالية');
+    expect(cards[2]).toHaveTextContent('أكثر من 10 سنوات');
+    const hodaPhoto = cards[2].querySelector('img')!;
+    expect(hodaPhoto.getAttribute('src')).toBe('/assets/teacher-placeholder-female.svg');
+    expect(hodaPhoto.getAttribute('alt')).toBe('');
+    expect(cards[0].querySelector('img')!.getAttribute('alt')).toBe('مازن ياسر');
+    expect(carousel.textContent).not.toMatch(/teachers.|Ahmed|Gehad|Yossef|أحمد ياسر|جهاد|يوسف/);
   });
 });

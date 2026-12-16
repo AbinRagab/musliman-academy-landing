@@ -20,6 +20,7 @@ import {
   faqs,
   howSteps,
   landingTeachers,
+  teacherImage,
   navLinks,
   pricingData,
   programs as sitePrograms,
@@ -1401,13 +1402,12 @@ function HowItWorksSection() {
 }
 
 function TeachersSection({ profileHref }: { profileHref?: (teacherId: string) => string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [activeIndex, setActiveIndex] = useState(0);
   const [cardsPerView, setCardsPerView] = useState(3);
   const touchStartX = useRef<number | null>(null);
-  const publishedTeachers = landingTeachers.filter((teacher) => (
-    teacher.fullName.trim() && teacher.specialization.trim() && teacher.photo.trim()
-  ));
+  const publishedTeachers = landingTeachers.filter((teacher) => teacher.fullName.trim() && teacher.specializations.length > 0);
+  const listSeparator = ['ar', 'ur'].includes(i18n.language) ? '، ' : ', ';
   const hasCarousel = publishedTeachers.length > cardsPerView;
 
   useEffect(() => {
@@ -1500,8 +1500,8 @@ function TeachersSection({ profileHref }: { profileHref?: (teacherId: string) =>
                 <article className="teacher-card" key={teacher.id}>
                   <div className="teacher-card__photo">
                     <img
-                      src={teacher.photo}
-                      alt={fullName}
+                      src={teacherImage(teacher)}
+                      alt={teacher.photo ? fullName : ''}
                       loading="lazy"
                       decoding="async"
                       style={{ objectPosition: teacher.photoPosition || 'center 22%' }}
@@ -1514,13 +1514,11 @@ function TeachersSection({ profileHref }: { profileHref?: (teacherId: string) =>
                       {teacher.languages && teacher.languages.length > 0 && (
                         <p>
                           <Icon name="globe" />
-                          <span><strong>{t('teachers.languagesLabel')}:</strong> {teacher.languages.map((language) => t(`teachers.languages.${language}`, { defaultValue: language })).join(', ')}</span>
+                          <span><strong>{t('teachers.languagesLabel')}:</strong> {teacher.languages.map((language) => t(`teachers.languages.${language}`, { defaultValue: language })).join(listSeparator)}</span>
                         </p>
                       )}
-                      {teacher.experience && (
-                        <p><Icon name="clock" /><span><strong>{t('teachers.experienceLabel')}:</strong> {t(`${teacherKey}.experience`, { defaultValue: teacher.experience })}</span></p>
-                      )}
-                      <p><Icon name="star" /><span><strong>{t('teachers.specializationLabel')}:</strong> {t(`${teacherKey}.specialization`, { defaultValue: teacher.specialization })}</span></p>
+                      <p><Icon name="clock" /><span><strong>{t('teachers.experienceLabel')}:</strong> {t('teachers.experienceYears', { years: teacher.experienceYears })}</span></p>
+                      <p><Icon name="star" /><span><strong>{t('teachers.specializationLabel')}:</strong> {teacher.specializations.map((key) => t(`teachers.specializations.${key}`)).join(listSeparator)}</span></p>
                     </div>
                     {profileHref && (
                       <a className="teacher-card__profile" href={profileHref(teacher.id)} aria-label={`${t('teachers.viewProfile')}: ${fullName}`}>

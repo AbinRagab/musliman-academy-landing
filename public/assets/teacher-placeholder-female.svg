@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" role="img" aria-labelledby="title">
+  <title id="title">Teacher photo coming soon</title>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f3eadf"/>
+      <stop offset="1" stop-color="#dfcfbb"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="600" fill="url(#background)"/>
+  <circle cx="96" cy="84" r="130" fill="#fffaf2" opacity=".38"/>
+  <circle cx="540" cy="560" r="150" fill="#b87333" opacity=".06"/>
+  <path d="M300 118c-70 0-122 56-122 132 0 52 18 92 44 118-66 30-108 110-118 232h392c-10-122-52-202-118-232 26-26 44-66 44-118 0-76-52-132-122-132Z" fill="#0b1f3a" opacity=".72"/>
+  <ellipse cx="300" cy="258" rx="70" ry="82" fill="#f3eadf" opacity=".16"/>
+</svg>

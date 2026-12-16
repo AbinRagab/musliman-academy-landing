@@ -543,10 +543,24 @@
     "languagesLabel": "اللغات",
     "experienceLabel": "الخبرة",
     "specializationLabel": "التخصص",
+    "educationLabel": "المؤهل الدراسي",
+    "certificationLabel": "الشهادة",
     "viewProfile": "عرض الملف الشخصي",
+    "experienceYears": "أكثر من {{years}} سنوات",
     "languages": {
       "Arabic": "العربية",
-      "English": "الإنجليزية"
+      "English": "الإنجليزية",
+      "Italian": "الإيطالية",
+      "German": "الألمانية"
+    },
+    "specializations": {
+      "quran": "القرآن الكريم",
+      "quranReading": "قراءة القرآن",
+      "islamicStudies": "الدراسات الإسلامية",
+      "arabicLanguage": "اللغة العربية"
+    },
+    "certifications": {
+      "ijazah": "إجازة"
     },
     "aria": {
       "region": "معلمو Musliman Academy",
@@ -556,28 +570,27 @@
     "items": {
       "mazinYasser": {
         "name": "مازن ياسر",
-        "specialization": "القرآن والتجويد والدراسات الإسلامية",
-        "experience": "أكثر من 3 سنوات"
+        "education": "كلية التجارة"
       },
       "fatimahAlShazly": {
         "name": "فاطمة الشاذلي",
-        "specialization": "القرآن والتجويد والدراسات الإسلامية",
-        "experience": "أكثر من 5 سنوات"
+        "education": "كلية الآداب، قسم اللغة الإنجليزية"
       },
-      "ahmedYasser": {
-        "name": "أحمد ياسر",
-        "specialization": "القرآن والتجويد والدراسات الإسلامية",
-        "experience": "أكثر من سنتين"
+      "hodaAbdullah": {
+        "name": "هدى عبدالله",
+        "education": "بكالوريوس الآداب"
       },
-      "gehadRagab": {
-        "name": "جهاد رجب",
-        "specialization": "القرآن والتجويد والدراسات الإسلامية",
-        "experience": "أكثر من 4 سنوات"
+      "doniaBadr": {
+        "name": "دنيا بدر",
+        "education": "دراسات تمهيدية للماجستير في اللغة الإيطالية"
       },
-      "yossefAbdEltwab": {
-        "name": "يوسف عبد التواب",
-        "specialization": "القرآن والتجويد والدراسات الإسلامية",
-        "experience": "أكثر من 3 سنوات"
+      "nesmaMohamed": {
+        "name": "نسمة محمد",
+        "education": "كلية الألسن، جامعة عين شمس، قسم اللغة الإيطالية"
+      },
+      "abdullahAbdelaziz": {
+        "name": "عبد الله عبد العزيز",
+        "education": "خريج جامعة الأزهر، الدراسات الإسلامية باللغة الألمانية"
       }
     }
   },

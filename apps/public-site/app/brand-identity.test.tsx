@@ -120,7 +120,7 @@ describe('brand identity', () => {
 
   it.each([
     ['en', 'programs'], ['ar', 'teachers'], ['ur', 'programs/tajweed'], ['de', 'programs/teacher-training'],
-    ['en', 'teachers/mazin-yasser'], ['ar', 'teachers/gehad-ragab'],
+    ['en', 'teachers/mazin-yasser'], ['ar', 'teachers/hoda-abdullah'],
   ])('/%s/%s references the same academy and defines no second website', async (lang, path) => {
     const page = await DetailPage({ params: Promise.resolve({ lang, segments: path.split('/') }) });
     const nodes = expectCoherentIdentity(await pageStructuredData(lang, page));

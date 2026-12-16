@@ -5,7 +5,7 @@ import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../src/i18n/locales/en.json';
 import globalI18n from '../../../src/i18n';
-import { languages, languageAlternates, siteUrl } from '../lib/catalog';
+import { languages, languageAlternates, siteUrl, teachers } from '../lib/catalog';
 import { loadMessages } from '../lib/messages';
 import { courseContent } from '../lib/course-content';
 import { proxy } from '../proxy';
@@ -193,7 +193,7 @@ describe('sitemap and detail routes', () => {
 
   it('keeps every localized program and teacher route', async () => {
     const params = detailParams();
-    expect(params).toHaveLength(languages.length * 17);
+    expect(params).toHaveLength(languages.length * 18);
     const metadata = await detailMetadata({ params: Promise.resolve({ lang: 'ar', segments: ['programs', 'quran-memorization'] }) });
     expect(metadata.alternates?.canonical).toBe(`${siteUrl}/ar/programs/quran-memorization`);
     expect(metadata.alternates?.languages).toEqual(languageAlternates('programs/quran-memorization'));
@@ -223,20 +223,22 @@ describe('confirmed academy statements', () => {
     for (const lang of languages) expect(JSON.stringify(await loadMessages(lang))).not.toContain('Al_Shazly');
   });
 
-  // Teachers are confirmed as qualified and certified, not as Ijazah holders. The
-  // only remaining mention is the qualification an applicant can pick on the form.
-  it.each(languages)('/%s makes no Ijazah claim about academy teachers', async lang => {
+  // The academy as a whole is described as qualified and certified, never as
+  // Ijazah-certified. Ijazah appears only as a verified fact on the individual
+  // teachers whose records include it, and as a qualification applicants can pick.
+  it.each(languages)('/%s makes no academy-wide Ijazah claim', async lang => {
     const messages = lang === 'en' ? en : await loadMessages(lang);
     const mentions: string[] = [];
     const walk = (value: unknown, path: string) => {
       if (typeof value === 'string') {
-        if (/ija[sz]|icaze|إجاز|اجاز/i.test(value)) mentions.push(path);
+        if (/ija[sz]|[iİ]caze|إجاز|اجاز/i.test(value)) mentions.push(path);
       } else if (value && typeof value === 'object') {
         for (const [key, child] of Object.entries(value)) walk(child, path ? `${path}.${key}` : key);
       }
     };
     walk(messages, '');
-    expect(mentions).toEqual(['booking.options.qualification.ijazahHolder']);
+    expect(mentions).toEqual(['booking.options.qualification.ijazahHolder', 'teachers.certifications.ijazah']);
+    expect(teachers.filter(teacher => teacher.certifications.includes('ijazah')).map(teacher => teacher.id)).toEqual(['mazin-yasser', 'fatimah-al-shazly', 'abdullah-abdelaziz']);
     expect(messages.trust.qualifiedCertified).toBeTruthy();
     expect(messages.trust).not.toHaveProperty('ijazahCertified');
   });

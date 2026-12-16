@@ -430,10 +430,24 @@
     "languagesLabel": "زبانیں",
     "experienceLabel": "تجربہ",
     "specializationLabel": "تخصص",
+    "educationLabel": "تعلیم",
+    "certificationLabel": "سند",
     "viewProfile": "پروفائل دیکھیں",
+    "experienceYears": "{{years}} سال سے زائد",
     "languages": {
       "Arabic": "عربی",
-      "English": "انگریزی"
+      "English": "انگریزی",
+      "Italian": "اطالوی",
+      "German": "جرمن"
+    },
+    "specializations": {
+      "quran": "قرآن",
+      "quranReading": "قرآن پڑھنا",
+      "islamicStudies": "اسلامی علوم",
+      "arabicLanguage": "عربی زبان"
+    },
+    "certifications": {
+      "ijazah": "اجازہ"
     },
     "aria": {
       "region": "Musliman Academy کے اساتذہ",
@@ -443,28 +457,27 @@
     "items": {
       "mazinYasser": {
         "name": "مازن یاسر",
-        "specialization": "قرآن، تجوید، اسلامی علوم",
-        "experience": "3 سال سے زائد"
+        "education": "فیکلٹی آف کامرس"
       },
       "fatimahAlShazly": {
         "name": "فاطمہ الشاذلی",
-        "specialization": "قرآن، تجوید، اسلامی علوم",
-        "experience": "5 سال سے زائد"
+        "education": "فیکلٹی آف آرٹس، شعبۂ انگریزی"
       },
-      "ahmedYasser": {
-        "name": "احمد یاسر",
-        "specialization": "قرآن، تجوید، اسلامی علوم",
-        "experience": "2 سال سے زائد"
+      "hodaAbdullah": {
+        "name": "ہدیٰ عبداللہ",
+        "education": "بیچلر آف آرٹس"
       },
-      "gehadRagab": {
-        "name": "جہاد رجب",
-        "specialization": "قرآن، تجوید، اسلامی علوم",
-        "experience": "4 سال سے زائد"
+      "doniaBadr": {
+        "name": "دنیا بدر",
+        "education": "اطالوی زبان میں پری ماسٹرز تعلیم"
       },
-      "yossefAbdEltwab": {
-        "name": "یوسف عبدالتواب",
-        "specialization": "قرآن، تجوید، اسلامی علوم",
-        "experience": "3 سال سے زائد"
+      "nesmaMohamed": {
+        "name": "نسمہ محمد",
+        "education": "فیکلٹی آف الالسن، عین شمس یونیورسٹی، شعبۂ اطالوی"
+      },
+      "abdullahAbdelaziz": {
+        "name": "عبداللہ عبدالعزیز",
+        "education": "جامعہ الازہر کے فاضل، جرمن زبان میں اسلامی علوم"
       }
     }
   },
