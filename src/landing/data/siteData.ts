@@ -1,4 +1,3 @@
-import { gehadPortrait, ahmedPortrait, yossefPortrait } from './suppliedTeacherImages';
 import type { IconName } from '../../components/Icon';
 import { fatimahAlShazlyPhoto, mazinYasserPhoto } from './teacherImages';
 
@@ -379,76 +378,102 @@ export const howSteps: Array<{ step: string; key: string; icon: IconName }> = [
   { step: '04', key: 'startLearning', icon: 'book' },
 ];
 
+// Public teacher records: the single source for the homepage carousel, the
+// teachers directory, profile pages, structured data and the sitemap. Only
+// facts approved for publication belong here; academy operations data stays in
+// the dashboard database. Display text is translated under `teachers.*`.
+export type TeacherSpecialization = 'quran' | 'quranReading' | 'islamicStudies' | 'arabicLanguage';
+export type TeacherLanguage = 'Arabic' | 'English' | 'Italian' | 'German';
+export type TeacherCertification = 'ijazah';
+
 export type LandingTeacher = {
   id: string;
   key: string;
   fullName: string;
-  specialization: string;
-  photo: string;
+  gender: 'male' | 'female';
+  experienceYears: number;
+  languages: TeacherLanguage[];
+  specializations: TeacherSpecialization[];
+  certifications: TeacherCertification[];
+  // A verified portrait (data URI). Without one, a neutral placeholder is shown;
+  // to add a portrait later, set `photo` and, if needed, `photoPosition`.
+  photo?: string;
   photoPosition?: string;
-  experience?: string;
-  languages?: string[];
 };
+
+export const teacherPlaceholders: Record<LandingTeacher['gender'], string> = {
+  male: '/assets/teacher-placeholder-male.svg',
+  female: '/assets/teacher-placeholder-female.svg',
+};
+
+export function teacherImage(teacher: LandingTeacher) {
+  return teacher.photo || teacherPlaceholders[teacher.gender];
+}
 
 export const landingTeachers: LandingTeacher[] = [
   {
     id: 'mazin-yasser',
     key: 'mazinYasser',
     fullName: 'Mazin Yasser',
-    specialization: "Qur'an, Tajweed, Islamic Studies",
+    gender: 'male',
+    experienceYears: 3,
+    languages: ['Arabic', 'English'],
+    specializations: ['quran', 'islamicStudies', 'quranReading'],
+    certifications: ['ijazah'],
     photo: mazinYasserPhoto,
     photoPosition: 'center 30%',
-    experience: '3+ Years',
-    languages: ['Arabic', 'English'],
   },
   {
     id: 'fatimah-al-shazly',
     key: 'fatimahAlShazly',
-    fullName: 'Fatimah Al Shazly',
-    specialization: "Qur'an, Tajweed, Islamic Studies",
+    fullName: 'Fatimah Al-Shazly',
+    gender: 'female',
+    experienceYears: 8,
+    languages: ['Arabic', 'English'],
+    specializations: ['quran', 'quranReading'],
+    certifications: ['ijazah'],
     photo: fatimahAlShazlyPhoto,
     photoPosition: 'center 28%',
-    experience: '5+ Years',
-    languages: ['Arabic', 'English'],
   },
   {
-    "id": "ahmed-yasser",
-    "key": "ahmedYasser",
-    "fullName": "Ahmed Yasser",
-    "specialization": "Qur'an, Tajweed, Islamic Studies",
-    "experience": "2+ Years",
-    "languages": [
-      "Arabic",
-      "English"
-    ],
-    "photo": ahmedPortrait,
-    "photoPosition": "center"
+    id: 'hoda-abdullah',
+    key: 'hodaAbdullah',
+    fullName: 'Hoda Abdullah',
+    gender: 'female',
+    experienceYears: 10,
+    languages: ['Arabic', 'Italian'],
+    specializations: ['quran', 'quranReading'],
+    certifications: [],
   },
   {
-    "id": "gehad-ragab",
-    "key": "gehadRagab",
-    "fullName": "Gehad Ragab",
-    "specialization": "Qur'an, Tajweed, Islamic Studies",
-    "experience": "4+ Years",
-    "languages": [
-      "Arabic",
-      "English"
-    ],
-    "photo": gehadPortrait,
-    "photoPosition": "center"
+    id: 'donia-badr',
+    key: 'doniaBadr',
+    fullName: 'Donia Badr',
+    gender: 'female',
+    experienceYears: 5,
+    languages: ['Arabic', 'Italian'],
+    specializations: ['quran', 'quranReading', 'arabicLanguage'],
+    certifications: [],
   },
   {
-    "id": "yossef-abd-eltwab",
-    "key": "yossefAbdEltwab",
-    "fullName": "Yossef Abd Eltwab",
-    "specialization": "Qur'an, Tajweed, Islamic Studies",
-    "experience": "3+ Years",
-    "languages": [
-      "Arabic",
-      "English"
-    ],
-    "photo": yossefPortrait,
-    "photoPosition": "center"
+    id: 'nesma-mohamed',
+    key: 'nesmaMohamed',
+    fullName: 'Nesma Mohamed',
+    gender: 'female',
+    experienceYears: 5,
+    languages: ['Arabic', 'Italian'],
+    specializations: ['quran', 'quranReading', 'arabicLanguage'],
+    certifications: [],
+  },
+  {
+    id: 'abdullah-abdelaziz',
+    key: 'abdullahAbdelaziz',
+    fullName: 'Abdullah Abdelaziz',
+    gender: 'male',
+    experienceYears: 3,
+    languages: ['Arabic', 'German'],
+    specializations: ['quran', 'islamicStudies', 'quranReading'],
+    certifications: ['ijazah'],
   },
 ];
 

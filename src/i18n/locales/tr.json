@@ -430,10 +430,24 @@
     "languagesLabel": "Diller",
     "experienceLabel": "Deneyim",
     "specializationLabel": "Uzmanlık",
+    "educationLabel": "Eğitim",
+    "certificationLabel": "Sertifika",
     "viewProfile": "Profili görüntüle",
+    "experienceYears": "{{years}}+ yıl",
     "languages": {
       "Arabic": "Arapça",
-      "English": "İngilizce"
+      "English": "İngilizce",
+      "Italian": "İtalyanca",
+      "German": "Almanca"
+    },
+    "specializations": {
+      "quran": "Quran",
+      "quranReading": "Quran okuma",
+      "islamicStudies": "İslami ilimler",
+      "arabicLanguage": "Arapça dili"
+    },
+    "certifications": {
+      "ijazah": "İcazet"
     },
     "aria": {
       "region": "Musliman Academy öğretmenleri",
@@ -443,28 +457,27 @@
     "items": {
       "mazinYasser": {
         "name": "Mazin Yasser",
-        "specialization": "Quran, Tajweed, İslami ilimler",
-        "experience": "3+ yıl"
+        "education": "Ticaret Fakültesi"
       },
       "fatimahAlShazly": {
-        "name": "Fatimah Al Shazly",
-        "specialization": "Quran, Tajweed, İslami ilimler",
-        "experience": "5+ yıl"
+        "name": "Fatimah Al-Shazly",
+        "education": "Edebiyat Fakültesi, İngilizce Bölümü"
       },
-      "ahmedYasser": {
-        "name": "Ahmed Yasser",
-        "specialization": "Quran, Tajweed, İslami ilimler",
-        "experience": "2+ yıl"
+      "hodaAbdullah": {
+        "name": "Hoda Abdullah",
+        "education": "Edebiyat lisansı (Bachelor of Arts)"
       },
-      "gehadRagab": {
-        "name": "Gehad Ragab",
-        "specialization": "Quran, Tajweed, İslami ilimler",
-        "experience": "4+ yıl"
+      "doniaBadr": {
+        "name": "Donia Badr",
+        "education": "İtalyanca alanında yüksek lisans hazırlık çalışmaları"
       },
-      "yossefAbdEltwab": {
-        "name": "Yossef Abd Eltwab",
-        "specialization": "Quran, Tajweed, İslami ilimler",
-        "experience": "3+ yıl"
+      "nesmaMohamed": {
+        "name": "Nesma Mohamed",
+        "education": "Ain Shams Üniversitesi, Al-Alsun Fakültesi, İtalyanca Bölümü"
+      },
+      "abdullahAbdelaziz": {
+        "name": "Abdullah Abdelaziz",
+        "education": "Ezher Üniversitesi mezunu, Almanca İslami ilimler"
       }
     }
   },

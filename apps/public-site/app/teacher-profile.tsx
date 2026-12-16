@@ -2,15 +2,14 @@ import Link from 'next/link';
 import CourseChrome from './course-chrome';
 import { labels, localizedPath, siteUrl, teachers, text, direction } from '../lib/catalog';
 import type { Language } from '../lib/languages';
-import { teacherPhotoPath, teacherProfile, teacherSubjects } from '../lib/teacher-profiles';
+import { teacherPhotoPath, teacherProfile } from '../lib/teacher-profiles';
 import { organizationReference } from '../lib/brand';
 import './teacher-profile.css';
 
-const languageCodes: Record<string, string> = { Arabic: 'ar', English: 'en' };
+const languageCodes: Record<string, string> = { Arabic: 'ar', English: 'en', Italian: 'it', German: 'de' };
 // Academy-wide questions, already translated and confirmed on the homepage.
 const academyFaqs = ['q4', 'q7', 'q8', 'q5'];
 const howSteps = ['freeTrial', 'findPlan', 'setSchedule', 'startLearning'];
-const listSeparator = (lang: Language) => (lang === 'ar' || lang === 'ur' ? '، ' : ', ');
 
 export function TeacherCard({ lang, id, headingLevel = 'h2' }: { lang: Language; id: string; headingLevel?: 'h2' | 'h3' }) {
   const profile = teacherProfile(lang, id)!;
@@ -21,7 +20,7 @@ export function TeacherCard({ lang, id, headingLevel = 'h2' }: { lang: Language;
       <Heading><Link className="teacher-profile-card__link" href={`/${lang}/teachers/${id}`}>{profile.name}</Link></Heading>
       <dl>
         <div><dt>{text(lang, 'teachers.experienceLabel')}</dt><dd>{profile.experience}</dd></div>
-        <div><dt>{text(lang, 'teachers.languagesLabel')}</dt><dd>{profile.languageNames.join(listSeparator(lang))}</dd></div>
+        <div><dt>{text(lang, 'teachers.languagesLabel')}</dt><dd>{profile.languages}</dd></div>
         <div><dt>{text(lang, 'teachers.specializationLabel')}</dt><dd>{profile.specialization}</dd></div>
       </dl>
       <span className="teacher-profile-card__more" aria-hidden="true">{text(lang, 'teachers.viewProfile')} <span className="teacher-arrow">→</span></span>
@@ -47,11 +46,12 @@ export function teacherStructuredData(lang: Language, id: string) {
         '@type': 'Person',
         name: profile.name,
         url,
-        image: siteUrl + teacherPhotoPath(id),
+        // Placeholders are not portraits of the teacher, so only real photos are listed.
+        ...(profile.portrait ? { image: siteUrl + teacherPhotoPath(id) } : {}),
         jobTitle: profile.ui.role,
         description: profile.intro,
         knowsLanguage: (profile.teacher.languages ?? []).map(language => languageCodes[language] ?? language),
-        knowsAbout: teacherSubjects.map(subject => text(lang, `programs.items.${subject.key}.title`)),
+        knowsAbout: profile.specializationNames,
         worksFor: organizationReference,
       },
     },
@@ -79,7 +79,7 @@ export default function TeacherProfile({ lang, id }: { lang: Language; id: strin
 
       <section className="teacher-hero" aria-labelledby="teacher-name">
         <div className="teacher-hero__portrait">
-          <img src={teacherPhotoPath(id)} alt={ui.imageAlt} width={600} height={600} fetchPriority="high" />
+          <img src={teacherPhotoPath(id)} alt={profile.portrait ? ui.imageAlt : ''} width={600} height={600} fetchPriority="high" />
         </div>
         <div className="teacher-hero__copy">
           <span className="catalog-eyebrow">{ui.role}</span>
@@ -87,8 +87,10 @@ export default function TeacherProfile({ lang, id }: { lang: Language; id: strin
           <p className="teacher-hero__intro">{profile.intro}</p>
           <dl className="teacher-facts">
             <div><dt>{text(lang, 'teachers.experienceLabel')}</dt><dd>{profile.experience}</dd></div>
-            <div><dt>{text(lang, 'teachers.languagesLabel')}</dt><dd>{profile.languageNames.join(listSeparator(lang))}</dd></div>
+            <div><dt>{text(lang, 'teachers.languagesLabel')}</dt><dd>{profile.languages}</dd></div>
             <div><dt>{text(lang, 'teachers.specializationLabel')}</dt><dd>{profile.specialization}</dd></div>
+            {profile.education && <div><dt>{text(lang, 'teachers.educationLabel')}</dt><dd>{profile.education}</dd></div>}
+            {profile.certification && <div><dt>{text(lang, 'teachers.certificationLabel')}</dt><dd>{profile.certification}</dd></div>}
           </dl>
           <div className="teacher-hero__actions">
             <Link className="btn btn-primary teacher-hero__cta" href={bookingHref}>{ui.cta} <span className="teacher-arrow" aria-hidden="true">→</span></Link>
@@ -107,7 +109,7 @@ export default function TeacherProfile({ lang, id }: { lang: Language; id: strin
         <h2 id="teacher-subjects">{ui.subjectsHeading}</h2>
         <p className="teacher-section__intro">{ui.subjectsIntro}</p>
         <div className="teacher-subjects">
-          {teacherSubjects.map(subject => <article className="teacher-subject" key={subject.key}>
+          {profile.subjects.map(subject => <article className="teacher-subject" key={subject.key}>
             <img src={subject.image} alt="" width={480} height={320} loading="lazy" decoding="async" />
             <h3><Link className="teacher-subject__link" href={localizedPath(lang, `programs/${subject.slug}`)}>{text(lang, `programs.items.${subject.key}.title`)}</Link></h3>
             <p>{text(lang, `programs.items.${subject.key}.text`)}</p>

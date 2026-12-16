@@ -22,7 +22,7 @@ function resolve(lang:string, path:string) {
   const course = kind === 'programs' ? courses.find(p => p.slug === slug) : undefined;
   const training = slug === 'teacher-training';
   const title = teacher ? text(lang, `teachers.items.${teacher.key}.name`, teacher.fullName) : course ? text(lang, `programs.items.${course.key}.title`) : training ? text(lang,'training.heading') : labels[lang][kind === 'programs' ? 1 : 2];
-  const description = teacher ? [title, labels[lang][4], text(lang,'teachers.languages.Arabic'), text(lang,'teachers.languages.English')].join(' · ') : course ? text(lang,`programs.items.${course.key}.text`) : text(lang,training ? 'training.description' : kind === 'programs' ? 'programs.description' : 'teachers.description');
+  const description = course ? text(lang,`programs.items.${course.key}.text`) : text(lang,training ? 'training.description' : kind === 'programs' ? 'programs.description' : 'teachers.description');
   const contentKey = training ? 'teacherTraining' : course?.key;
   const reading = courseContent(contentKey, lang);
   const profile = teacher ? teacherProfile(lang as Language, teacher.id) : undefined;
@@ -31,9 +31,11 @@ function resolve(lang:string, path:string) {
 }
 export async function generateMetadata({params}:Props):Promise<Metadata> {
  const {lang,segments}=await params; const path=segments.join('/'); const page=resolve(lang,path); const url=`${siteUrl}/${lang}/${path}`;
- // Teacher profiles share their portrait; other pages keep the site-wide card.
- const images=page.profile?[{url:siteUrl+teacherPhotoPath(page.profile.teacher.id),alt:page.profile.ui.imageAlt}]:[socialImage];
- return {title:page.metaTitle,description:page.metaDescription,alternates:{canonical:url,languages:languageAlternates(path)},openGraph:{siteName:brandName,title:page.metaTitle,description:page.metaDescription,url,type:'website',locale:openGraphLocales[lang as Language],alternateLocale:languages.filter(other=>other!==lang).map(other=>openGraphLocales[other]),images},twitter:{card:page.profile?'summary':'summary_large_image',title:page.metaTitle,description:page.metaDescription,images}};
+ // Teacher profiles with a verified portrait share it; other pages, and teachers
+ // still shown with a placeholder, keep the site-wide card.
+ const portrait=page.profile?.portrait;
+ const images=portrait?[{url:siteUrl+teacherPhotoPath(page.profile!.teacher.id),alt:page.profile!.ui.imageAlt}]:[socialImage];
+ return {title:page.metaTitle,description:page.metaDescription,alternates:{canonical:url,languages:languageAlternates(path)},openGraph:{siteName:brandName,title:page.metaTitle,description:page.metaDescription,url,type:'website',locale:openGraphLocales[lang as Language],alternateLocale:languages.filter(other=>other!==lang).map(other=>openGraphLocales[other]),images},twitter:{card:portrait?'summary':'summary_large_image',title:page.metaTitle,description:page.metaDescription,images}};
 }
 export default async function Page({params}:Props) {
  const {lang,segments}=await params;const path=segments.join('/');const p=resolve(lang,path);const l=labels[lang];

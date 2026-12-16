@@ -1,10 +1,10 @@
 {
   "en": {
     "ui": {
-      "role": "Quran, Tajweed & Islamic Studies teacher",
+      "role": "Quran teacher",
       "breadcrumbLabel": "Breadcrumb",
-      "metaTitle": "{{name}} – Quran & Tajweed Teacher",
-      "metaDescription": "Meet {{name}}, a Musliman Academy teacher for Quran, Tajweed and Islamic Studies, with lessons in Arabic and English. Experience: {{experience}}.",
+      "metaTitle": "{{name}} – Quran Teacher",
+      "metaDescription": "Meet {{name}}, a Musliman Academy teacher: {{specialization}}. Teaching languages: {{languages}}. Experience: {{experience}}.",
       "imageAlt": "{{name}}, Musliman Academy teacher",
       "factsLabel": "Teaching profile",
       "cta": "Book a free trial class",
@@ -24,32 +24,36 @@
     "teachers": {
       "mazinYasser": {
         "intro": "Mazin Yasser is a Musliman Academy teacher with 3+ years of teaching experience.",
-        "about": "Mazin Yasser teaches Quran, Tajweed and Islamic Studies, and lessons can be held in Arabic or English."
+        "about": "Mazin Yasser teaches Qur'an, Islamic Studies and Qur'an Reading, with lessons in Arabic or English. He studied at the Faculty of Commerce and holds an Ijazah."
       },
       "fatimahAlShazly": {
-        "intro": "Fatimah Al Shazly has 5+ years of teaching experience and teaches at Musliman Academy.",
-        "about": "Learn Quran, Tajweed and Islamic Studies with Fatimah Al Shazly, in Arabic or in English."
+        "intro": "Fatimah Al-Shazly has 8+ years of teaching experience and teaches at Musliman Academy.",
+        "about": "Fatimah Al-Shazly teaches Qur'an and Qur'an Reading in Arabic or English. She studied in the English Department of the Faculty of Arts and holds an Ijazah."
       },
-      "ahmedYasser": {
-        "intro": "Ahmed Yasser teaches at Musliman Academy and has 2+ years of teaching experience.",
-        "about": "Lessons with Ahmed Yasser cover Quran, Tajweed and Islamic Studies and can be taught in Arabic or English."
+      "hodaAbdullah": {
+        "intro": "Hoda Abdullah brings 10+ years of teaching experience to Musliman Academy.",
+        "about": "Hoda Abdullah teaches Qur'an and Qur'an Reading, with lessons in Arabic or Italian. She holds a Bachelor of Arts."
       },
-      "gehadRagab": {
-        "intro": "Gehad Ragab is part of the Musliman Academy teaching team, with 4+ years of teaching experience.",
-        "about": "With Gehad Ragab you can study Quran, Tajweed and Islamic Studies, with lessons in Arabic or English."
+      "doniaBadr": {
+        "intro": "Donia Badr is part of the Musliman Academy teaching team, with 5+ years of teaching experience.",
+        "about": "Donia Badr teaches Qur'an, Qur'an Reading and the Arabic language, in Arabic or Italian. Her education includes pre-master's studies in Italian."
       },
-      "yossefAbdEltwab": {
-        "intro": "Yossef Abd Eltwab brings 3+ years of teaching experience to Musliman Academy.",
-        "about": "Yossef Abd Eltwab teaches Quran, Tajweed and Islamic Studies in Arabic and English."
+      "nesmaMohamed": {
+        "intro": "With 5+ years of teaching experience, Nesma Mohamed teaches at Musliman Academy.",
+        "about": "Nesma Mohamed teaches Qur'an, Qur'an Reading and the Arabic language, with lessons in Arabic or Italian. She studied in the Italian Department of the Faculty of Al-Alsun at Ain Shams University."
+      },
+      "abdullahAbdelaziz": {
+        "intro": "Abdullah Abdelaziz teaches at Musliman Academy and has 3+ years of teaching experience.",
+        "about": "Abdullah Abdelaziz teaches Qur'an, Islamic Studies and Qur'an Reading, with lessons in Arabic or German. He is a graduate of Al-Azhar University, where he studied Islamic Studies in German, and holds an Ijazah."
       }
     }
   },
   "ar": {
     "ui": {
-      "role": "تدريس القرآن والتجويد والدراسات الإسلامية",
+      "role": "تدريس القرآن الكريم",
       "breadcrumbLabel": "مسار التنقل",
-      "metaTitle": "تعلّم القرآن والتجويد مع {{name}}",
-      "metaDescription": "تعرّف على {{name}} من فريق التدريس في Musliman Academy: القرآن والتجويد والدراسات الإسلامية، بالعربية والإنجليزية. الخبرة: {{experience}}.",
+      "metaTitle": "تعلّم القرآن مع {{name}}",
+      "metaDescription": "تعرّف على {{name}} من فريق التدريس في Musliman Academy: {{specialization}}. لغات التدريس: {{languages}}. الخبرة: {{experience}}.",
       "imageAlt": "{{name}}، من فريق التدريس في Musliman Academy",
       "factsLabel": "معلومات التدريس",
       "cta": "احجز حصة تجريبية مجانية",
@@ -69,32 +73,36 @@
     "teachers": {
       "mazinYasser": {
         "intro": "مازن ياسر من فريق التدريس في Musliman Academy، بخبرة تدريسية تزيد على 3 سنوات.",
-        "about": "مع مازن ياسر تتعلّم القرآن والتجويد والدراسات الإسلامية، ويمكن أن تكون الدروس بالعربية أو الإنجليزية."
+        "about": "يدرّس مازن ياسر القرآن الكريم والدراسات الإسلامية وقراءة القرآن، بالعربية أو الإنجليزية. درس في كلية التجارة، وهو حاصل على إجازة."
       },
       "fatimahAlShazly": {
-        "intro": "لدى فاطمة الشاذلي خبرة تدريسية تزيد على 5 سنوات ضمن فريق التدريس في Musliman Academy.",
-        "about": "تعلّم القرآن والتجويد والدراسات الإسلامية مع فاطمة الشاذلي، بالعربية أو بالإنجليزية."
+        "intro": "لدى فاطمة الشاذلي خبرة تدريسية تزيد على 8 سنوات ضمن فريق التدريس في Musliman Academy.",
+        "about": "تدرّس فاطمة الشاذلي القرآن الكريم وقراءة القرآن بالعربية أو الإنجليزية. درست في قسم اللغة الإنجليزية بكلية الآداب، وهي حاصلة على إجازة."
       },
-      "ahmedYasser": {
-        "intro": "أحمد ياسر من فريق التدريس في Musliman Academy، بخبرة تدريسية تزيد على سنتين.",
-        "about": "تشمل الدروس مع أحمد ياسر القرآن والتجويد والدراسات الإسلامية، ويمكن تقديمها بالعربية أو الإنجليزية."
+      "hodaAbdullah": {
+        "intro": "تقدّم هدى عبدالله في Musliman Academy خبرة تدريسية تزيد على 10 سنوات.",
+        "about": "تدرّس هدى عبدالله القرآن الكريم وقراءة القرآن، بالعربية أو الإيطالية. وهي حاصلة على بكالوريوس الآداب."
       },
-      "gehadRagab": {
-        "intro": "جهاد رجب ضمن فريق التدريس في Musliman Academy، بخبرة تدريسية تزيد على 4 سنوات.",
-        "about": "مع جهاد رجب يمكنك دراسة القرآن والتجويد والدراسات الإسلامية، والدروس متاحة بالعربية أو الإنجليزية."
+      "doniaBadr": {
+        "intro": "دنيا بدر جزء من فريق التدريس في Musliman Academy، ولديها خبرة تدريسية تزيد على 5 سنوات.",
+        "about": "تدرّس دنيا بدر القرآن الكريم وقراءة القرآن واللغة العربية، بالعربية أو الإيطالية. ومن دراستها دراسات تمهيدية للماجستير في اللغة الإيطالية."
       },
-      "yossefAbdEltwab": {
-        "intro": "تزيد الخبرة التدريسية ليوسف عبد التواب على 3 سنوات، ضمن فريق Musliman Academy.",
-        "about": "تدرس مع يوسف عبد التواب القرآن والتجويد والدراسات الإسلامية باللغتين العربية والإنجليزية."
+      "nesmaMohamed": {
+        "intro": "بخبرة تدريسية تزيد على 5 سنوات، تدرّس نسمة محمد في Musliman Academy.",
+        "about": "تدرّس نسمة محمد القرآن الكريم وقراءة القرآن واللغة العربية، بالعربية أو الإيطالية. درست في قسم اللغة الإيطالية بكلية الألسن، جامعة عين شمس."
+      },
+      "abdullahAbdelaziz": {
+        "intro": "يدرّس عبد الله عبد العزيز في Musliman Academy، وله خبرة تدريسية تزيد على 3 سنوات.",
+        "about": "يدرّس عبد الله عبد العزيز القرآن الكريم والدراسات الإسلامية وقراءة القرآن، بالعربية أو الألمانية. تخرّج في جامعة الأزهر حيث درس الدراسات الإسلامية باللغة الألمانية، وهو حاصل على إجازة."
       }
     }
   },
   "es": {
     "ui": {
-      "role": "Docente de Quran, Tajweed y estudios islámicos",
+      "role": "Docente de Quran",
       "breadcrumbLabel": "Ruta de navegación",
-      "metaTitle": "{{name}} – Docente de Quran y Tajweed",
-      "metaDescription": "Conoce a {{name}}, docente de Musliman Academy de Quran, Tajweed y estudios islámicos, con clases en árabe e inglés. Experiencia: {{experience}}.",
+      "metaTitle": "{{name}} – Docente de Quran",
+      "metaDescription": "Conoce a {{name}}, docente de Musliman Academy: {{specialization}}. Idiomas de las clases: {{languages}}. Experiencia: {{experience}}.",
       "imageAlt": "{{name}}, docente de Musliman Academy",
       "factsLabel": "Perfil docente",
       "cta": "Reserva una clase de prueba gratis",
@@ -113,33 +121,37 @@
     },
     "teachers": {
       "mazinYasser": {
-        "intro": "Mazin Yasser es docente de Musliman Academy y cuenta con más de 3 años de experiencia en la enseñanza.",
-        "about": "Con Mazin Yasser aprendes Quran, Tajweed y estudios islámicos, y las clases pueden impartirse en árabe o en inglés."
+        "intro": "Mazin Yasser es docente de Musliman Academy y tiene más de 3 años de experiencia docente.",
+        "about": "Mazin Yasser enseña Quran, estudios islámicos y lectura del Quran, con clases en árabe o en inglés. Estudió en la Facultad de Comercio y tiene una Ijazah."
       },
       "fatimahAlShazly": {
-        "intro": "Fatimah Al Shazly suma más de 5 años de experiencia docente y enseña en Musliman Academy.",
-        "about": "Aprende Quran, Tajweed y estudios islámicos con Fatimah Al Shazly, en árabe o en inglés."
+        "intro": "Fatimah Al-Shazly tiene más de 8 años de experiencia docente y enseña en Musliman Academy.",
+        "about": "Fatimah Al-Shazly enseña Quran y lectura del Quran en árabe o en inglés. Estudió en el Departamento de Inglés de la Facultad de Letras y tiene una Ijazah."
       },
-      "ahmedYasser": {
-        "intro": "Ahmed Yasser enseña en Musliman Academy y tiene más de 2 años de experiencia docente.",
-        "about": "Las clases con Ahmed Yasser abarcan Quran, Tajweed y estudios islámicos, y pueden darse en árabe o en inglés."
+      "hodaAbdullah": {
+        "intro": "Hoda Abdullah aporta a Musliman Academy más de 10 años de experiencia docente.",
+        "about": "Hoda Abdullah enseña Quran y lectura del Quran, con clases en árabe o en italiano. Es licenciada en Letras (Bachelor of Arts)."
       },
-      "gehadRagab": {
-        "intro": "Gehad Ragab forma parte del equipo docente de Musliman Academy, con más de 4 años de experiencia en la enseñanza.",
-        "about": "Con Gehad Ragab puedes estudiar Quran, Tajweed y estudios islámicos, con clases en árabe o en inglés."
+      "doniaBadr": {
+        "intro": "Donia Badr forma parte del equipo docente de Musliman Academy, con más de 5 años de experiencia docente.",
+        "about": "Donia Badr enseña Quran, lectura del Quran y lengua árabe, en árabe o en italiano. Su formación incluye estudios previos al máster en italiano."
       },
-      "yossefAbdEltwab": {
-        "intro": "Yossef Abd Eltwab aporta a Musliman Academy más de 3 años de experiencia docente.",
-        "about": "Yossef Abd Eltwab enseña Quran, Tajweed y estudios islámicos en árabe y en inglés."
+      "nesmaMohamed": {
+        "intro": "Con más de 5 años de experiencia docente, Nesma Mohamed enseña en Musliman Academy.",
+        "about": "Nesma Mohamed enseña Quran, lectura del Quran y lengua árabe, con clases en árabe o en italiano. Estudió en el Departamento de Italiano de la Facultad de Al-Alsun de la Universidad Ain Shams."
+      },
+      "abdullahAbdelaziz": {
+        "intro": "Abdullah Abdelaziz enseña en Musliman Academy y cuenta con más de 3 años de experiencia docente.",
+        "about": "Abdullah Abdelaziz enseña Quran, estudios islámicos y lectura del Quran, con clases en árabe o en alemán. Es graduado de la Universidad de Al-Azhar, donde cursó estudios islámicos en alemán, y tiene una Ijazah."
       }
     }
   },
   "de": {
     "ui": {
-      "role": "Lehrkraft für Quran, Tajweed und islamische Studien",
+      "role": "Lehrkraft für Quran",
       "breadcrumbLabel": "Brotkrümelnavigation",
-      "metaTitle": "{{name}} – Lehrkraft für Quran & Tajweed",
-      "metaDescription": "Lerne {{name}} kennen, Lehrkraft bei Musliman Academy für Quran, Tajweed und islamische Studien, mit Unterricht auf Arabisch und Englisch. Erfahrung: {{experience}}.",
+      "metaTitle": "{{name}} – Lehrkraft für Quran",
+      "metaDescription": "Lerne {{name}} kennen, Lehrkraft bei Musliman Academy: {{specialization}}. Unterrichtssprachen: {{languages}}. Erfahrung: {{experience}}.",
       "imageAlt": "{{name}}, Lehrkraft bei Musliman Academy",
       "factsLabel": "Unterrichtsprofil",
       "cta": "Kostenlose Probestunde buchen",
@@ -159,32 +171,36 @@
     "teachers": {
       "mazinYasser": {
         "intro": "Mazin Yasser ist Lehrkraft bei Musliman Academy und hat über 3 Jahre Unterrichtserfahrung.",
-        "about": "Bei Mazin Yasser lernst du Quran, Tajweed und islamische Studien; der Unterricht kann auf Arabisch oder Englisch stattfinden."
+        "about": "Mazin Yasser unterrichtet Quran, islamische Studien und Quran-Lesen, auf Arabisch oder Englisch. Er hat an der Handelsfakultät studiert und besitzt eine Ijazah."
       },
       "fatimahAlShazly": {
-        "intro": "Fatimah Al Shazly hat über 5 Jahre Unterrichtserfahrung und unterrichtet bei Musliman Academy.",
-        "about": "Lerne Quran, Tajweed und islamische Studien mit Fatimah Al Shazly – auf Arabisch oder auf Englisch."
+        "intro": "Fatimah Al-Shazly hat über 8 Jahre Unterrichtserfahrung und unterrichtet bei Musliman Academy.",
+        "about": "Fatimah Al-Shazly unterrichtet Quran und Quran-Lesen auf Arabisch oder Englisch. Sie hat in der Abteilung Englisch der Philosophischen Fakultät studiert und besitzt eine Ijazah."
       },
-      "ahmedYasser": {
-        "intro": "Ahmed Yasser unterrichtet bei Musliman Academy und bringt über 2 Jahre Unterrichtserfahrung mit.",
-        "about": "Der Unterricht bei Ahmed Yasser umfasst Quran, Tajweed und islamische Studien und ist auf Arabisch oder Englisch möglich."
+      "hodaAbdullah": {
+        "intro": "Hoda Abdullah bringt über 10 Jahre Unterrichtserfahrung zu Musliman Academy mit.",
+        "about": "Hoda Abdullah unterrichtet Quran und Quran-Lesen, auf Arabisch oder Italienisch. Sie hat einen Bachelor of Arts."
       },
-      "gehadRagab": {
-        "intro": "Gehad Ragab gehört zum Lehrteam von Musliman Academy und hat über 4 Jahre Unterrichtserfahrung.",
-        "about": "Mit Gehad Ragab kannst du Quran, Tajweed und islamische Studien lernen, im Unterricht auf Arabisch oder Englisch."
+      "doniaBadr": {
+        "intro": "Donia Badr gehört zum Lehrteam von Musliman Academy und hat über 5 Jahre Unterrichtserfahrung.",
+        "about": "Donia Badr unterrichtet Quran, Quran-Lesen und die arabische Sprache, auf Arabisch oder Italienisch. Zu ihrer Ausbildung gehört ein vorbereitendes Masterstudium in Italienisch."
       },
-      "yossefAbdEltwab": {
-        "intro": "Yossef Abd Eltwab bringt über 3 Jahre Unterrichtserfahrung zu Musliman Academy mit.",
-        "about": "Yossef Abd Eltwab unterrichtet Quran, Tajweed und islamische Studien auf Arabisch und Englisch."
+      "nesmaMohamed": {
+        "intro": "Mit über 5 Jahren Unterrichtserfahrung unterrichtet Nesma Mohamed bei Musliman Academy.",
+        "about": "Nesma Mohamed unterrichtet Quran, Quran-Lesen und die arabische Sprache, auf Arabisch oder Italienisch. Sie hat in der Abteilung Italienisch der Fakultät Al-Alsun an der Ain-Schams-Universität studiert."
+      },
+      "abdullahAbdelaziz": {
+        "intro": "Abdullah Abdelaziz unterrichtet bei Musliman Academy und bringt über 3 Jahre Unterrichtserfahrung mit.",
+        "about": "Abdullah Abdelaziz unterrichtet Quran, islamische Studien und Quran-Lesen, auf Arabisch oder Deutsch. Er ist Absolvent der Al-Azhar-Universität, wo er islamische Studien in deutscher Sprache studiert hat, und besitzt eine Ijazah."
       }
     }
   },
   "it": {
     "ui": {
-      "role": "Docente di Quran, Tajweed e studi islamici",
+      "role": "Docente di Quran",
       "breadcrumbLabel": "Percorso di navigazione",
-      "metaTitle": "{{name}} – Docente di Quran e Tajweed",
-      "metaDescription": "Scopri {{name}}, docente di Musliman Academy per Quran, Tajweed e studi islamici, con lezioni in arabo e in inglese. Esperienza: {{experience}}.",
+      "metaTitle": "{{name}} – Docente di Quran",
+      "metaDescription": "Scopri {{name}}, docente di Musliman Academy: {{specialization}}. Lingue di insegnamento: {{languages}}. Esperienza: {{experience}}.",
       "imageAlt": "{{name}}, docente di Musliman Academy",
       "factsLabel": "Profilo didattico",
       "cta": "Prenota una lezione di prova gratuita",
@@ -203,33 +219,37 @@
     },
     "teachers": {
       "mazinYasser": {
-        "intro": "Mazin Yasser è docente di Musliman Academy e ha oltre 3 anni di esperienza nell'insegnamento.",
-        "about": "Con Mazin Yasser impari Quran, Tajweed e studi islamici, e le lezioni possono svolgersi in arabo o in inglese."
+        "intro": "Mazin Yasser è docente di Musliman Academy con oltre 3 anni di esperienza di insegnamento.",
+        "about": "Mazin Yasser insegna Quran, studi islamici e lettura del Quran, con lezioni in arabo o in inglese. Ha studiato alla Facoltà di Commercio ed è titolare di un'Ijazah."
       },
       "fatimahAlShazly": {
-        "intro": "Fatimah Al Shazly ha oltre 5 anni di esperienza nell'insegnamento e insegna in Musliman Academy.",
-        "about": "Studia Quran, Tajweed e studi islamici con Fatimah Al Shazly, in arabo o in inglese."
+        "intro": "Fatimah Al-Shazly ha oltre 8 anni di esperienza di insegnamento e insegna presso Musliman Academy.",
+        "about": "Fatimah Al-Shazly insegna Quran e lettura del Quran in arabo o in inglese. Ha studiato al Dipartimento di Inglese della Facoltà di Lettere ed è titolare di un'Ijazah."
       },
-      "ahmedYasser": {
-        "intro": "Ahmed Yasser insegna in Musliman Academy e ha oltre 2 anni di esperienza nell'insegnamento.",
-        "about": "Le lezioni con Ahmed Yasser comprendono Quran, Tajweed e studi islamici e possono tenersi in arabo o in inglese."
+      "hodaAbdullah": {
+        "intro": "Hoda Abdullah porta a Musliman Academy oltre 10 anni di esperienza di insegnamento.",
+        "about": "Hoda Abdullah insegna Quran e lettura del Quran, con lezioni in arabo o in italiano. Ha una laurea in Lettere (Bachelor of Arts)."
       },
-      "gehadRagab": {
-        "intro": "Gehad Ragab fa parte del corpo docente di Musliman Academy, con oltre 4 anni di esperienza nell'insegnamento.",
-        "about": "Con Gehad Ragab puoi studiare Quran, Tajweed e studi islamici, con lezioni in arabo o in inglese."
+      "doniaBadr": {
+        "intro": "Donia Badr fa parte del corpo docente di Musliman Academy, con oltre 5 anni di esperienza di insegnamento.",
+        "about": "Donia Badr insegna Quran, lettura del Quran e lingua araba, in arabo o in italiano. La sua formazione comprende studi pre-magistrali in lingua italiana."
       },
-      "yossefAbdEltwab": {
-        "intro": "Yossef Abd Eltwab porta in Musliman Academy oltre 3 anni di esperienza nell'insegnamento.",
-        "about": "Yossef Abd Eltwab insegna Quran, Tajweed e studi islamici in arabo e in inglese."
+      "nesmaMohamed": {
+        "intro": "Con oltre 5 anni di esperienza di insegnamento, Nesma Mohamed insegna presso Musliman Academy.",
+        "about": "Nesma Mohamed insegna Quran, lettura del Quran e lingua araba, con lezioni in arabo o in italiano. Ha studiato al Dipartimento di Italiano della Facoltà di Al-Alsun, Università Ain Shams."
+      },
+      "abdullahAbdelaziz": {
+        "intro": "Abdullah Abdelaziz insegna presso Musliman Academy e ha oltre 3 anni di esperienza di insegnamento.",
+        "about": "Abdullah Abdelaziz insegna Quran, studi islamici e lettura del Quran, con lezioni in arabo o in tedesco. Si è laureato all'Università di Al-Azhar, dove ha seguito gli studi islamici in lingua tedesca, ed è titolare di un'Ijazah."
       }
     }
   },
   "ur": {
     "ui": {
-      "role": "قرآن، تجوید اور اسلامی علوم کی تدریس",
+      "role": "قرآن کی تدریس",
       "breadcrumbLabel": "نیویگیشن کا راستہ",
-      "metaTitle": "{{name}} کے ساتھ قرآن اور تجوید سیکھیں",
-      "metaDescription": "Musliman Academy کی تدریسی ٹیم کے رکن {{name}} سے متعارف ہوں: قرآن، تجوید اور اسلامی علوم، عربی اور انگریزی میں۔ تجربہ: {{experience}}۔",
+      "metaTitle": "{{name}} کے ساتھ قرآن سیکھیں",
+      "metaDescription": "Musliman Academy کی تدریسی ٹیم کے رکن {{name}} سے متعارف ہوں: {{specialization}}۔ تدریس کی زبانیں: {{languages}}۔ تجربہ: {{experience}}۔",
       "imageAlt": "{{name}}، Musliman Academy کی تدریسی ٹیم",
       "factsLabel": "تدریسی معلومات",
       "cta": "مفت آزمائشی کلاس بک کریں",
@@ -248,33 +268,37 @@
     },
     "teachers": {
       "mazinYasser": {
-        "intro": "مازن یاسر Musliman Academy کی تدریسی ٹیم کا حصہ ہیں اور انہیں تدریس کا 3 سال سے زائد تجربہ ہے۔",
-        "about": "مازن یاسر کے ساتھ آپ قرآن، تجوید اور اسلامی علوم سیکھ سکتے ہیں، اور اسباق عربی یا انگریزی میں ہو سکتے ہیں۔"
+        "intro": "مازن یاسر Musliman Academy کی تدریسی ٹیم کا حصہ ہیں اور انہیں 3 سال سے زائد تدریسی تجربہ حاصل ہے۔",
+        "about": "مازن یاسر قرآن، اسلامی علوم اور قرآن پڑھنا سکھاتے ہیں، اور اسباق عربی یا انگریزی میں ہو سکتے ہیں۔ انہوں نے فیکلٹی آف کامرس میں تعلیم حاصل کی ہے اور اجازہ کے حامل ہیں۔"
       },
       "fatimahAlShazly": {
-        "intro": "فاطمہ الشاذلی کو تدریس کا 5 سال سے زائد تجربہ ہے اور وہ Musliman Academy کی تدریسی ٹیم میں شامل ہیں۔",
-        "about": "فاطمہ الشاذلی کے ساتھ قرآن، تجوید اور اسلامی علوم عربی یا انگریزی میں سیکھیں۔"
+        "intro": "فاطمہ الشاذلی کو 8 سال سے زائد تدریسی تجربہ حاصل ہے اور وہ Musliman Academy میں پڑھاتی ہیں۔",
+        "about": "فاطمہ الشاذلی عربی یا انگریزی میں قرآن اور قرآن پڑھنا سکھاتی ہیں۔ انہوں نے فیکلٹی آف آرٹس کے شعبۂ انگریزی میں تعلیم حاصل کی ہے اور اجازہ کی حامل ہیں۔"
       },
-      "ahmedYasser": {
-        "intro": "احمد یاسر Musliman Academy میں تدریس سے وابستہ ہیں اور انہیں تدریس کا 2 سال سے زائد تجربہ ہے۔",
-        "about": "احمد یاسر کے اسباق میں قرآن، تجوید اور اسلامی علوم شامل ہیں، جو عربی یا انگریزی میں پڑھائے جا سکتے ہیں۔"
+      "hodaAbdullah": {
+        "intro": "ہدیٰ عبداللہ 10 سال سے زائد تدریسی تجربے کے ساتھ Musliman Academy میں پڑھاتی ہیں۔",
+        "about": "ہدیٰ عبداللہ قرآن اور قرآن پڑھنا سکھاتی ہیں، اور اسباق عربی یا اطالوی میں ہو سکتے ہیں۔ انہوں نے بیچلر آف آرٹس کی ڈگری حاصل کی ہے۔"
       },
-      "gehadRagab": {
-        "intro": "جہاد رجب کا تدریسی تجربہ 4 سال سے زائد ہے اور وہ Musliman Academy کی تدریسی ٹیم سے وابستہ ہیں۔",
-        "about": "جہاد رجب کے ساتھ آپ قرآن، تجوید اور اسلامی علوم پڑھ سکتے ہیں، اور اسباق عربی یا انگریزی میں دستیاب ہیں۔"
+      "doniaBadr": {
+        "intro": "دنیا بدر Musliman Academy کی تدریسی ٹیم میں شامل ہیں، اور ان کا تدریسی تجربہ 5 سال سے زائد ہے۔",
+        "about": "دنیا بدر عربی یا اطالوی میں قرآن، قرآن پڑھنا اور عربی زبان سکھاتی ہیں۔ ان کی تعلیم میں اطالوی زبان میں پری ماسٹرز تعلیم شامل ہے۔"
       },
-      "yossefAbdEltwab": {
-        "intro": "Musliman Academy کی تدریسی ٹیم میں یوسف عبدالتواب بھی شامل ہیں، جنہیں تدریس کا 3 سال سے زائد تجربہ ہے۔",
-        "about": "یوسف عبدالتواب کے ساتھ قرآن، تجوید اور اسلامی علوم عربی اور انگریزی دونوں زبانوں میں سیکھے جا سکتے ہیں۔"
+      "nesmaMohamed": {
+        "intro": "5 سال سے زائد تدریسی تجربے کے ساتھ، نسمہ محمد Musliman Academy میں پڑھاتی ہیں۔",
+        "about": "نسمہ محمد قرآن، قرآن پڑھنا اور عربی زبان سکھاتی ہیں، اور اسباق عربی یا اطالوی میں ہو سکتے ہیں۔ انہوں نے عین شمس یونیورسٹی کی فیکلٹی آف الالسن کے شعبۂ اطالوی میں تعلیم حاصل کی ہے۔"
+      },
+      "abdullahAbdelaziz": {
+        "intro": "عبداللہ عبدالعزیز Musliman Academy میں پڑھاتے ہیں اور 3 سال سے زائد تدریسی تجربہ رکھتے ہیں۔",
+        "about": "عبداللہ عبدالعزیز قرآن، اسلامی علوم اور قرآن پڑھنا سکھاتے ہیں، اور اسباق عربی یا جرمن میں ہو سکتے ہیں۔ وہ جامعہ الازہر کے فاضل ہیں، جہاں انہوں نے جرمن زبان میں اسلامی علوم کی تعلیم حاصل کی، اور اجازہ کے حامل ہیں۔"
       }
     }
   },
   "tr": {
     "ui": {
-      "role": "Quran, tecvid ve İslami ilimler öğretmeni",
+      "role": "Quran öğretmeni",
       "breadcrumbLabel": "Sayfa yolu",
-      "metaTitle": "{{name}} – Quran ve Tecvid Öğretmeni",
-      "metaDescription": "Musliman Academy'de Quran, tecvid ve İslami ilimler dersleri veren {{name}} ile tanışın; dersler Arapça ve İngilizce. Deneyim: {{experience}}.",
+      "metaTitle": "{{name}} – Quran Öğretmeni",
+      "metaDescription": "Musliman Academy öğretmeni {{name}} ile tanışın: {{specialization}}. Ders dilleri: {{languages}}. Deneyim: {{experience}}.",
       "imageAlt": "{{name}}, Musliman Academy öğretmeni",
       "factsLabel": "Öğretmenlik bilgileri",
       "cta": "Ücretsiz deneme dersi ayırtın",
@@ -294,23 +318,27 @@
     "teachers": {
       "mazinYasser": {
         "intro": "Mazin Yasser, 3 yılı aşkın öğretmenlik deneyimine sahip bir Musliman Academy öğretmenidir.",
-        "about": "Mazin Yasser ile Quran, tecvid ve İslami ilimler öğrenebilirsiniz; dersler Arapça veya İngilizce yapılabilir."
+        "about": "Mazin Yasser, Arapça veya İngilizce olarak Quran, İslami ilimler ve Quran okuma dersleri veriyor. Ticaret Fakültesi'nde okudu ve icazet sahibidir."
       },
       "fatimahAlShazly": {
-        "intro": "Fatimah Al Shazly'nin 5 yılı aşkın öğretmenlik deneyimi vardır ve Musliman Academy'de ders verir.",
-        "about": "Fatimah Al Shazly ile Quran, tecvid ve İslami ilimleri Arapça veya İngilizce öğrenin."
+        "intro": "Fatimah Al-Shazly'nin 8 yılı aşkın öğretmenlik deneyimi var ve Musliman Academy'de ders veriyor.",
+        "about": "Fatimah Al-Shazly, Arapça veya İngilizce olarak Quran ve Quran okuma dersleri veriyor. Edebiyat Fakültesi İngilizce Bölümü'nde okudu ve icazet sahibidir."
       },
-      "ahmedYasser": {
-        "intro": "Ahmed Yasser, Musliman Academy'de ders verir ve 2 yılı aşkın öğretmenlik deneyimine sahiptir.",
-        "about": "Ahmed Yasser'in dersleri Quran, tecvid ve İslami ilimleri kapsar ve Arapça veya İngilizce yapılabilir."
+      "hodaAbdullah": {
+        "intro": "Hoda Abdullah, Musliman Academy'ye 10 yılı aşkın öğretmenlik deneyimi getiriyor.",
+        "about": "Hoda Abdullah, Arapça veya İtalyanca olarak Quran ve Quran okuma dersleri veriyor. Edebiyat alanında lisans derecesine (Bachelor of Arts) sahiptir."
       },
-      "gehadRagab": {
-        "intro": "Gehad Ragab, 4 yılı aşkın öğretmenlik deneyimiyle Musliman Academy öğretim kadrosunda yer alır.",
-        "about": "Gehad Ragab ile Quran, tecvid ve İslami ilimler çalışabilirsiniz; dersler Arapça veya İngilizce olabilir."
+      "doniaBadr": {
+        "intro": "Donia Badr, 5 yılı aşkın öğretmenlik deneyimiyle Musliman Academy öğretim kadrosunda yer alıyor.",
+        "about": "Donia Badr, Arapça veya İtalyanca olarak Quran, Quran okuma ve Arapça dersleri veriyor. Eğitimi, İtalyanca alanında yüksek lisans hazırlık çalışmalarını içeriyor."
       },
-      "yossefAbdEltwab": {
-        "intro": "Yossef Abd Eltwab, Musliman Academy'ye 3 yılı aşkın öğretmenlik deneyimi katar.",
-        "about": "Yossef Abd Eltwab, Quran, tecvid ve İslami ilimleri Arapça ve İngilizce olarak öğretir."
+      "nesmaMohamed": {
+        "intro": "5 yılı aşkın öğretmenlik deneyimiyle Nesma Mohamed, Musliman Academy'de ders veriyor.",
+        "about": "Nesma Mohamed, Arapça veya İtalyanca olarak Quran, Quran okuma ve Arapça dersleri veriyor. Ain Shams Üniversitesi Al-Alsun Fakültesi İtalyanca Bölümü'nde okudu."
+      },
+      "abdullahAbdelaziz": {
+        "intro": "Abdullah Abdelaziz, Musliman Academy'de ders veriyor ve 3 yılı aşkın öğretmenlik deneyimine sahip.",
+        "about": "Abdullah Abdelaziz, Arapça veya Almanca olarak Quran, İslami ilimler ve Quran okuma dersleri veriyor. Ezher Üniversitesi'nde Almanca İslami ilimler okuyarak mezun oldu ve icazet sahibidir."
       }
     }
   }

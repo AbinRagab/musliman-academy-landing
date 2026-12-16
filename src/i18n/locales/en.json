@@ -543,10 +543,24 @@
     "languagesLabel": "Languages",
     "experienceLabel": "Experience",
     "specializationLabel": "Specialization",
+    "educationLabel": "Education",
+    "certificationLabel": "Certification",
     "viewProfile": "View profile",
+    "experienceYears": "{{years}}+ Years",
     "languages": {
       "Arabic": "Arabic",
-      "English": "English"
+      "English": "English",
+      "Italian": "Italian",
+      "German": "German"
+    },
+    "specializations": {
+      "quran": "Qur'an",
+      "quranReading": "Qur'an Reading",
+      "islamicStudies": "Islamic Studies",
+      "arabicLanguage": "Arabic Language"
+    },
+    "certifications": {
+      "ijazah": "Ijazah"
     },
     "aria": {
       "region": "Musliman Academy teachers",
@@ -556,28 +570,27 @@
     "items": {
       "mazinYasser": {
         "name": "Mazin Yasser",
-        "specialization": "Qur'an, Tajweed, Islamic Studies",
-        "experience": "3+ Years"
+        "education": "Faculty of Commerce"
       },
       "fatimahAlShazly": {
-        "name": "Fatimah Al Shazly",
-        "specialization": "Qur'an, Tajweed, Islamic Studies",
-        "experience": "5+ Years"
+        "name": "Fatimah Al-Shazly",
+        "education": "Faculty of Arts, English Department"
       },
-      "ahmedYasser": {
-        "name": "Ahmed Yasser",
-        "specialization": "Qur'an, Tajweed, Islamic Studies",
-        "experience": "2+ Years"
+      "hodaAbdullah": {
+        "name": "Hoda Abdullah",
+        "education": "Bachelor of Arts"
       },
-      "gehadRagab": {
-        "name": "Gehad Ragab",
-        "specialization": "Qur'an, Tajweed, Islamic Studies",
-        "experience": "4+ Years"
+      "doniaBadr": {
+        "name": "Donia Badr",
+        "education": "Pre-Master's Studies in Italian"
       },
-      "yossefAbdEltwab": {
-        "name": "Yossef Abd Eltwab",
-        "specialization": "Qur'an, Tajweed, Islamic Studies",
-        "experience": "3+ Years"
+      "nesmaMohamed": {
+        "name": "Nesma Mohamed",
+        "education": "Faculty of Al-Alsun, Ain Shams University, Italian Department"
+      },
+      "abdullahAbdelaziz": {
+        "name": "Abdullah Abdelaziz",
+        "education": "Graduate of Al-Azhar University, Islamic Studies in German"
       }
     }
   },

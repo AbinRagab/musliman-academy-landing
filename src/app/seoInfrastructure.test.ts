@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { landingTeachers } from '../landing/data/siteData';
+import { landingTeachers, teacherPlaceholders } from '../landing/data/siteData';
 
 const root = process.cwd();
 
@@ -68,8 +68,15 @@ describe('SEO infrastructure', () => {
       return rule && path.replace(new RegExp(rule.src!), rule.dest!);
     };
     const origin = 'https://musliman-academy-public.vercel.app';
-    for (const { id } of landingTeachers) {
+    for (const { id } of landingTeachers.filter(teacher => teacher.photo)) {
       expect(resolveRoute(`/teacher-photos/${id}.jpg`)).toBe(`${origin}/teacher-photos/${id}.jpg`);
+    }
+    // Placeholders for teachers without a verified portrait are served from this
+    // deployment's own files, which both builds copy from `public/`.
+    for (const { gender } of landingTeachers.filter(teacher => !teacher.photo)) {
+      const placeholder = teacherPlaceholders[gender];
+      expect(resolveRoute(placeholder)).toBeUndefined();
+      expect(readFileSync(resolve(root, `public${placeholder}`), 'utf8')).toContain('<svg');
     }
     // Only portrait-shaped file names are forwarded; nothing else under the
     // prefix reaches the public origin.

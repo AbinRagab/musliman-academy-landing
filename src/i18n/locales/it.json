@@ -430,10 +430,24 @@
     "languagesLabel": "Lingue",
     "experienceLabel": "Esperienza",
     "specializationLabel": "Specializzazione",
+    "educationLabel": "Formazione",
+    "certificationLabel": "Certificazione",
     "viewProfile": "Vedi profilo",
+    "experienceYears": "Oltre {{years}} anni",
     "languages": {
       "Arabic": "Arabo",
-      "English": "Inglese"
+      "English": "Inglese",
+      "Italian": "Italiano",
+      "German": "Tedesco"
+    },
+    "specializations": {
+      "quran": "Quran",
+      "quranReading": "Lettura del Quran",
+      "islamicStudies": "Studi islamici",
+      "arabicLanguage": "Lingua araba"
+    },
+    "certifications": {
+      "ijazah": "Ijazah"
     },
     "aria": {
       "region": "Insegnanti di Musliman Academy",
@@ -443,28 +457,27 @@
     "items": {
       "mazinYasser": {
         "name": "Mazin Yasser",
-        "specialization": "Quran, Tajweed, studi islamici",
-        "experience": "Oltre 3 anni"
+        "education": "Facoltà di Commercio"
       },
       "fatimahAlShazly": {
-        "name": "Fatimah Al Shazly",
-        "specialization": "Quran, Tajweed, studi islamici",
-        "experience": "Oltre 5 anni"
+        "name": "Fatimah Al-Shazly",
+        "education": "Facoltà di Lettere, Dipartimento di Inglese"
       },
-      "ahmedYasser": {
-        "name": "Ahmed Yasser",
-        "specialization": "Quran, Tajweed, studi islamici",
-        "experience": "Oltre 2 anni"
+      "hodaAbdullah": {
+        "name": "Hoda Abdullah",
+        "education": "Laurea in Lettere (Bachelor of Arts)"
       },
-      "gehadRagab": {
-        "name": "Gehad Ragab",
-        "specialization": "Quran, Tajweed, studi islamici",
-        "experience": "Oltre 4 anni"
+      "doniaBadr": {
+        "name": "Donia Badr",
+        "education": "Studi pre-magistrali in lingua italiana"
       },
-      "yossefAbdEltwab": {
-        "name": "Yossef Abd Eltwab",
-        "specialization": "Quran, Tajweed, studi islamici",
-        "experience": "Oltre 3 anni"
+      "nesmaMohamed": {
+        "name": "Nesma Mohamed",
+        "education": "Facoltà di Al-Alsun, Università Ain Shams, Dipartimento di Italiano"
+      },
+      "abdullahAbdelaziz": {
+        "name": "Abdullah Abdelaziz",
+        "education": "Laureato all'Università di Al-Azhar, Studi islamici in lingua tedesca"
       }
     }
   },
