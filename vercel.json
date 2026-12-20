@@ -19,31 +19,152 @@
     },
     {
       "src": "^/$",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.muslimanacademy.com"
+        }
+      ],
       "dest": "https://musliman-academy-public.vercel.app/"
     },
     {
       "src": "^/index\\.html/?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.muslimanacademy.com"
+        }
+      ],
       "dest": "https://musliman-academy-public.vercel.app/"
     },
     {
       "src": "^/(en|ar|es|de|it|ur|tr)/?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.muslimanacademy.com"
+        }
+      ],
       "dest": "https://musliman-academy-public.vercel.app/$1"
     },
     {
       "src": "^/(en|ar|es|de|it|ur|tr)/(.*)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.muslimanacademy.com"
+        }
+      ],
       "dest": "https://musliman-academy-public.vercel.app/$1/$2"
     },
     {
       "src": "^/_next/(.*)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.muslimanacademy.com"
+        }
+      ],
       "dest": "https://musliman-academy-public.vercel.app/_next/$1"
     },
     {
       "src": "^/teacher-photos/([a-z0-9-]+\\.jpg)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.muslimanacademy.com"
+        }
+      ],
       "dest": "https://musliman-academy-public.vercel.app/teacher-photos/$1"
     },
     {
       "src": "^/(sitemap\\.xml|robots\\.txt|manifest\\.webmanifest|opengraph-image)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.muslimanacademy.com"
+        }
+      ],
       "dest": "https://musliman-academy-public.vercel.app/$1"
+    },
+    {
+      "src": "^/$",
+      "has": [
+        {
+          "type": "host",
+          "value": "musliman-academy-landing.vercel.app"
+        }
+      ],
+      "dest": "https://musliman-academy-public.vercel.app/"
+    },
+    {
+      "src": "^/index\\.html/?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "musliman-academy-landing.vercel.app"
+        }
+      ],
+      "dest": "https://musliman-academy-public.vercel.app/"
+    },
+    {
+      "src": "^/(en|ar|es|de|it|ur|tr)/?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "musliman-academy-landing.vercel.app"
+        }
+      ],
+      "dest": "https://musliman-academy-public.vercel.app/$1"
+    },
+    {
+      "src": "^/(en|ar|es|de|it|ur|tr)/(.*)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "musliman-academy-landing.vercel.app"
+        }
+      ],
+      "dest": "https://musliman-academy-public.vercel.app/$1/$2"
+    },
+    {
+      "src": "^/_next/(.*)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "musliman-academy-landing.vercel.app"
+        }
+      ],
+      "dest": "https://musliman-academy-public.vercel.app/_next/$1"
+    },
+    {
+      "src": "^/teacher-photos/([a-z0-9-]+\\.jpg)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "musliman-academy-landing.vercel.app"
+        }
+      ],
+      "dest": "https://musliman-academy-public.vercel.app/teacher-photos/$1"
+    },
+    {
+      "src": "^/(sitemap\\.xml|robots\\.txt|manifest\\.webmanifest|opengraph-image)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "musliman-academy-landing.vercel.app"
+        }
+      ],
+      "dest": "https://musliman-academy-public.vercel.app/$1"
+    },
+    {
+      "src": "^/(?:index\\.html/?|(?:en|ar|es|de|it|ur|tr)(?:/.*)?|_next/.*|teacher-photos/[a-z0-9-]+\\.jpg|sitemap\\.xml|robots\\.txt|manifest\\.webmanifest|opengraph-image)?$",
+      "dest": "/preview-public-site.html",
+      "status": 404,
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow, noarchive",
+        "Cache-Control": "no-store"
+      }
     },
     {
       "handle": "filesystem"

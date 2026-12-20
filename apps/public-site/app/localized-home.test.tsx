@@ -16,6 +16,7 @@ import { generateMetadata } from './[lang]/page';
 import { generateStaticParams as detailParams, generateMetadata as detailMetadata } from './[lang]/[...segments]/page';
 import robots from './robots';
 import sitemap from './sitemap';
+import { resolveVercelRoute, type VercelRoute } from '../../../src/app/vercelRoutes';
 
 vi.mock('../../../src/shared/services/programsService', () => ({
   usePrograms: () => ({ loading: false, error: null, programs: [], refetch: vi.fn() }),
@@ -145,10 +146,10 @@ describe('root and legacy homepage redirects', () => {
     ['/index.html?lang=ar&program=tajweed', 308, '/ar?program=tajweed'],
     ['/index.html?lang=ur&type=training', 308, '/ur?type=training'],
   ])('main-domain %s -> %s %s', (url, status, location) => {
-    const routes: Array<{ src?: string; dest?: string }> = JSON.parse(readFileSync(`${process.cwd()}/vercel.json`, 'utf8')).routes;
+    const routes: VercelRoute[] = JSON.parse(readFileSync(`${process.cwd()}/vercel.json`, 'utf8')).routes;
     const requested = new URL(url, 'https://www.muslimanacademy.com');
-    const rule = routes.find(route => route.src && new RegExp(route.src).test(requested.pathname))!;
-    const forwarded = new URL(requested.pathname.replace(new RegExp(rule.src!), rule.dest!));
+    const rule = resolveVercelRoute(routes, requested.host, requested.pathname)!;
+    const forwarded = new URL(rule.destination);
     expect(forwarded.href).toBe('https://musliman-academy-public.vercel.app/');
     const response = redirect(forwarded.pathname + requested.search);
     expect(response.status).toBe(status);
