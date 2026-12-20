@@ -9,6 +9,7 @@ const env = (values: Record<string, string>) => (name: string) => values[name];
 const base = {
   SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
   SUPABASE_ANON_KEY: ANON_KEY,
+  LEAD_ENVIRONMENT: 'production',
   SHEET_RELAY_URL: 'https://relay.local.test/exec',
   SHEET_RELAY_SECRET: 'local-test-relay-secret-0123456789abcdef0123456789abcdef',
 };

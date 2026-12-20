@@ -1,7 +1,9 @@
 // submit-lead request handling, independent of Deno and supabase-js so it can be tested under Vitest.
 // index.ts wires it to the Supabase runtime.
 
+import { leadEnvironment, metaAllowed } from '../_shared/leadEnvironment.ts';
 import { processLeadSheetOutbox, relayConfig, type OutboxStore } from '../_shared/leadSheetRelay.ts';
+import { checkRequestOrigin, parseOriginPolicy } from './origin.ts';
 import {
   MAX_BODY_BYTES,
   isIpAddress,
@@ -73,11 +75,20 @@ export type HandlerDeps = {
 
 type Outcome = { status: number; body: Record<string, unknown> };
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+// CORS is granted only to an approved origin (echoed back, never "*"), so browsers on other sites
+// cannot even send the POST after their preflight. CORS is not the protection itself: the server
+// refuses unapproved origins before reading the body (see origin.ts).
+function corsHeaders(origin?: string): Record<string, string> {
+  if (!origin) return { Vary: 'Origin' };
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    Vary: 'Origin',
+  };
+}
+
+const ORIGIN_REFUSED_MESSAGE = 'This form can only be submitted from the Musliman Academy website.';
 
 const META_TIMEOUT_MS = 4000;
 const TURNSTILE_TIMEOUT_MS = 5000;
@@ -85,10 +96,10 @@ const DUPLICATE_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 const DUPLICATE_SCAN_LIMIT = 200;
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
-function respond(outcome: Outcome) {
+function respond(outcome: Outcome, origin?: string) {
   return new Response(JSON.stringify(outcome.body), {
     status: outcome.status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    headers: { ...corsHeaders(origin), 'Content-Type': 'application/json' },
   });
 }
 
@@ -307,11 +318,29 @@ function errorSummary(error: unknown) {
   return { message: error instanceof Error ? error.message.slice(0, 200) : 'unknown error' };
 }
 
-async function sendMetaLeadEvent(req: Request, submission: ValidatedSubmission, deps: HandlerDeps, requestId: string) {
+async function sendMetaLeadEvent(req: Request, submission: ValidatedSubmission, deps: HandlerDeps, requestId: string, requestHost: string) {
   const metaPixelId = deps.env('META_PIXEL_ID');
   const metaAccessToken = deps.env('META_CAPI_ACCESS_TOKEN');
   const eventId = submission.meta.eventId;
   if (!eventId) return;
+  // Production integrations run only where LEAD_ENVIRONMENT=production (staging and local never call Meta).
+  if (!metaAllowed(deps.env)) {
+    deps.logger.info('submit_lead.meta_skipped', { request_id: requestId, reason: 'non-production environment' });
+    return;
+  }
+  // The conversion must describe the page the browser was on: its URL has to be on the request's own
+  // approved origin, so no event is attributed to a page elsewhere.
+  const sourceHost = (() => {
+    try {
+      return submission.meta.eventSourceUrl ? new URL(submission.meta.eventSourceUrl).hostname : '';
+    } catch {
+      return '';
+    }
+  })();
+  if (sourceHost !== requestHost) {
+    deps.logger.warn('submit_lead.meta_skipped', { request_id: requestId, reason: 'event_source_url is not on the request origin' });
+    return;
+  }
   if (!metaPixelId || !metaAccessToken) {
     deps.logger.error('submit_lead.meta_skipped', { request_id: requestId, reason: 'missing Meta Edge Function configuration' });
     return;
@@ -404,7 +433,7 @@ function sheetPayload(submission: ValidatedSubmission, submittedAt: string): Rec
   };
 }
 
-async function createLead(req: Request, store: LeadStore, submission: ValidatedSubmission, submissionKey: string, deps: HandlerDeps, requestId: string): Promise<Outcome> {
+async function createLead(req: Request, store: LeadStore, submission: ValidatedSubmission, submissionKey: string, deps: HandlerDeps, requestId: string, requestHost: string): Promise<Outcome> {
   const programId = await resolveProgramId(store, submission, deps, requestId);
 
   let result: { leadId: string; replayed: boolean };
@@ -433,7 +462,7 @@ async function createLead(req: Request, store: LeadStore, submission: ValidatedS
 
   // Only a newly created free-trial lead with a valid event id reaches Meta (bot-check failures returned earlier).
   if (submission.lead.formType === 'free_trial') {
-    await sendMetaLeadEvent(req, submission, deps, requestId);
+    await sendMetaLeadEvent(req, submission, deps, requestId, requestHost);
   }
 
   // The lead and its outbox row are committed; Sheet delivery happens after the response, and the
@@ -458,24 +487,48 @@ async function createLead(req: Request, store: LeadStore, submission: ValidatedS
 
 export function createSubmitLeadHandler(deps: HandlerDeps) {
   return async function handle(req: Request): Promise<Response> {
+    const environment = leadEnvironment(deps.env);
+    const policy = parseOriginPolicy(deps.env('LEAD_ALLOWED_ORIGINS'), environment.value);
+
     if (req.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: corsHeaders });
+      // Preflight succeeds only for an approved origin; anything else gets no CORS grant, so the
+      // browser never sends the POST.
+      const check = policy.ok ? checkRequestOrigin(req, policy) : null;
+      return new Response(null, { status: check?.ok ? 204 : 403, headers: corsHeaders(check?.ok ? check.origin : undefined) });
     }
 
     const requestId = deps.requestId();
 
+    // Approved origins first: nothing is read, stored or sent for any other request.
+    if (!policy.ok) {
+      deps.logger.error('submit_lead.config', { request_id: requestId, problem: policy.problem });
+      return respond(failure(500, 'Could not submit the request. Please try again.', requestId));
+    }
+    if (!environment.value) {
+      deps.logger.error('submit_lead.config', {
+        request_id: requestId,
+        problem: environment.configured ? 'LEAD_ENVIRONMENT must be production, staging or local' : 'LEAD_ENVIRONMENT is not set; production integrations are off',
+      });
+    }
+    const originCheck = checkRequestOrigin(req, policy);
+    if (!originCheck.ok) {
+      deps.logger.warn('submit_lead.rejected', { request_id: requestId, reason: 'origin', rule: originCheck.reason, origin_host: originCheck.originHost });
+      return respond(failure(403, ORIGIN_REFUSED_MESSAGE, requestId));
+    }
+    const origin = originCheck.origin;
+
     if (req.method !== 'POST') {
-      return respond(failure(405, 'Method not allowed.', requestId));
+      return respond(failure(405, 'Method not allowed.', requestId), origin);
     }
 
     if (!(req.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) {
-      return respond(failure(415, 'Invalid request.', requestId));
+      return respond(failure(415, 'Invalid request.', requestId), origin);
     }
 
     const body = await readBody(req);
     if (!body.ok) {
       deps.logger.warn('submit_lead.rejected', { request_id: requestId, reason: body.status === 413 ? 'body too large' : 'body not UTF-8' });
-      return respond(failure(body.status, body.status === 413 ? 'Request too large.' : 'Invalid request.', requestId));
+      return respond(failure(body.status, body.status === 413 ? 'Request too large.' : 'Invalid request.', requestId), origin);
     }
 
     let payload: unknown;
@@ -483,14 +536,17 @@ export function createSubmitLeadHandler(deps: HandlerDeps) {
       payload = JSON.parse(body.text);
     } catch {
       deps.logger.warn('submit_lead.rejected', { request_id: requestId, reason: 'invalid JSON' });
-      return respond(failure(400, 'Invalid request.', requestId));
+      return respond(failure(400, 'Invalid request.', requestId), origin);
     }
 
-    const allowedHosts = parseAllowedHosts(deps.env('LEAD_ALLOWED_HOSTS'));
+    // Hosts for event_source_url and Turnstile: LEAD_ALLOWED_HOSTS when set, otherwise the approved
+    // origins' hosts. Never empty, so an unset list can no longer mean "any host".
+    const configuredHosts = parseAllowedHosts(deps.env('LEAD_ALLOWED_HOSTS'));
+    const allowedHosts = configuredHosts.length > 0 ? configuredHosts : policy.hosts;
     const validation = validateSubmission(payload, { allowedHosts });
     if (!validation.ok) {
       deps.logger.warn('submit_lead.rejected', { request_id: requestId, reason: 'validation', field: validation.error.field, rule: validation.error.reason });
-      return respond(failure(400, 'Invalid request.', requestId));
+      return respond(failure(400, 'Invalid request.', requestId), origin);
     }
     const submission = validation.value;
 
@@ -505,7 +561,7 @@ export function createSubmitLeadHandler(deps: HandlerDeps) {
       const outcome = await previous;
       if (outcome.status === 200) {
         deps.logger.info('submit_lead.replay', { request_id: requestId, form_type: submission.lead.formType });
-        return respond(outcome);
+        return respond(outcome, origin);
       }
     }
 
@@ -526,10 +582,10 @@ export function createSubmitLeadHandler(deps: HandlerDeps) {
       if (mode === 'enforce') {
         if (submission.honeypotFilled) {
           // Answer as if accepted, so the bot learns nothing; nothing is stored and no Meta event is sent.
-          return respond(success);
+          return respond(success, origin);
         }
         if (turnstile.verdict !== 'pass') {
-          return respond(failure(403, 'Could not verify the request. Please try again.', requestId));
+          return respond(failure(403, 'Could not verify the request. Please try again.', requestId), origin);
         }
       }
     }
@@ -537,12 +593,12 @@ export function createSubmitLeadHandler(deps: HandlerDeps) {
     const store = deps.createStore();
     if (!store) {
       deps.logger.error('submit_lead.config', { request_id: requestId, problem: 'missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY' });
-      return respond(failure(500, 'Could not submit the request. Please try again.', requestId));
+      return respond(failure(500, 'Could not submit the request. Please try again.', requestId), origin);
     }
 
     if (!idempotencyKey) {
       // No client retry key (teacher training today): the request id keeps each submission distinct.
-      return respond(await createLead(req, store, submission, `request:${requestId}`, deps, requestId));
+      return respond(await createLead(req, store, submission, `request:${requestId}`, deps, requestId, originCheck.host), origin);
     }
 
     // A concurrent copy may have started after the check above; wait for it rather than insert twice.
@@ -551,17 +607,17 @@ export function createSubmitLeadHandler(deps: HandlerDeps) {
       const outcome = await concurrent;
       if (outcome.status === 200) {
         deps.logger.info('submit_lead.replay', { request_id: requestId, form_type: submission.lead.formType });
-        return respond(outcome);
+        return respond(outcome, origin);
       }
     }
 
-    const pending = createLead(req, store, submission, idempotencyKey, deps, requestId);
+    const pending = createLead(req, store, submission, idempotencyKey, deps, requestId, originCheck.host);
     deps.idempotency.set(idempotencyKey, pending, deps.now());
     const outcome = await pending;
     if (outcome.status !== 200) {
       // A failed attempt must stay retryable.
       deps.idempotency.delete(idempotencyKey);
     }
-    return respond(outcome);
+    return respond(outcome, origin);
   };
 }

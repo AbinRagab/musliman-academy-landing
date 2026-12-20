@@ -96,8 +96,8 @@ beforeEach(() => {
 describe('relayConfig', () => {
   it('needs a URL and a secret of at least 32 characters', () => {
     expect(relayConfig(() => undefined)).toBeNull();
-    expect(relayConfig((name) => ({ SHEET_RELAY_URL: RELAY_URL, SHEET_RELAY_SECRET: 'short' } as Record<string, string>)[name])).toBeNull();
-    expect(relayConfig((name) => ({ SHEET_RELAY_URL: RELAY_URL, SHEET_RELAY_SECRET: SECRET } as Record<string, string>)[name])).toEqual(config);
+    expect(relayConfig((name) => ({ LEAD_ENVIRONMENT: 'production', SHEET_RELAY_URL: RELAY_URL, SHEET_RELAY_SECRET: 'short' } as Record<string, string>)[name])).toBeNull();
+    expect(relayConfig((name) => ({ LEAD_ENVIRONMENT: 'production', SHEET_RELAY_URL: RELAY_URL, SHEET_RELAY_SECRET: SECRET } as Record<string, string>)[name])).toEqual(config);
   });
 });
 

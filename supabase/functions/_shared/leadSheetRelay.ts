@@ -3,6 +3,8 @@
 // runs under Vitest too. Every attempt is signed with a fresh timestamp and nonce; the relay is
 // idempotent by request_id, so a retry never adds a second row or a second email.
 
+import { sheetRelayAllowed } from './leadEnvironment.ts';
+
 export type OutboxRow = {
   id: number;
   lead_id: string;
@@ -43,7 +45,10 @@ const LEASE_SECONDS = 60;
 // Codes the relay returns for a request it will never accept, however often it is retried.
 const PERMANENT_CODES = new Set(['invalid_payload']);
 
+// Null (nothing is sent) unless relay secrets are set AND this environment may use them: production,
+// or a non-production environment that explicitly enables its own relay (see leadEnvironment.ts).
 export function relayConfig(env: (name: string) => string | undefined): RelayConfig | null {
+  if (!sheetRelayAllowed(env)) return null;
   const url = (env('SHEET_RELAY_URL') || '').trim();
   const secret = env('SHEET_RELAY_SECRET') || '';
   if (!url || secret.length < 32) return null;

@@ -6,6 +6,7 @@ import { createSubmitLeadHandler, IdempotencyCache, type LeadRow, type LeadStore
 
 const PROGRAM_ID = '11111111-2222-4333-8444-555555555555';
 const SITE = 'www.muslimanacademy.test';
+const ORIGIN = `https://${SITE}`;
 const CLIENT_IP = '203.0.113.77';
 
 type StoredLead = LeadRow & { id: string; created_at: string };
@@ -102,6 +103,8 @@ function setup(options: { env?: Record<string, string>; meta?: (call: FetchCall)
     META_PIXEL_ID: '1234567890',
     META_CAPI_ACCESS_TOKEN: 'test-meta-token',
     LEAD_ALLOWED_HOSTS: SITE,
+    LEAD_ALLOWED_ORIGINS: ORIGIN,
+    LEAD_ENVIRONMENT: 'production',
     ...(options.relay ? { SHEET_RELAY_URL: RELAY_URL, SHEET_RELAY_SECRET: RELAY_SECRET } : {}),
     ...options.env,
   };
@@ -169,6 +172,7 @@ function post(body: unknown, headers: Record<string, string> = {}) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      Origin: ORIGIN,
       'User-Agent': 'Mozilla/5.0 (test)',
       'X-Forwarded-For': `${CLIENT_IP}, 10.0.0.1`,
       ...headers,
@@ -239,7 +243,7 @@ describe('successful submissions from the real booking forms', () => {
 
     expect(result.status).toBe(200);
     expect(result.body).toEqual({ success: true });
-    expect(result.headers.get('access-control-allow-origin')).toBe('*');
+    expect(result.headers.get('access-control-allow-origin')).toBe(ORIGIN);
     expect(t.store.leads).toHaveLength(1);
     expect(t.store.leads[0]).toMatchObject({
       full_name: 'Amina Yusuf',
@@ -433,14 +437,14 @@ describe('malformed and oversized requests', () => {
     ['PUT', 405],
   ])('rejects %s', async (method, status) => {
     const t = setup();
-    const response = await t.handle(new Request('http://localhost/functions/v1/submit-lead', { method }));
+    const response = await t.handle(new Request('http://localhost/functions/v1/submit-lead', { method, headers: { Origin: ORIGIN } }));
     expect(response.status).toBe(status);
     expect(t.store.leads).toHaveLength(0);
   });
 
   it('answers the CORS preflight', async () => {
     const t = setup();
-    const response = await t.handle(new Request('http://localhost/functions/v1/submit-lead', { method: 'OPTIONS' }));
+    const response = await t.handle(new Request('http://localhost/functions/v1/submit-lead', { method: 'OPTIONS', headers: { Origin: ORIGIN } }));
     expect(response.status).toBe(204);
     expect(response.headers.get('access-control-allow-headers')).toBe('authorization, x-client-info, apikey, content-type');
   });
@@ -491,7 +495,7 @@ describe('malformed and oversized requests', () => {
     });
     const req = new Request('http://localhost/functions/v1/submit-lead', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
       body: stream,
       duplex: 'half',
     } as RequestInit);
@@ -502,7 +506,7 @@ describe('malformed and oversized requests', () => {
     const t = setup();
     const req = new Request('http://localhost/functions/v1/submit-lead', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
       body: new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]),
     });
     expect((await t.handle(req)).status).toBe(400);
@@ -603,10 +607,21 @@ describe('CRM and Meta failures', () => {
 
   it('drops unverifiable Meta matching fields but keeps the event', async () => {
     const t = setup();
-    await call(t.handle, post(freeTrial({}, { event_source_url: 'https://evil.example/', fbp: 'forged', fbc: 'forged' }), { 'X-Forwarded-For': 'not-an-ip', 'CF-Connecting-IP': '198.51.100.9' }));
+    await call(t.handle, post(freeTrial({}, { fbp: 'forged', fbc: 'forged' }), { 'X-Forwarded-For': 'not-an-ip', 'CF-Connecting-IP': '198.51.100.9' }));
     const event = JSON.parse(String(t.metaCalls[0].init?.body)).data[0];
-    expect(event.event_source_url).toBeUndefined();
+    expect(event.event_source_url).toBe(`https://${SITE}/en#book-trial`);
     expect(event.user_data).toEqual({ client_ip_address: '198.51.100.9', client_user_agent: 'Mozilla/5.0 (test)' });
+  });
+
+  it('sends no Meta event when the page URL is not on the request origin, but keeps the lead', async () => {
+    const t = setup();
+    for (const url of ['https://evil.example/', 'http://' + SITE + '/en', 'not a url']) {
+      const result = await call(t.handle, post(freeTrial({}, { event_source_url: url })));
+      expect(result.status).toBe(200);
+    }
+    expect(t.store.leads).toHaveLength(3);
+    expect(t.metaCalls).toHaveLength(0);
+    expect(t.logged('submit_lead.meta_skipped').every((entry) => entry.reason === 'event_source_url is not on the request origin')).toBe(true);
   });
 });
 
@@ -671,11 +686,16 @@ describe('bot check modes', () => {
     expect(t.metaCalls).toHaveLength(0);
   });
 
-  it('enforce without a secret or host list fails closed', async () => {
+  it('enforce without a secret fails closed; the host list falls back to the approved origins', async () => {
     const t = setup({ env: { LEAD_BOT_CHECK: 'enforce' } });
     expect((await call(t.handle, post(freeTrial({}, { turnstile_token: 'good' })))).status).toBe(403);
+    // Without LEAD_ALLOWED_HOSTS the approved origins' hosts are used, so the host list is never empty:
+    // a token solved on the approved site passes, a token from any other host does not.
     const u = setup({ env: { LEAD_BOT_CHECK: 'enforce', TURNSTILE_SECRET_KEY: 'test-secret', LEAD_ALLOWED_HOSTS: '' } });
-    expect((await call(u.handle, post(freeTrial({}, { turnstile_token: 'good' })))).status).toBe(403);
+    expect((await call(u.handle, post(freeTrial({}, { turnstile_token: 'good' })))).status).toBe(200);
+    const v = setup({ env: { LEAD_BOT_CHECK: 'enforce', TURNSTILE_SECRET_KEY: 'test-secret', LEAD_ALLOWED_HOSTS: '' }, siteverify: async () => turnstileReply({ success: true, hostname: 'preview.vercel.app', action: 'submit_lead' }) });
+    expect((await call(v.handle, post(freeTrial({}, { turnstile_token: 'good' })))).status).toBe(403);
+    expect(v.store.leads).toHaveLength(0);
   });
 
   it('enforce: a filled honeypot gets a quiet success with nothing stored', async () => {
@@ -923,5 +943,166 @@ describe('logs carry no personal data', () => {
     for (const value of ['Amina', '100 123 4567', '201001234567', 'female teacher']) {
       expect(text).not.toContain(value);
     }
+  });
+});
+
+describe('Phase 1B.2: approved origins and production-only integrations', () => {
+  const REFUSED = { success: false, message: 'This form can only be submitted from the Musliman Academy website.' };
+  const refusedOrigins: Array<[string, Record<string, string>]> = [
+    ['a landing preview', { Origin: 'https://musliman-academy-landing-git-feature-x-abinragabs-projects.vercel.app' }],
+    ['a public-site preview', { Origin: 'https://musliman-academy-public-git-feature-x-abinragabs-projects.vercel.app' }],
+    ['a historical preview deployment', { Origin: 'https://musliman-academy-public-a1b2c3d4e-abinragabs-projects.vercel.app' }],
+    ['a look-alike host', { Origin: `https://${SITE}.evil.test` }],
+    ['plain http', { Origin: `http://${SITE}` }],
+    ['an opaque origin', { Origin: 'null' }],
+    ['a foreign Referer behind an approved Origin', { Referer: 'https://evil.example/book' }],
+  ];
+
+  it('accepts the approved origin: lead stored, one Meta event, CORS granted to that origin only', async () => {
+    const t = setup();
+    const result = await call(t.handle, post(freeTrial(), { Referer: `${ORIGIN}/en` }));
+    expect(result.status).toBe(200);
+    expect(result.headers.get('access-control-allow-origin')).toBe(ORIGIN);
+    expect(result.headers.get('vary')).toBe('Origin');
+    expect(t.store.leads).toHaveLength(1);
+    expect(t.metaCalls).toHaveLength(1);
+  });
+
+  it.each(refusedOrigins)('refuses %s before anything is read, stored or sent', async (_label, headers) => {
+    const t = setup({ env: { LEAD_BOT_CHECK: 'enforce', TURNSTILE_SECRET_KEY: 'test-secret' }, relay: true });
+    const result = await call(t.handle, post(freeTrial({}, { turnstile_token: 'good' }), headers));
+    await t.settle();
+    expect(result.status).toBe(403);
+    expect(result.body).toMatchObject(REFUSED);
+    expect(result.headers.get('access-control-allow-origin')).toBeNull();
+    expect(t.store.leads).toHaveLength(0);
+    expect(t.store.activities).toHaveLength(0);
+    expect(t.store.outboxRows).toHaveLength(0);
+    expect(t.metaCalls).toHaveLength(0);
+    expect(t.siteverifyCalls).toHaveLength(0);
+    expect(t.sheet.rows()).toHaveLength(0);
+    expect(t.logged('submit_lead.rejected')).toEqual([expect.objectContaining({ reason: 'origin' })]);
+    // The body was never parsed or validated.
+    expect(t.logged('submit_lead.bot_check')).toHaveLength(0);
+  });
+
+  it('refuses a request with no Origin (non-browser callers have no path here)', async () => {
+    const t = setup();
+    const req = new Request('http://localhost/functions/v1/submit-lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(freeTrial()) });
+    const result = await call(t.handle, req);
+    expect(result.status).toBe(403);
+    expect(t.logged('submit_lead.rejected')[0]).toMatchObject({ reason: 'origin', rule: 'missing_origin' });
+    expect(t.store.leads).toHaveLength(0);
+    expect(t.metaCalls).toHaveLength(0);
+  });
+
+  it('refuses an exact replay of an accepted submission when it comes from another origin', async () => {
+    const t = setup();
+    const payload = freeTrial();
+    expect((await call(t.handle, post(payload))).status).toBe(200);
+    const replay = await call(t.handle, post(payload, { Origin: 'https://musliman-academy-landing-git-x-abinragabs-projects.vercel.app' }));
+    expect(replay.status).toBe(403);
+    expect(t.store.leads).toHaveLength(1);
+    expect(t.metaCalls).toHaveLength(1);
+  });
+
+  it('answers the preflight only for the approved origin', async () => {
+    const t = setup();
+    const preflight = (headers: Record<string, string>) => t.handle(new Request('http://localhost/functions/v1/submit-lead', { method: 'OPTIONS', headers }));
+    const ok = await preflight({ Origin: ORIGIN, 'Access-Control-Request-Method': 'POST' });
+    expect(ok.status).toBe(204);
+    expect(ok.headers.get('access-control-allow-origin')).toBe(ORIGIN);
+    for (const headers of [{ Origin: 'https://musliman-academy-public-git-x-abinragabs-projects.vercel.app' }, { Origin: 'null' }, {}]) {
+      const refused = await preflight(headers as Record<string, string>);
+      expect(refused.status).toBe(403);
+      expect(refused.headers.get('access-control-allow-origin')).toBeNull();
+    }
+  });
+
+  it('accepts every approved origin listed, and only those', async () => {
+    const t = setup({ env: { LEAD_ALLOWED_ORIGINS: `${ORIGIN},https://muslimanacademy.test`, LEAD_ALLOWED_HOSTS: `${SITE},muslimanacademy.test` } });
+    expect((await call(t.handle, post(freeTrial(), { Origin: 'https://muslimanacademy.test' }))).status).toBe(200);
+    expect((await call(t.handle, post(freeTrial()))).status).toBe(200);
+    expect((await call(t.handle, post(freeTrial(), { Origin: 'https://other.muslimanacademy.test' }))).status).toBe(403);
+    expect(t.store.leads).toHaveLength(2);
+  });
+
+  it.each([
+    ['unset', undefined],
+    ['a wildcard', 'https://*.vercel.app'],
+    ['an origin with a path', `${ORIGIN}/en`],
+    ['plain http in production', `http://${SITE}`],
+  ])('fails closed with a generic 500 when LEAD_ALLOWED_ORIGINS is %s', async (_label, value) => {
+    const t = setup();
+    if (value === undefined) delete t.env.LEAD_ALLOWED_ORIGINS;
+    else t.env.LEAD_ALLOWED_ORIGINS = value;
+    const result = await call(t.handle, post(freeTrial()));
+    expect(result.status).toBe(500);
+    expect(result.body).toEqual({ success: false, message: 'Could not submit the request. Please try again.', request_id: 'req-1' });
+    expect(t.logged('submit_lead.config')).toHaveLength(1);
+    expect(t.store.leads).toHaveLength(0);
+    expect(t.metaCalls).toHaveLength(0);
+  });
+
+  it('staging: stores the lead in its own database but never calls Meta or the Sheet, even with production credentials present', async () => {
+    const t = setup({ env: { LEAD_ENVIRONMENT: 'staging' }, relay: true });
+    const result = await call(t.handle, post(freeTrial()));
+    await t.settle();
+    expect(result.status).toBe(200);
+    expect(t.store.leads).toHaveLength(1);
+    expect(t.metaCalls).toHaveLength(0);
+    expect(t.sheet.rows()).toHaveLength(0);
+    expect(t.store.outboxRows[0].status).toBe('pending');
+    expect(t.logged('submit_lead.meta_skipped')[0]).toMatchObject({ reason: 'non-production environment' });
+  });
+
+  it('staging can use its own Sheet relay only when explicitly enabled, and still never Meta', async () => {
+    const t = setup({ env: { LEAD_ENVIRONMENT: 'staging', LEAD_SHEET_RELAY_ALLOW_NON_PRODUCTION: 'true' }, relay: true });
+    await call(t.handle, post(freeTrial()));
+    await t.settle();
+    expect(t.store.outboxRows[0].status).toBe('delivered');
+    expect(t.metaCalls).toHaveLength(0);
+  });
+
+  it('an unset or unknown LEAD_ENVIRONMENT keeps production integrations off and is reported', async () => {
+    for (const value of [undefined, 'prod']) {
+      const t = setup({ relay: true });
+      if (value === undefined) delete t.env.LEAD_ENVIRONMENT;
+      else t.env.LEAD_ENVIRONMENT = value;
+      const result = await call(t.handle, post(freeTrial()));
+      await t.settle();
+      expect(result.status).toBe(200);
+      expect(t.metaCalls).toHaveLength(0);
+      expect(t.sheet.rows()).toHaveLength(0);
+      expect(t.logged('submit_lead.config')[0]?.problem).toMatch(/LEAD_ENVIRONMENT/);
+    }
+  });
+
+  it('local: an http://localhost origin works outside production, without Meta', async () => {
+    const t = setup({ env: { LEAD_ENVIRONMENT: 'local', LEAD_ALLOWED_ORIGINS: 'http://localhost:5173', LEAD_ALLOWED_HOSTS: 'localhost' } });
+    const result = await call(t.handle, post(freeTrial({}, { event_source_url: undefined }), { Origin: 'http://localhost:5173' }));
+    expect(result.status).toBe(200);
+    expect(result.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+    expect(t.store.leads).toHaveLength(1);
+    expect(t.metaCalls).toHaveLength(0);
+  });
+
+  it('teacher training from the approved origin is unchanged (stored, never sent to Meta)', async () => {
+    const t = setup();
+    expect((await call(t.handle, post(training()))).status).toBe(200);
+    expect(t.store.leads[0].form_type).toBe('teacher_training');
+    expect(t.metaCalls).toHaveLength(0);
+  });
+
+  it.each(['en', 'ar', 'es', 'de', 'it', 'ur', 'tr'])('the /%s booking form submits normally from the approved origin', async (lang) => {
+    const t = setup();
+    const names: Record<string, string> = { ar: 'آمنة يوسف', ur: 'آمنہ یوسف' };
+    const payload = freeTrial({ name: names[lang] || 'Amina Yusuf' }, { event_source_url: `${ORIGIN}/${lang}#book-trial`, landing_page: `${ORIGIN}/${lang}?utm_source=facebook` });
+    const result = await call(t.handle, post(payload, { Referer: `${ORIGIN}/${lang}` }));
+    expect(result.status).toBe(200);
+    expect(t.store.leads).toHaveLength(1);
+    expect(t.store.leads[0].full_name).toBe(names[lang] || 'Amina Yusuf');
+    expect(t.metaCalls).toHaveLength(1);
+    expect(JSON.parse(String(t.metaCalls[0].init?.body)).data[0].event_source_url).toBe(`${ORIGIN}/${lang}#book-trial`);
   });
 });
