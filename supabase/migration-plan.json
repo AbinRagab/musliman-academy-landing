@@ -198,6 +198,12 @@
       "phase": "migration",
       "sha256": "52f8b5f08aee1480eb0d4d130df501f9a0050b7726b2cd751176854922c11f1f",
       "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261220100000_protect_privileged_accounts.sql",
+      "phase": "migration",
+      "sha256": "3cabb5f4d3532d335a9acffeda63dfcaeeb4f9adefcc352983fa72630015e55c",
+      "transaction": true
     }
   ]
 }

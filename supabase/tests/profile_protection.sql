@@ -89,9 +89,9 @@ select tests.expect_denied('student cannot escalate through a security definer R
   $$select public.tests_escalate_via_rpc('super_admin')$$);
 select tests.expect_value('student cannot update another user''s profile (no rows)',
   $$with changed as (update public.profiles set full_name = 'Hacked' where id = 'a1000000-0000-4000-8000-000000000008' returning 1) select count(*)::text from changed$$, '0');
-select tests.expect_value('student cannot delete another user''s profile (no rows)',
-  $$with gone as (delete from public.profiles where id = 'a1000000-0000-4000-8000-000000000008' returning 1) select count(*)::text from gone$$, '0');
-select tests.expect_denied('student cannot create a profile', 'Only active administrators|row-level security',
+select tests.expect_denied('student cannot delete another user''s profile', 'permission denied for table profiles',
+  $$delete from public.profiles where id = 'a1000000-0000-4000-8000-000000000008'$$);
+select tests.expect_denied('student cannot create a profile', 'permission denied for table profiles',
   $$insert into public.profiles (id, full_name, email, role) values ('a1000000-0000-4000-8000-0000000000fd', 'x', 'x@test.local', 'admin')$$);
 -- Legitimate self-service edits still work.
 select tests.expect_ok('student can update allowed profile fields',
@@ -153,7 +153,7 @@ select tests.expect_denied('admin cannot suspend a super_admin account', 'Only a
   $$update public.profiles set status = 'suspended' where id = 'a1000000-0000-4000-8000-000000000001'$$);
 select tests.expect_denied('admin cannot demote a super_admin account', 'Only a Super Admin',
   $$update public.profiles set role = 'admin' where id = 'a1000000-0000-4000-8000-000000000001'$$);
-select tests.expect_denied('admin cannot create a super_admin profile', 'Only a Super Admin',
+select tests.expect_denied('admin cannot create a super_admin profile', 'permission denied for table profiles',
   $$insert into public.profiles (id, full_name, email, role) values ('a1000000-0000-4000-8000-0000000000fc', 'x', 'x2@test.local', 'super_admin')$$);
 select tests.expect_denied('admin cannot change profile ids', 'Profile ids cannot be changed',
   $$update public.profiles set id = 'a1000000-0000-4000-8000-0000000000fe' where id = 'a1000000-0000-4000-8000-000000000009'$$);
@@ -165,8 +165,9 @@ update public.profiles set role = 'student', status = 'active', email = 'student
   where id = 'a1000000-0000-4000-8000-000000000007';
 
 select tests.login('a1000000-0000-4000-8000-00000000000b'); -- inactive admin
-select tests.expect_denied('inactive admin cannot change another user''s role', 'Only active administrators',
-  $$update public.profiles set role = 'teacher' where id = 'a1000000-0000-4000-8000-000000000007'$$);
+-- Since 20261220100000 an inactive account has no role-based policy rights at all.
+select tests.expect_value('inactive admin cannot change another user''s role (no rows)',
+  $$with changed as (update public.profiles set role = 'teacher' where id = 'a1000000-0000-4000-8000-000000000007' returning 1) select count(*)::text from changed$$, '0');
 select tests.expect_denied('inactive admin cannot reactivate self', 'Only active administrators',
   $$update public.profiles set status = 'active' where id = auth.uid()$$);
 reset role; select tests.logout();
