@@ -128,6 +128,12 @@
       "transaction": true
     },
     {
+      "file": "supabase/migrations/20261028100000_protect_profile_privileged_fields.sql",
+      "phase": "migration",
+      "sha256": "8b782d484e5b03a600b3e0f74884270b3b7e92ed0acb93d4aa0a0e8051e9c42d",
+      "transaction": true
+    },
+    {
       "file": "supabase/migrations/20261105120000_lead_sheet_outbox.sql",
       "phase": "migration",
       "sha256": "0df04695f0823adb4ee43e3e492dddfb57d94a11a2d66aa922065fb05b18428e",
