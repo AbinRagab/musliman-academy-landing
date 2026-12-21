@@ -11,6 +11,10 @@
 //   LOCAL_SUPABASE_SERVICE_ROLE_KEY=... CAPTURE_DIR=../academy-ops-local/captured-emails \
 //   node scripts/test-academy-operations.mjs
 //
+// submit-lead accepts only approved origins: serve the functions with
+// LEAD_ENVIRONMENT=local and LEAD_ALLOWED_ORIGINS including LEAD_TEST_ORIGIN
+// (default http://localhost), as a local browser form would send it.
+//
 // Functions must be served with ACADEMY_EMAIL_DELIVERY=enabled and
 // EMAIL_PROVIDER_URL pointing at the capture server. The service role is used
 // only to create the test accounts and fixtures, as an administrator would.
@@ -68,10 +72,12 @@ async function signIn(address) {
   return client;
 }
 
+const leadOrigin = process.env.LEAD_TEST_ORIGIN || 'http://localhost';
+
 async function callFunction(name, body, token = anonKey) {
   const response = await fetch(`${url}/functions/v1/${name}`, {
     method: 'POST',
-    headers: { apikey: anonKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    headers: { apikey: anonKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(name === 'submit-lead' ? { Origin: leadOrigin } : {}) },
     body: JSON.stringify(body),
   });
   return { status: response.status, json: await response.json().catch(() => ({})) };
