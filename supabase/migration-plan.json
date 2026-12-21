@@ -128,6 +128,12 @@
       "transaction": true
     },
     {
+      "file": "supabase/migrations/20261105120000_lead_sheet_outbox.sql",
+      "phase": "migration",
+      "sha256": "0df04695f0823adb4ee43e3e492dddfb57d94a11a2d66aa922065fb05b18428e",
+      "transaction": true
+    },
+    {
       "file": "supabase/migrations/20261201085000_academy_production_baseline.sql",
       "phase": "migration",
       "sha256": "65a1f8e7ea6f4902c7c44d9b2edac37b2f43aab6668bada304a3400ceb6616ab",
