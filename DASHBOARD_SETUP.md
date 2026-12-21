@@ -134,7 +134,14 @@ npx supabase functions deploy send-test-notification
 npx supabase functions deploy notification-provider-status
 ```
 
-**Do not deploy `submit-lead` from this branch to production.** Production runs the hardened `submit-lead` v10, built from commit `f7cd8f8` on `security/submit-lead-hardening` (deployed 2026-11-03). The copy in this repository is the older version; deploying it would undo that hardening. Change `submit-lead` only through that branch.
+**`submit-lead`** is the hardened version (validation, idempotency, approved origins, production-only integrations). It writes through `submit_website_lead()` from migration `20261105120000_lead_sheet_outbox.sql`, so apply that migration first. Set its secrets **before** deploying, or every submission is refused:
+
+| Secret | Value |
+|---|---|
+| `LEAD_ALLOWED_ORIGINS` | Exact origins that may submit, comma-separated, https only (`http://localhost`/`127.0.0.1` allowed outside production). Missing or invalid: every submission gets a 500. Production: `https://www.muslimanacademy.com,https://muslimanacademy.com` |
+| `LEAD_ENVIRONMENT` | `production`, `staging` or `local`. Meta CAPI and the Sheet relay run only in `production`; unset turns both off |
+
+Deploy it only as part of a reviewed release, and check an unapproved origin gets 403 afterwards.
 
 Callers: `process-scheduled-notifications` and `send-notification` accept only the project's service role or secret key (a scheduler, `pg_net`, or another function); the anon key and user sessions get 403. Projects with the new API keys give functions an `sb_secret_` key, while a scheduler may hold the legacy service-role JWT: the secret keys are compared directly, and a JWT claiming `service_role` is accepted only after Auth confirms it. `teacher-compliance-check` accepts the service role key or an active `super_admin`, `admin` or `academic_manager` session. `send-notification` takes the recipient only from database records (the recipient's profile, or for a student class message that class's student record), never from the event payload.
 
@@ -307,7 +314,8 @@ npm run email:capture -- --port 8787 --out ../<folder>/captured-emails --mailpit
 #   in the local project folder: copy supabase/functions there, then
 #   npx supabase functions serve --env-file functions.env
 #   (EMAIL_API_KEY=local, EMAIL_FROM="Musliman Academy <academy@localhost.test>",
-#    EMAIL_PROVIDER_URL=http://host.docker.internal:8787/emails, ACADEMY_EMAIL_DELIVERY=enabled)
+#    EMAIL_PROVIDER_URL=http://host.docker.internal:8787/emails, ACADEMY_EMAIL_DELIVERY=enabled,
+#    LEAD_ENVIRONMENT=local, LEAD_ALLOWED_ORIGINS=http://localhost)
 LOCAL_SUPABASE_URL=http://127.0.0.1:54321 LOCAL_SUPABASE_ANON_KEY=<local> LOCAL_SUPABASE_SERVICE_ROLE_KEY=<local> \
   CAPTURE_DIR=../<folder>/captured-emails npm run test:academy-e2e
 ```
@@ -327,7 +335,7 @@ This branch ships without Teacher Training. If Teacher Training is merged later:
 1. Back up, or confirm point-in-time recovery. Apply the eight migrations in order (`20261201090000` runs in its own session; the replay tool shows the mode). They need only what is already on origin/main. `20261201085000` adds production's package ledger objects only where they are missing, and `20261201150000` keeps production's behaviour on top of Academy (see Production compatibility).
 2. Read the notices of the `do $$` blocks: if `free_trials_one_conversion_per_lead` or `payment_session_usage_one_active_per_class` were skipped, clean the duplicates listed by `select public.academy_reconciliation_report();` and create the index by rerunning that block.
 3. Deploy the dashboard build together with the migrations (teacher actions and the CRM call the new RPCs; the older `reschedule_class_occurrence`/`cancel_class_occurrence` keep working and delegate to the new ones).
-4. Deploy `process-scheduled-notifications`, `send-notification` and `create-user` (never `submit-lead`; see Edge Functions). Set the secrets with `ACADEMY_EMAIL_DELIVERY` unset (off), then schedule the worker.
+4. Deploy `process-scheduled-notifications`, `send-notification` and `create-user` (`submit-lead` only with its secrets and migration; see Edge Functions). Set the secrets with `ACADEMY_EMAIL_DELIVERY` unset (off), then schedule the worker.
 5. Choose the business settings and enter teacher rates with effective dates (legacy `teachers.hourly_rate` values are listed in Data Review; they are not used automatically because their currency and dates are unknown).
 6. Review Data Review: legacy trials without a calendar session, unlinked trial-like classes, duplicate students per lead, superseded "rescheduled" occurrences, unknown time zones.
 7. Verify with real accounts, test email in `allowlist` mode as above, review the backlog, apply the resend policy Ahmed chose, and only then consider `enabled`.

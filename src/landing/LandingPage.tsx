@@ -12,6 +12,7 @@ import { trackGtmGenerateLead } from './services/googleTagManager';
 import { captureMarketingAttribution, getMarketingAttribution } from './services/marketingAttribution';
 import { getMetaLeadTrackingData, trackMetaEvent, trackWhatsAppContact } from './services/metaPixel';
 import { submitWebsiteLeadToCrm } from './services/websiteLeadService';
+import { GoogleSheetBackupDisabledError, sendGoogleSheetBackup } from './services/googleSheetBackup';
 import { applyPageSeo } from './seo';
 import {
   bookingProgramOptions,
@@ -56,7 +57,6 @@ type DecorationItem =
 type BookingLeadData = LandingBookingLeadData;
 
 // TODO: move this URL to an environment variable before production if needed.
-const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwJ0VhS9N31RZtRt37NIj8MQHp66luS_1qMInzfv4wagELRjc3w6daWeVRX0CXOIOXx/exec';
 const WHATSAPP_NUMBER = '+0201038331058';
 let marketingAttributionCaptured = false;
 const faqSocialLinks: Array<{ name: string; url: string; className: string; icon: IconType }> = [
@@ -790,21 +790,14 @@ function BookingSection({ activeBookingType, onBookingTypeChange, requestedProgr
         ...marketingAttribution,
         ...(metaLeadTrackingData || {}),
       }),
-      fetch(GOOGLE_SCRIPT_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: {
-          'Content-Type': 'text/plain;charset=utf-8',
-        },
-        body: JSON.stringify(leadData),
-      }),
+      sendGoogleSheetBackup(leadData),
     ]);
 
     if (import.meta.env.DEV && crmResult.status === 'rejected') {
-      console.warn('Website CRM lead submission failed; Google Sheet fallback was attempted:', crmResult.reason);
+      console.warn('Website CRM lead submission failed:', crmResult.reason);
     }
 
-    if (import.meta.env.DEV && sheetResult.status === 'rejected') {
+    if (import.meta.env.DEV && sheetResult.status === 'rejected' && !(sheetResult.reason instanceof GoogleSheetBackupDisabledError)) {
       console.warn('Google Sheet backup submission failed:', sheetResult.reason);
     }
 
