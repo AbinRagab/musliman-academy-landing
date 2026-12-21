@@ -166,7 +166,7 @@ select tests.expect_value('suspended admin cannot change another user''s role (n
 select tests.expect_value('suspended admin cannot edit another user''s details (no rows)',
   $$with changed as (update public.profiles set full_name = 'Renamed' where id = 'c1000000-0000-4000-8000-00000000000a' returning 1) select count(*)::text from changed$$, '0');
 select tests.expect_denied('suspended admin cannot use set_account_access', 'Account not found or not permitted',
-  $$select public.set_account_access('c1000000-0000-4000-8000-00000000000a', p_status => 'inactive', p_reason => 'x')$$);
+  $$select public.set_account_access('c1000000-0000-4000-8000-00000000000a', p_status => 'inactive', p_reason => 'Suspended admin attempt')$$);
 select tests.expect_denied('suspended admin cannot reactivate self', 'Only active administrators',
   $$update public.profiles set status = 'active' where id = auth.uid()$$);
 select tests.expect_value('suspended admin cannot read the audit trail', $$select count(*)::text from public.account_security_events$$, '0');
@@ -190,11 +190,11 @@ reset role; select tests.logout();
 
 select tests.login('c1000000-0000-4000-8000-000000000003'); -- admin
 select tests.expect_denied('admin cannot grant Super Admin through set_account_access', 'Only a Super Admin',
-  $$select public.set_account_access('c1000000-0000-4000-8000-00000000000c', p_role => 'super_admin')$$);
+  $$select public.set_account_access('c1000000-0000-4000-8000-00000000000c', p_role => 'super_admin', p_reason => 'Promote to owner role')$$);
 select tests.expect_denied('admin cannot promote self to Super Admin', 'Only a Super Admin',
   $$update public.profiles set role = 'super_admin' where id = auth.uid()$$);
 select tests.expect_denied('admin cannot demote a Super Admin', 'Only a Super Admin',
-  $$select public.set_account_access('c1000000-0000-4000-8000-000000000001', p_role => 'admin')$$);
+  $$select public.set_account_access('c1000000-0000-4000-8000-000000000001', p_role => 'admin', p_reason => 'Demote the owner account')$$);
 select tests.expect_denied('admin cannot suspend a Super Admin', 'Only a Super Admin',
   $$update public.profiles set status = 'suspended' where id = 'c1000000-0000-4000-8000-000000000002'$$);
 select tests.expect_denied('admin cannot create a profile (no re-creating a removed account with another role)', 'permission denied for table profiles',
@@ -203,7 +203,7 @@ reset role; select tests.logout();
 
 select tests.login('c1000000-0000-4000-8000-000000000009'); -- teacher
 select tests.expect_denied('teacher cannot promote self through set_account_access', 'Only active administrators',
-  $$select public.set_account_access(auth.uid(), p_role => 'admin', p_reason => 'self')$$);
+  $$select public.set_account_access(auth.uid(), p_role => 'admin', p_reason => 'Self promotion attempt')$$);
 select tests.expect_value('teacher cannot change another account (no rows)',
   $$with changed as (update public.profiles set role = 'admin' where id = 'c1000000-0000-4000-8000-00000000000a' returning 1) select count(*)::text from changed$$, '0');
 reset role; select tests.logout();
@@ -220,13 +220,18 @@ reset role; select tests.logout();
 select tests.login('c1000000-0000-4000-8000-000000000003'); -- admin
 select tests.expect_ok('admin deactivates a learner account with a reason',
   $$select public.set_account_access('c1000000-0000-4000-8000-00000000000a', p_status => 'inactive', p_reason => 'Family paused lessons')$$);
-select tests.expect_ok('admin changes a role directly (accountsService.updateUserRole)',
-  $$update public.profiles set role = 'admissions' where id = 'c1000000-0000-4000-8000-000000000008'$$);
-select tests.expect_ok('admin deactivates and reactivates a teacher (updateTeacherStatus)',
-  $$update public.profiles set status = 'inactive' where id = 'c1000000-0000-4000-8000-000000000009';
-    update public.profiles set status = 'active' where id = 'c1000000-0000-4000-8000-000000000009'$$);
-select tests.expect_ok('admin activates a pending account',
-  $$update public.profiles set status = 'active' where id = 'c1000000-0000-4000-8000-000000000007'$$);
+-- 20261221100000: API callers must give a reason; direct role or status updates are refused.
+select tests.expect_denied('admin cannot change a role directly without a reason', 'A reason of at least 10 characters',
+  $$update public.profiles set role = 'admissions' where id = 'c1000000-0000-4000-8000-000000000008'$$, array['22023']);
+select tests.expect_denied('admin cannot change a status directly without a reason', 'A reason of at least 10 characters',
+  $$update public.profiles set status = 'inactive' where id = 'c1000000-0000-4000-8000-000000000009'$$, array['22023']);
+select tests.expect_ok('admin changes a role with a reason (accountsService.updateUserRole)',
+  $$select public.set_account_access('c1000000-0000-4000-8000-000000000008', p_role => 'admissions', p_reason => 'Moved to the admissions team')$$);
+select tests.expect_ok('admin deactivates and reactivates a teacher with reasons',
+  $$select public.set_account_access('c1000000-0000-4000-8000-000000000009', p_status => 'inactive', p_reason => 'Teacher on extended leave');
+    select public.set_account_access('c1000000-0000-4000-8000-000000000009', p_status => 'active', p_reason => 'Teacher back from leave')$$);
+select tests.expect_ok('admin activates a pending account with a reason',
+  $$select public.set_account_access('c1000000-0000-4000-8000-000000000007', p_status => 'active', p_reason => 'Onboarding checks complete')$$);
 select tests.expect_ok('admin edits own phone without an audit entry', $$update public.profiles set phone = '+201000000003' where id = auth.uid()$$);
 reset role; select tests.logout();
 
@@ -235,9 +240,9 @@ select tests.expect_value('reasoned deactivation audited with actor, target, old
            actor_profile_id || '|' || actor_full_name || '|' || actor_role || '|' || actor_context || '|' || reason
     from public.account_security_events where target_profile_id = 'c1000000-0000-4000-8000-00000000000a' order by id desc limit 1$$,
   'status_changed|status|active>inactive|student>student|c1000000-0000-4000-8000-000000000003|Admin|admin|authenticated|Family paused lessons');
-select tests.expect_value('direct role change audited without a reason',
+select tests.expect_value('role change audited with its reason',
   $$select action || '|' || old_role || '>' || new_role || '|' || coalesce(reason, 'no reason') from public.account_security_events
-    where target_profile_id = 'c1000000-0000-4000-8000-000000000008' order by id desc limit 1$$, 'role_changed|academic_manager>admissions|no reason');
+    where target_profile_id = 'c1000000-0000-4000-8000-000000000008' order by id desc limit 1$$, 'role_changed|academic_manager>admissions|Moved to the admissions team');
 select tests.expect_value('teacher deactivation and reactivation both audited',
   $$select string_agg(old_status || '>' || new_status, ',' order by id) from public.account_security_events
     where target_profile_id = 'c1000000-0000-4000-8000-000000000009' and action = 'status_changed'$$, 'active>inactive,inactive>active');
@@ -275,6 +280,9 @@ select tests.expect_denied('all Super Admins cannot be suspended in one statemen
   $$update public.profiles set status = 'suspended' where role = 'super_admin'$$);
 reset role; select tests.logout();
 select tests.login('c1000000-0000-4000-8000-000000000001'); -- Super One
+-- These direct updates carry a reason (as set_account_access would set it), so the
+-- invariant itself is what is tested.
+select set_config('app.account_change_reason', 'Invariant test with a reason', true);
 -- A Super Admin doing the same is stopped even earlier: once their own row is suspended
 -- mid-statement, the 20261028100000 trigger no longer treats them as an active admin.
 select tests.expect_denied('a Super Admin cannot suspend all Super Admins in one statement', 'At least one active Super Admin must remain|Only active administrators',
@@ -288,8 +296,9 @@ select tests.expect_denied('the last active Super Admin cannot demote self', 'At
 select tests.expect_denied('the last active Super Admin cannot suspend self', 'At least one active Super Admin must remain',
   $$update public.profiles set status = 'suspended' where id = auth.uid()$$);
 select tests.expect_denied('the last active Super Admin cannot deactivate self', 'At least one active Super Admin must remain',
-  $$select public.set_account_access(auth.uid(), p_status => 'inactive', p_reason => 'leaving')$$);
+  $$select public.set_account_access(auth.uid(), p_status => 'inactive', p_reason => 'Leaving the academy')$$);
 reset role; select tests.logout();
+select set_config('app.account_change_reason', '', true);
 
 -- Every other path is refused too, at the end of the statement.
 select tests.login_as('service_role');

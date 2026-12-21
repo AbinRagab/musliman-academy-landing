@@ -138,6 +138,7 @@ reset role; select tests.logout();
 ------------------------------------------------------------------------------
 
 select tests.login('a1000000-0000-4000-8000-000000000002'); -- admin
+select set_config('app.account_change_reason', 'Privilege rule test with a reason', true); -- 20261221100000 requires reasons from API callers
 select tests.expect_ok('admin can change a user''s role and status',
   $$update public.profiles set role = 'teacher', status = 'suspended' where id = 'a1000000-0000-4000-8000-000000000007'$$);
 select tests.expect_ok('admin can correct a user''s email',
@@ -158,6 +159,7 @@ select tests.expect_denied('admin cannot create a super_admin profile', 'permiss
 select tests.expect_denied('admin cannot change profile ids', 'Profile ids cannot be changed',
   $$update public.profiles set id = 'a1000000-0000-4000-8000-0000000000fe' where id = 'a1000000-0000-4000-8000-000000000009'$$);
 reset role; select tests.logout();
+select set_config('app.account_change_reason', '', true);
 select tests.expect_value('admin changes were saved',
   $$select role || '|' || status || '|' || email from public.profiles where id = 'a1000000-0000-4000-8000-000000000007'$$,
   'teacher|suspended|student-new@test.local');
@@ -173,12 +175,14 @@ select tests.expect_denied('inactive admin cannot reactivate self', 'Only active
 reset role; select tests.logout();
 
 select tests.login('a1000000-0000-4000-8000-000000000001'); -- super admin
+select set_config('app.account_change_reason', 'Privilege rule test with a reason', true); -- 20261221100000 requires reasons from API callers
 select tests.expect_ok('super admin can grant and revoke super_admin',
   $$update public.profiles set role = 'super_admin' where id = 'a1000000-0000-4000-8000-000000000002';
     update public.profiles set role = 'admin' where id = 'a1000000-0000-4000-8000-000000000002'$$);
 select tests.expect_ok('super admin can edit own non-protected fields',
   $$update public.profiles set phone = '+201222222222' where id = auth.uid()$$);
 reset role; select tests.logout();
+select set_config('app.account_change_reason', '', true);
 
 ------------------------------------------------------------------------------
 -- Trusted contexts keep working

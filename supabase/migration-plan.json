@@ -204,6 +204,12 @@
       "phase": "migration",
       "sha256": "3cabb5f4d3532d335a9acffeda63dfcaeeb4f9adefcc352983fa72630015e55c",
       "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261221100000_enforce_account_status_and_reasons.sql",
+      "phase": "migration",
+      "sha256": "3e27b064f50a372836fffa708c962f70f7ed959f2c4f9abfcc09c91c8fd75b65",
+      "transaction": true
     }
   ]
 }

@@ -25,6 +25,7 @@ import {
   type CreateAccountPayload,
   type ProfileRow,
 } from '../services/accountsService';
+import { ACCOUNT_REASON_MIN_LENGTH, isMeaningfulAccountReason } from '../services/accountReason';
 
 type PermissionRow = {
   permission: string;
@@ -202,6 +203,11 @@ export default function AccountsRolesPage() {
   const [viewProfile, setViewProfile] = useState<ProfileRow | null>(null);
   const [roleProfile, setRoleProfile] = useState<ProfileRow | null>(null);
   const [selectedRole, setSelectedRole] = useState<CreateAccountPayload['role']>('teacher');
+  // Role and status changes need a reason, recorded in the account security log.
+  const [statusProfile, setStatusProfile] = useState<ProfileRow | null>(null);
+  const [changeReason, setChangeReason] = useState('');
+  const [reasonError, setReasonError] = useState('');
+  const [savingAccess, setSavingAccess] = useState(false);
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false);
 
   async function loadProfiles() {
@@ -258,8 +264,14 @@ export default function AccountsRolesPage() {
           onChangeRole={() => {
               setRoleProfile(row);
               setSelectedRole(row.role === 'super_admin' ? 'admin' : row.role as CreateAccountPayload['role']);
+              setChangeReason('');
+              setReasonError('');
           }}
-          onToggleStatus={() => handleStatusChange(row)}
+          onToggleStatus={() => {
+            setStatusProfile(row);
+            setChangeReason('');
+            setReasonError('');
+          }}
           onResetPassword={() => handleResetPassword(row)}
         />
       ),
@@ -330,32 +342,69 @@ export default function AccountsRolesPage() {
     }
   }
 
-  async function handleStatusChange(profile: ProfileRow) {
-    const nextStatus: AccountStatus = profile.status === 'active' ? 'inactive' : 'active';
+  function reasonIsValid() {
+    if (isMeaningfulAccountReason(changeReason)) {
+      setReasonError('');
+      return true;
+    }
+    setReasonError(t('Enter a reason of at least {{count}} characters that explains the change.', { count: ACCOUNT_REASON_MIN_LENGTH }));
+    return false;
+  }
+
+  async function handleStatusChange() {
+    if (!statusProfile || savingAccess || !reasonIsValid()) {
+      return;
+    }
+    const nextStatus: AccountStatus = statusProfile.status === 'active' ? 'inactive' : 'active';
+    setSavingAccess(true);
 
     try {
-      const updatedProfile = await updateUserStatus(profile.id, nextStatus);
+      const updatedProfile = await updateUserStatus(statusProfile.id, nextStatus, changeReason);
       setProfiles((current) => current.map((row) => (row.id === updatedProfile.id ? updatedProfile : row)));
+      setStatusProfile(null);
       setToast({ type: 'success', message: t(nextStatus === 'active' ? 'Account activated successfully.' : 'Account deactivated successfully.') });
     } catch (statusError) {
       setToast({ type: 'error', message: statusError instanceof Error ? statusError.message : t('Unable to update status.') });
+    } finally {
+      setSavingAccess(false);
     }
   }
 
   async function handleRoleChange() {
-    if (!roleProfile) {
+    if (!roleProfile || savingAccess || !reasonIsValid()) {
       return;
     }
+    setSavingAccess(true);
 
     try {
-      const updatedProfile = await updateUserRole(roleProfile.id, selectedRole);
+      const updatedProfile = await updateUserRole(roleProfile.id, selectedRole, changeReason);
       setProfiles((current) => current.map((row) => (row.id === updatedProfile.id ? updatedProfile : row)));
       setRoleProfile(null);
       setToast({ type: 'success', message: t('Role updated successfully.') });
     } catch (roleError) {
       setToast({ type: 'error', message: roleError instanceof Error ? roleError.message : t('Unable to update role.') });
+    } finally {
+      setSavingAccess(false);
     }
   }
+
+  const reasonField = (
+    <label>
+      <span id="account-change-reason-label">{t('Reason for this change')}</span>
+      <textarea
+        aria-labelledby="account-change-reason-label"
+        value={changeReason}
+        rows={3}
+        required
+        minLength={ACCOUNT_REASON_MIN_LENGTH}
+        aria-invalid={Boolean(reasonError)}
+        aria-describedby="account-change-reason-help"
+        onChange={(event) => setChangeReason(event.target.value)}
+      />
+      <small id="account-change-reason-help">{t('Required. Saved in the account security log with your name.')}</small>
+      {reasonError && <span className="dashboard-inline-error" role="alert">{reasonError}</span>}
+    </label>
+  );
 
   async function handleResetPassword(profile: ProfileRow) {
     if (!supabase) {
@@ -602,9 +651,39 @@ export default function AccountsRolesPage() {
                   ))}
                 </select>
               </label>
+              {reasonField}
               <div className="dashboard-form-actions">
-                <ActionButton onClick={handleRoleChange}><DashboardText>Save Role</DashboardText></ActionButton>
+                <ActionButton onClick={handleRoleChange} disabled={savingAccess}><DashboardText>Save Role</DashboardText></ActionButton>
                 <ActionButton variant="secondary" onClick={() => setRoleProfile(null)}><DashboardText>Cancel</DashboardText></ActionButton>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {statusProfile && (
+        <div className="dashboard-modal" role="dialog" aria-modal="true"
+          aria-label={t(statusProfile.status === 'active' ? 'Deactivate {{name}}' : 'Activate {{name}}', { name: statusProfile.full_name })}>
+          <div className="dashboard-modal__panel dashboard-modal__panel--small">
+            <div className="dashboard-card__header">
+              <div>
+                <h2>{t(statusProfile.status === 'active' ? 'Deactivate Account' : 'Activate Account')}</h2>
+                <p>{statusProfile.full_name}</p>
+              </div>
+              <button type="button" className="dashboard-icon-button" aria-label={t('Close')} onClick={() => setStatusProfile(null)}>
+                <Icon name="x" />
+              </button>
+            </div>
+            <div className="dashboard-form">
+              <p>{t(statusProfile.status === 'active'
+                ? 'The account is signed out and loses access immediately. Records are kept.'
+                : 'The account can sign in again with its current role.')}</p>
+              {reasonField}
+              <div className="dashboard-form-actions">
+                <ActionButton variant={statusProfile.status === 'active' ? 'danger' : 'copper'} onClick={handleStatusChange} disabled={savingAccess}>
+                  {t(statusProfile.status === 'active' ? 'Deactivate Account' : 'Activate Account')}
+                </ActionButton>
+                <ActionButton variant="secondary" onClick={() => setStatusProfile(null)}><DashboardText>Cancel</DashboardText></ActionButton>
               </div>
             </div>
           </div>

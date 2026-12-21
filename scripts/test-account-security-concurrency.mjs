@@ -43,7 +43,9 @@ function session(text, delayMs = 0) {
   });
 }
 
-const asUser = (id) => `select set_config('request.jwt.claims', '{"sub":"${id}","role":"authenticated"}', true);\nset local role authenticated;\n`;
+// API callers must give a reason for role and status changes (migration 20261221100000);
+// set_account_access sets this itself, direct updates need it in the transaction.
+const asUser = (id) => `select set_config('request.jwt.claims', '{"sub":"${id}","role":"authenticated"}', true);\nselect set_config('app.account_change_reason', 'Concurrency test with a reason', true);\nset local role authenticated;\n`;
 const asService = `select set_config('request.jwt.claims', '{"role":"service_role"}', true);\nset local role service_role;\n`;
 const activeSuperAdmins = () => Number(sql(`select count(*) from public.profiles where role = 'super_admin' and status = 'active';`));
 const raceAuditRows = () => Number(sql(`select count(*) from public.account_security_events where target_profile_id in ('${R1}', '${R2}') and action <> 'account_created';`));

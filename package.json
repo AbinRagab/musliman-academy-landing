@@ -25,6 +25,7 @@
     "test:timetable-api": "node scripts/test-timetable-booking.mjs",
     "test:timetable-browser": "node scripts/test-timetable-browser.mjs",
     "test:teacher-onboarding-browser": "node scripts/test-teacher-onboarding-browser.mjs",
+    "test:account-access-browser": "node scripts/test-account-access-browser.mjs",
     "email:capture": "node scripts/local-email-capture.mjs"
   },
   "dependencies": {

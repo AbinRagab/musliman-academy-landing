@@ -781,24 +781,24 @@ export async function updateStudentLevel(studentId: string, level: string, note?
   return data;
 }
 
+// One transaction (deactivate_student_account, migration 20261221100000): the learner
+// record and its account are deactivated together, with the reason recorded.
 export async function deactivateStudent(studentId: string, reason: string) {
   const client = requireSupabase();
-  const { data, error } = await client
-    .from('students')
-    .update({ status: 'inactive', schedule_notes: `Deactivation reason: ${reason}` })
-    .eq('id', studentId)
-    .select('id, profile_id')
-    .single();
+  const { data, error } = await client.rpc('deactivate_student_account', {
+    p_student_id: studentId,
+    p_reason: reason.trim(),
+  });
 
   if (error) {
     throw error;
   }
 
-  if (data.profile_id) {
-    await client.from('profiles').update({ status: 'inactive' }).eq('id', data.profile_id);
+  if (!data) {
+    throw new Error('The student was not updated.');
   }
 
-  return data;
+  return data as { id: string; profile_id: string | null };
 }
 
 export async function fetchStudentAttendanceRecords(studentId: string) {
