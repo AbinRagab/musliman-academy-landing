@@ -9,9 +9,10 @@ import StatusBadge from '../components/StatusBadge';
 import { ComposeMessageModal, StudentModal, StudentPageHeader, StudentStatCard } from '../components/student/StudentPortalComponents';
 import { sendStudentMessage } from '../services/studentMessagesService';
 import { fetchStudentDashboardData, openExternalLink, type StudentTrial } from '../services/studentService';
-import { DashboardText } from '../i18n/DashboardLanguageProvider';
+import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 export default function StudentFreeTrial() {
+  const { t } = useDashboardLanguage();
   const navigate = useNavigate();
   const [trial, setTrial] = useState<StudentTrial | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -120,7 +121,7 @@ export default function StudentFreeTrial() {
         {isEnrolled && (
           <SectionCard title="Enrollment Active" subtitle="You are now enrolled">
             <div className="student-info-grid">
-              <span><DashboardText>Start date</DashboardText> <strong>{trial.enrollmentDate || 'Confirmed by academy'}</strong></span>
+              <span><DashboardText>Start date</DashboardText> <strong>{trial.enrollmentDate || t('Confirmed by academy')}</strong></span>
               <span><DashboardText>Current program</DashboardText> <strong>{trial.program}</strong></span>
               <span><DashboardText>Level</DashboardText> <strong><DashboardText>{trial.recommendedLevel}</DashboardText></strong></span>
               <span><DashboardText>Teacher</DashboardText> <strong>{trial.teacher}</strong></span>

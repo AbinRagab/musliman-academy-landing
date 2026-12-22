@@ -24,6 +24,7 @@ import {
 } from '../services/teacherDashboardService';
 import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { ProgramName } from '../i18n/CatalogText';
+import LtrText from '../components/ui/LtrText';
 
 function getScheduledStartAt(time: string) {
   const normalized = time.replace(/^Today\s+/i, '').trim();
@@ -43,7 +44,7 @@ function EvaluationModal({ evaluation, onClose, onSubmit }: { evaluation: Evalua
             <h2>{evaluation.student}</h2>
             <p>{evaluation.program} - {evaluation.relatedClass}</p>
           </div>
-          <button type="button" className="dashboard-icon-button" aria-label="Close evaluation" onClick={onClose}>
+          <button type="button" className="dashboard-icon-button" aria-label={t('Close evaluation')} onClick={onClose}>
             <Icon name="x" />
           </button>
         </div>
@@ -87,7 +88,7 @@ function ClassReportModal({ classItem, onClose, onSubmit }: { classItem: Teacher
             <h2><DashboardText>Add Class Report</DashboardText></h2>
             <p>{classItem.student} - {classItem.program}</p>
           </div>
-          <button type="button" className="dashboard-icon-button" aria-label="Close report" onClick={onClose}>
+          <button type="button" className="dashboard-icon-button" aria-label={t('Close report')} onClick={onClose}>
             <Icon name="x" />
           </button>
         </div>
@@ -107,12 +108,13 @@ function ClassReportModal({ classItem, onClose, onSubmit }: { classItem: Teacher
 }
 
 function TeacherClassDetailsModal({ classItem, onClose }: { classItem: TeacherClass; onClose: () => void }) {
+  const { t } = useDashboardLanguage();
   return (
     <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label={`Class details for ${classItem.student}`}>
       <div className="dashboard-modal__panel">
         <div className="dashboard-card__header">
           <div><h2><DashboardText>Class Details</DashboardText></h2><p>{classItem.student} - {classItem.program}</p></div>
-          <button type="button" className="dashboard-icon-button" aria-label="Close class details" onClick={onClose}><Icon name="x" /></button>
+          <button type="button" className="dashboard-icon-button" aria-label={t('Close class details')} onClick={onClose}><Icon name="x" /></button>
         </div>
         <div className="student-info-grid">
           <span><DashboardText>Time</DashboardText> <strong>{classItem.time}</strong></span>
@@ -120,7 +122,7 @@ function TeacherClassDetailsModal({ classItem, onClose }: { classItem: TeacherCl
           <span><DashboardText>Platform</DashboardText> <strong>{classItem.platform}</strong></span>
           <span><DashboardText>Attendance</DashboardText> <strong>{classItem.attendanceStatus}</strong></span>
           <span><DashboardText>Report</DashboardText> <strong>{classItem.reportStatus}</strong></span>
-          <span><DashboardText>Meeting link</DashboardText> <strong>{classItem.meetingLink || 'No meeting link recorded'}</strong></span>
+          <span><DashboardText>Meeting link</DashboardText> <strong>{classItem.meetingLink || t('No meeting link recorded')}</strong></span>
         </div>
       </div>
     </div>
@@ -128,12 +130,13 @@ function TeacherClassDetailsModal({ classItem, onClose }: { classItem: TeacherCl
 }
 
 function TeacherEvaluationDetailsModal({ evaluation, onClose }: { evaluation: EvaluationRow; onClose: () => void }) {
+  const { t } = useDashboardLanguage();
   return (
     <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label={`Evaluation details for ${evaluation.student}`}>
       <div className="dashboard-modal__panel">
         <div className="dashboard-card__header">
           <div><h2><DashboardText>Evaluation Details</DashboardText></h2><p>{evaluation.student} - {evaluation.program}</p></div>
-          <button type="button" className="dashboard-icon-button" aria-label="Close evaluation details" onClick={onClose}><Icon name="x" /></button>
+          <button type="button" className="dashboard-icon-button" aria-label={t('Close evaluation details')} onClick={onClose}><Icon name="x" /></button>
         </div>
         <div className="student-info-grid">
           <span><DashboardText>Related class</DashboardText> <strong>{evaluation.relatedClass}</strong></span>
@@ -148,22 +151,23 @@ function TeacherEvaluationDetailsModal({ evaluation, onClose }: { evaluation: Ev
 }
 
 function TeacherTrialDetailsModal({ trial, onClose }: { trial: Record<string, unknown>; onClose: () => void }) {
+  const { t } = useDashboardLanguage();
   const lead = trial.lead as { full_name?: string; whatsapp?: string | null; programName?: string } | undefined;
 
   return (
-    <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label="Trial details">
+    <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label={t('Trial details')}>
       <div className="dashboard-modal__panel">
         <div className="dashboard-card__header">
           <div><h2>{lead?.full_name || String(trial.student || 'Trial student')}</h2><p><DashboardText>Assigned free trial details.</DashboardText></p></div>
-          <button type="button" className="dashboard-icon-button" aria-label="Close trial details" onClick={onClose}><Icon name="x" /></button>
+          <button type="button" className="dashboard-icon-button" aria-label={t('Close trial details')} onClick={onClose}><Icon name="x" /></button>
         </div>
         <div className="student-info-grid">
           <span><DashboardText>Program</DashboardText> <strong><ProgramName name={lead?.programName || (trial.program ? String(trial.program) : null)} /></strong></span>
-          <span><DashboardText>WhatsApp</DashboardText> <strong>{lead?.whatsapp || '-'}</strong></span>
-          <span><DashboardText>Date</DashboardText> <strong>{String(trial.trial_date || 'Date pending')}</strong></span>
+          <span><DashboardText>WhatsApp</DashboardText> <strong><LtrText>{lead?.whatsapp || '-'}</LtrText></strong></span>
+          <span><DashboardText>Date</DashboardText> <strong>{String(trial.trial_date || t('Date pending'))}</strong></span>
           <span><DashboardText>Time</DashboardText> <strong>{String(trial.trial_time || '')}</strong></span>
           <span><DashboardText>Status</DashboardText> <strong><StatusBadge label={String(trial.status || 'scheduled')} /></strong></span>
-          <span><DashboardText>Meeting link</DashboardText> <strong>{String(trial.meeting_link || 'No meeting link recorded')}</strong></span>
+          <span><DashboardText>Meeting link</DashboardText> <strong>{String(trial.meeting_link || t('No meeting link recorded'))}</strong></span>
         </div>
       </div>
     </div>

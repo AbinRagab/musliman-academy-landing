@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabaseClient';
 import { resolveCurrentStudentProfile, type StudentAttendanceRecord, type StudentAttendanceStatus } from './studentService';
 import { resolveTeacherNamesById } from './teachersService';
+import { formatDate as formatLocalized } from '../i18n/format';
 
 export type StudentAttendanceFilters = {
   month: string;
@@ -90,7 +91,7 @@ function formatDate(value?: string | null) {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime())
     ? value
-    : parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    : formatLocalized(parsed, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 export async function reportAttendanceIssue(payload: { attendanceId: string; reason: string; message: string }) {

@@ -6,18 +6,16 @@ import LeadStatusBadge from './LeadStatusBadge';
 import LeadTypeBadge from './LeadTypeBadge';
 import { DashboardText } from '../i18n/DashboardLanguageProvider';
 import { ProgramName } from '../i18n/CatalogText';
+import LtrText from './ui/LtrText';
+import { formatDateTime } from '../i18n/format';
+import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
-function formatFollowUp(value: string | null) {
+function formatFollowUp(value: string | null, t: (message: string) => string) {
   if (!value) {
-    return 'No follow-up set';
+    return t('No follow-up set');
   }
 
-  return new Intl.DateTimeFormat('en', {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(new Date(value));
+  return formatDateTime(value, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 export default function LeadCard({
@@ -31,8 +29,9 @@ export default function LeadCard({
   onOpen: (lead: LeadRecord) => void;
   onQuickStatus: (lead: LeadRecord) => void;
 }) {
+  const { t } = useDashboardLanguage();
   const isTeacherTraining = lead.lead_type === 'teacher_training';
-  const assignmentLabel = isTeacherTraining ? (lead.assignedOwnerName || 'No reviewer') : (lead.assignedTeacherName || 'Unassigned');
+  const assignmentLabel = isTeacherTraining ? (lead.assignedOwnerName || t('No reviewer')) : (lead.assignedTeacherName || t('Unassigned'));
 
   return (
     <article
@@ -59,9 +58,9 @@ export default function LeadCard({
         </div>
       </div>
       <div className="lead-card__meta">
-        <span>{lead.whatsapp || '-'}</span>
+        <span><LtrText>{lead.whatsapp || '-'}</LtrText></span>
         <span><DashboardText>{assignmentLabel}</DashboardText></span>
-        <span>{formatFollowUp(lead.next_follow_up_at)}</span>
+        <span>{formatFollowUp(lead.next_follow_up_at, t)}</span>
       </div>
       <div className="lead-card__actions">
         <ActionButton

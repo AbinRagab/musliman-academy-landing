@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabaseClient';
 import { getAcademyTodayDate } from './dateUtils';
+import { formatDate } from '../i18n/format';
 
 export const weekDays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 
@@ -57,7 +58,7 @@ export function formatScheduleTime(value?: string | null) {
 
   return Number.isNaN(parsed.getTime())
     ? value
-    : parsed.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    : formatDate(parsed, { hour: '2-digit', minute: '2-digit' });
 }
 
 export function normalizeScheduleTime(value: string) {
@@ -66,6 +67,7 @@ export function normalizeScheduleTime(value: string) {
 }
 
 function getTimePartsForZone(timezone: string) {
+  // machine-format: en-US parts feed time-zone arithmetic, never shown to people.
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: timezone || 'Africa/Cairo',
     weekday: 'long',

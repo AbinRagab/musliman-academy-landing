@@ -30,6 +30,7 @@ import {
 import { formatMoney, minutesToHours, monthStart, shiftMonth } from '../services/sessionTime';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { ProgramName } from '../i18n/CatalogText';
+import { formatDateTime } from '../i18n/format';
 
 type Tab = 'statements' | 'rates' | 'policies' | 'reconciliation';
 
@@ -46,7 +47,7 @@ export function StatementView({ statement, canManage, onAction }: {
         <div>
           <h3>{statement.teacher.full_name} · {statement.period_month.slice(0, 7)}</h3>
           <StatusBadge label={status.replace(/_/g, ' ')} tone={status === 'paid' ? 'success' : status === 'approved' ? 'info' : 'warning'} />
-          {statement.statement.approved_at && <small className="academy-muted"> · {t('Approved {{time}} by {{name}}', { time: new Date(statement.statement.approved_at).toLocaleString(), name: statement.statement.approved_by || '-' })}</small>}
+          {statement.statement.approved_at && <small className="academy-muted"> · {t('Approved {{time}} by {{name}}', { time: formatDateTime(statement.statement.approved_at), name: statement.statement.approved_by || '-' })}</small>}
           {statement.statement.paid_on && <small className="academy-muted"> · {t('Paid on {{date}} ({{reference}})', { date: statement.statement.paid_on, reference: statement.statement.payment_reference || '-' })}</small>}
         </div>
         {canManage && onAction && (
@@ -108,7 +109,7 @@ export function StatementView({ statement, canManage, onAction }: {
         <SectionCard title="Adjustments" subtitle="Corrections after approval and manual adjustments, with who added them and why.">
           <ul className="academy-history">
             {statement.adjustments.map((item) => (
-              <li key={item.id}><strong>{t(item.kind)}</strong> · {formatMoney(item.amount, item.currency)}{item.minutes ? ` · ${item.minutes} ${t('min')}` : ''} · {item.reason} · {item.created_by || t('System')} · {new Date(item.created_at).toLocaleString()}</li>
+              <li key={item.id}><strong>{t(item.kind)}</strong> · {formatMoney(item.amount, item.currency)}{item.minutes ? ` · ${item.minutes} ${t('min')}` : ''} · {item.reason} · {item.created_by || t('System')} · {formatDateTime(item.created_at)}</li>
             ))}
           </ul>
         </SectionCard>

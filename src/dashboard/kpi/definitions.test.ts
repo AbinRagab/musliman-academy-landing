@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   ADMISSIONS_STUDENT_KPIS,
@@ -21,6 +20,7 @@ import {
   type KpiId,
 } from './definitions';
 import { describeKpi } from './format';
+import { arabic } from '../i18n/ar';
 import { isFollowUpDue, isFollowUpOverdue } from './leadIndicators';
 
 const t = (message: string, params?: Record<string, string | number>) =>
@@ -63,9 +63,7 @@ describe('KPI catalogue', () => {
   });
 
   it('every label, definition and note has an Arabic translation', () => {
-    const provider = readFileSync('src/dashboard/i18n/DashboardLanguageProvider.tsx', 'utf8');
-    const hasKey = (key: string) => provider.includes(`${JSON.stringify(key)}:`) || provider.includes(`'${key}':`)
-      || (/^[A-Za-z]+$/.test(key) && new RegExp(`^\\s+${key}:`, 'm').test(provider));
+    const hasKey = (key: string) => Boolean(arabic[key]);
     const keys = [
       ...Object.values(KPI_DEFINITIONS).flatMap((definition) => [definition.label, definition.definition]),
       'Oldest waiting {{days}} days', '{{count}} overdue', '{{count}} past trials awaiting outcome', '{{trial}} trial · {{regular}} regular',

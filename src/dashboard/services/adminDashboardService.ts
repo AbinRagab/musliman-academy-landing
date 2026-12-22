@@ -2,6 +2,8 @@ import { supabase } from '../../lib/supabaseClient';
 import { cairoDayRange } from '../kpi/definitions';
 import { getAcademyTodayDate } from './dateUtils';
 import { resolveTeacherNamesById } from './teachersService';
+import { formatDate } from '../i18n/format';
+import { activityChannel, activityStatus, activityTitle } from './activityLabels';
 
 function requireSupabase() {
   if (!supabase) throw new Error('Supabase is not configured for this environment.');
@@ -86,8 +88,9 @@ async function fetchRecentActivity() {
   if (!data?.length) return [];
 
   return data.map((log) => ({
-    title: log.template_key || 'Notification event',
-    meta: `${log.channel || 'in_app'} - ${log.status || 'recorded'}`,
+    title: activityTitle(log.template_key),
+    channel: activityChannel(log.channel),
+    status: activityStatus(log.status),
     icon: 'bell',
   }));
 }
@@ -101,11 +104,11 @@ function formatTime(value?: string | null) {
     const [hours, minutes] = value.split(':').map(Number);
     const parsed = new Date();
     parsed.setHours(hours, minutes, 0, 0);
-    return parsed.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    return formatDate(parsed, { hour: '2-digit', minute: '2-digit' });
   }
 
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime())
     ? value
-    : parsed.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    : formatDate(parsed, { hour: '2-digit', minute: '2-digit' });
 }

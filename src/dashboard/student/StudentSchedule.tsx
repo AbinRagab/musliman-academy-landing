@@ -24,6 +24,7 @@ import {
 } from '../services/studentService';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { DashboardText } from '../i18n/DashboardLanguageProvider';
+import { formatDate } from '../i18n/format';
 
 type ScheduleData = {
   profile: StudentPortalProfile;
@@ -35,7 +36,7 @@ const dayOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 
 function weekdayFromDate(dateLabel: string) {
   const parsed = new Date(dateLabel);
-  return Number.isNaN(parsed.getTime()) ? 'Scheduled' : parsed.toLocaleDateString('en-US', { weekday: 'long' });
+  return Number.isNaN(parsed.getTime()) ? 'Scheduled' : formatDate(parsed, { weekday: 'long' });
 }
 
 export default function StudentSchedule() {

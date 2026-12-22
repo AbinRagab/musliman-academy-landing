@@ -150,7 +150,7 @@ export default function AdminDashboard() {
               <Icon name={item.icon} size={18} />
               <div>
                 <strong>{t(item.title)}</strong>
-                <span>{t(item.meta)}</span>
+                <span>{t(item.channel)} · {t(item.status)}</span>
               </div>
             </article>
           ))}

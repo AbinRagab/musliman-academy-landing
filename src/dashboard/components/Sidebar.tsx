@@ -44,7 +44,7 @@ export default function Sidebar({ role, isDrawer, isOpen, onClose, onNavigate }:
         aria-label={isDrawer && isOpen ? t('Dashboard menu') : undefined}
       >
         <div className="dashboard-sidebar__brand">
-          <img src="/assets/musliman-logo-dark-bg-transparent.png" alt="Musliman Academy" />
+          <img src="/assets/musliman-logo-dark-bg-transparent.png" alt={t('Musliman Academy')} />
           {isDrawer ? (
             <button ref={closeButtonRef} className="dashboard-sidebar__close" type="button" aria-label={t('Close dashboard menu')} onClick={onClose}>
               <Icon name="x" size={20} />

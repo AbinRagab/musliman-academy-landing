@@ -12,7 +12,7 @@ export default function SessionTimeText({ startsAt, timezone, viewerTimezone, co
 }) {
   const { t, language } = useDashboardLanguage();
   if (!startsAt) return <span className="academy-muted">{t('Time not set')}</span>;
-  const locale = language === 'ar' ? 'ar-EG' : 'en-GB';
+  const locale = language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
   const zone = timezone || 'Africa/Cairo';
   const session = formatInZone(startsAt, zone, locale);
   const viewerZone = viewerTimezone || browserTimezone();

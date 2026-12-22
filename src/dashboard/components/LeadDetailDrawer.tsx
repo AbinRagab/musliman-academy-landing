@@ -12,6 +12,7 @@ import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguagePr
 import { ProgramName, SourceName } from '../i18n/CatalogText';
 import type { LeadActivity, LeadRecord, LeadStatus, LeadType, TeacherOption, UpdateLeadPayload } from '../services/leadsService';
 import { getMarketingAttributionDisplayItems, hasMarketingAttribution } from '../services/leadAttribution';
+import LtrText from './ui/LtrText';
 
 type ProgramOption = { id: string; name: string };
 type OwnerOption = { id: string; full_name: string; role?: string };
@@ -205,7 +206,7 @@ export default function LeadDetailDrawer({
           <>
             <div className="lead-drawer__section">
               <div className="lead-summary-grid">
-                <span><DashboardText>WhatsApp</DashboardText> <strong>{lead.whatsapp || '-'}</strong></span>
+                <span><DashboardText>WhatsApp</DashboardText> <strong><LtrText>{lead.whatsapp || '-'}</LtrText></strong></span>
                 <span>{t('Age')} <strong>{lead.student_age || '-'}</strong></span>
                 <span>{t('Preferred Time')} <strong>{lead.preferred_time || '-'}</strong></span>
                 <span>{t('Source')} <strong><SourceName code={lead.source} /></strong></span>

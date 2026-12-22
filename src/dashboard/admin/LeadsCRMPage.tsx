@@ -55,6 +55,7 @@ import { useDashboardKpis } from '../kpi/useDashboardKpis';
 import { isFollowUpDue } from '../kpi/leadIndicators';
 import { fetchLeadSignals, setLeadClassification, type LeadSignal } from '../services/kpiService';
 import { toAcademyError } from '../services/academyOpsService';
+import LtrText from '../components/ui/LtrText';
 
 type ProgramOption = ProgramRecord;
 type OwnerOption = { id: string; full_name: string; email: string; role: string; status: string };
@@ -223,7 +224,7 @@ function LeadActions({
 
 export default function LeadsCRMPage() {
   const { t, language } = useDashboardLanguage();
-  const locale = language === 'ar' ? 'ar-EG' : 'en';
+  const locale = language === 'ar' ? 'ar-EG-u-nu-latn' : 'en';
   const { role } = useAuth();
   const { programs } = usePrograms();
   const { programLabel, sourceLabel } = useCatalogLabels();
@@ -645,7 +646,7 @@ export default function LeadsCRMPage() {
     },
     {
       header: t('Contact'),
-      accessor: (row) => <CompactCell primary={row.whatsapp || '-'} secondary={sourceLabel(row.source || 'website')} />,
+      accessor: (row) => <CompactCell secondary={sourceLabel(row.source || 'website')}><strong><LtrText>{row.whatsapp || '-'}</LtrText></strong></CompactCell>,
     },
     {
       header: t('Program'),

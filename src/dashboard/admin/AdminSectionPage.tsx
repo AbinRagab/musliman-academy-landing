@@ -67,6 +67,7 @@ import {
 } from '../services/adminOperationsService';
 import { ACCOUNT_REASON_MIN_LENGTH, isMeaningfulAccountReason } from '../services/accountReason';
 import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import LtrText from '../components/ui/LtrText';
 
 type AdminSection =
   | 'leads'
@@ -273,29 +274,30 @@ function DetailDrawer({
   content: DrawerContent;
   onClose: () => void;
 }) {
+  const { t } = useDashboardLanguage();
   return (
     <div className="lead-drawer admin-detail-drawer" role="dialog" aria-modal="true" aria-label={content.title}>
-      <button type="button" className="lead-drawer__backdrop" aria-label="Close details" onClick={onClose} />
+      <button type="button" className="lead-drawer__backdrop" aria-label={t('Close details')} onClick={onClose} />
       <aside className="lead-drawer__panel">
         <div className="lead-drawer__header">
           <div>
             <span className="dashboard-eyebrow"><DashboardText>ADMIN DETAILS</DashboardText></span>
             <h2>{content.title}</h2>
-            <p>{content.subtitle}</p>
+            <p>{t(content.subtitle)}</p>
           </div>
-          <button type="button" className="dashboard-icon-button" aria-label="Close details" onClick={onClose}>
+          <button type="button" className="dashboard-icon-button" aria-label={t('Close details')} onClick={onClose}>
             <Icon name="x" />
           </button>
         </div>
 
         {content.sections.map((section) => (
           <section className="lead-drawer__section" key={section.title}>
-            <h3>{section.title}</h3>
+            <h3>{t(section.title)}</h3>
             <div className="lead-summary-grid">
               {section.items.map((item) => (
                 <span key={item.label}>
-                  {item.label}
-                  <strong>{item.value}</strong>
+                  {t(item.label)}
+                  <strong>{typeof item.value === 'string' ? t(item.value) : item.value}</strong>
                 </span>
               ))}
             </div>
@@ -392,7 +394,7 @@ function createActionsColumn(
   };
 }
 
-function normalizeStudents(rows: GenericRow[]) {
+function normalizeStudents(rows: GenericRow[], t: (message: string) => string) {
   const sourceRows = rows as GenericRow[];
 
   return sourceRows.map((row, index) => {
@@ -407,13 +409,13 @@ function normalizeStudents(rows: GenericRow[]) {
       id: row.id || slug(name),
       name,
       programId: row.programId || row.program_id || null,
-      program: program || 'Program not assigned',
+      program: program || t('Program not assigned'),
       assignedTeacherId: row.assignedTeacherId || row.assigned_teacher_id || null,
-      teacher: teacher || 'Teacher unassigned',
-      level: level || 'Placement pending',
-      attendance: row.attendance || row.attendanceRate || 'Not started',
+      teacher: teacher || t('Teacher unassigned'),
+      level: level || t('Placement pending'),
+      attendance: row.attendance || row.attendanceRate || t('Not started'),
       status: incomplete ? 'setup pending' : String(row.status || 'active'),
-      nextClass: nextClass || 'Schedule pending',
+      nextClass: nextClass || t('Schedule pending'),
       scheduleNotes: row.scheduleNotes || row.schedule_notes || null,
       startDate: row.startDate || row.start_date || null,
       setupReady: !incomplete,
@@ -421,9 +423,9 @@ function normalizeStudents(rows: GenericRow[]) {
   });
 }
 
-function buildRows(section: AdminSection, studentRows: GenericRow[] | null, teacherRows: GenericRow[] | null, operationRows: GenericRow[] | null): GenericRow[] {
+function buildRows(section: AdminSection, studentRows: GenericRow[] | null, teacherRows: GenericRow[] | null, operationRows: GenericRow[] | null, t: (message: string) => string): GenericRow[] {
   if (section === 'students') {
-    return normalizeStudents(studentRows || []);
+    return normalizeStudents(studentRows || [], t);
   }
 
   if (section === 'teachers') {
@@ -865,7 +867,7 @@ function StudentActionDrawer({
           </>
         )}
       >
-        <div className="admin-tabs" role="tablist" aria-label="Student record sections">
+        <div className="admin-tabs" role="tablist" aria-label={t('Student record sections')}>
           {studentRecordTabs.map((tab) => (
             <button key={tab} type="button" className={recordTab === tab ? 'is-active' : ''} onClick={() => onRecordTabChange(tab)}>{tab}</button>
           ))}
@@ -916,8 +918,8 @@ function StudentActionDrawer({
             </div>
             {attendanceRecords.map((record) => (
               <article key={record.id} className="admin-action-row">
-                <strong>{record.classDate || record.marked_at || 'Class date not recorded'}</strong>
-                <span>{record.classTime || '-'} - {record.notes || 'No note'}</span>
+                <strong>{record.classDate || record.marked_at || t('Class date not recorded')}</strong>
+                <span>{record.classTime || '-'} - {record.notes || t('No note')}</span>
                 <StatusBadge label={record.status} tone={statusTone(record.status)} />
               </article>
             ))}
@@ -935,7 +937,7 @@ function StudentActionDrawer({
             {paymentRecords.map((payment) => (
               <article key={payment.id} className="admin-action-row">
                 <strong>{payment.currency || 'USD'} {payment.amount ?? 0}</strong>
-                <span>{payment.payment_date || 'No payment date'} - {payment.payment_method || 'Method not recorded'}</span>
+                <span>{payment.payment_date || t('No payment date')} - {payment.payment_method || t('Method not recorded')}</span>
                 <StatusBadge label={payment.status || 'pending'} tone={statusTone(payment.status || 'pending')} />
               </article>
             ))}
@@ -961,8 +963,8 @@ function StudentActionDrawer({
         <div className="admin-action-list">
           {attendanceRecords.map((record) => (
             <article key={record.id} className="admin-action-row">
-              <strong>{record.classDate || record.marked_at || 'Date not recorded'}</strong>
-              <span>{record.notes || 'No note'}</span>
+              <strong>{record.classDate || record.marked_at || t('Date not recorded')}</strong>
+              <span>{record.notes || t('No note')}</span>
               <StatusBadge label={record.status} tone={statusTone(record.status)} />
             </article>
           ))}
@@ -990,7 +992,7 @@ function StudentActionDrawer({
           {paymentRecords.map((payment) => (
             <article key={payment.id} className="admin-action-row">
               <strong>{payment.currency || 'USD'} {payment.amount ?? 0}</strong>
-              <span>{payment.payment_date || 'No payment date'} <DashboardText>- next due</DashboardText> {payment.next_due_date || '-'}</span>
+              <span>{payment.payment_date || t('No payment date')} <DashboardText>- next due</DashboardText> {payment.next_due_date || '-'}</span>
               <StatusBadge label={payment.status || 'pending'} tone={statusTone(payment.status || 'pending')} />
             </article>
           ))}
@@ -1003,14 +1005,14 @@ function StudentActionDrawer({
   if (action === 'deactivate_student') {
     return (
       <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label={`Deactivate ${row.name}`}>
-        <button className="dashboard-modal__backdrop" type="button" aria-label="Close deactivation confirmation" onClick={onClose} />
+        <button className="dashboard-modal__backdrop" type="button" aria-label={t('Close deactivation confirmation')} onClick={onClose} />
         <section className="dashboard-modal__panel dashboard-modal__panel--small">
           <div className="dashboard-modal__header">
             <div>
               <h2><DashboardText>Deactivate Student</DashboardText></h2>
               <p><DashboardText>This changes status only. Student records, attendance, and payments are not deleted.</DashboardText></p>
             </div>
-            <button type="button" className="dashboard-icon-button" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
+            <button type="button" className="dashboard-icon-button" aria-label={t('Close')} onClick={onClose}><Icon name="x" /></button>
           </div>
           <form id={formId} className="dashboard-form" onSubmit={(event) => { event.preventDefault(); onSubmit(new FormData(event.currentTarget)); }}>
             <div className="lead-summary-grid"><FieldValue label="Student" value={row.name} /></div>
@@ -1074,7 +1076,7 @@ function StudentActionDrawer({
           </>
         )}
         {action === 'set_schedule' && (
-          <section className="weekly-schedule-builder" aria-label="Weekly class schedule">
+          <section className="weekly-schedule-builder" aria-label={t('Weekly class schedule')}>
             <div className="weekly-schedule-builder__header">
               <div>
                 <h3><DashboardText>Weekly Class Schedule</DashboardText></h3>
@@ -1216,7 +1218,7 @@ function TeacherProfileDrawer({
           <div>
             <span className="dashboard-eyebrow"><DashboardText>TEACHER PROFILE</DashboardText></span>
             <h3>{row.name}</h3>
-            <p>{row.email || 'Email not set'}</p>
+            <p>{row.email ? <LtrText>{row.email}</LtrText> : <DashboardText>Email not set</DashboardText>}</p>
           </div>
           <StatusBadge label={String(row.status || 'active')} tone={statusTone(String(row.status || 'active'))} />
         </section>
@@ -1277,7 +1279,7 @@ function TeacherAvailabilityDrawer({
           <div>
             <span className="dashboard-eyebrow"><DashboardText>TEACHER</DashboardText></span>
             <h3>{row.name || 'Teacher'}</h3>
-            <p>{row.email || row.specialization || 'Availability profile'}</p>
+            <p>{row.email ? <LtrText>{row.email}</LtrText> : <DashboardText>{String(row.specialization || 'Availability profile')}</DashboardText>}</p>
           </div>
           <label>
             <span><DashboardText>Timezone</DashboardText></span>
@@ -1591,7 +1593,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
     loadOperationRows(section);
   }, [section]);
 
-  const rows = useMemo(() => buildRows(section, studentRows, teacherRows, operationRows), [section, studentRows, teacherRows, operationRows]);
+  const rows = useMemo(() => buildRows(section, studentRows, teacherRows, operationRows, t), [section, studentRows, teacherRows, operationRows, t]);
 
   useEffect(() => {
     if (!selectedRow || !activeAction || !isUuid(selectedRow.id)) {
@@ -2157,7 +2159,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
 
     if (section === 'teachers') {
       return [
-        { header: 'Teacher', accessor: (row) => <DetailCell primary={row.name} secondary={row.email} /> },
+        { header: 'Teacher', accessor: (row) => <DetailCell primary={row.name} secondary={row.email ? <LtrText>{row.email}</LtrText> : null} /> },
         { header: 'Specialization', accessor: 'specialization' },
         { header: 'Students', accessor: 'students' },
         { header: 'Trials', accessor: 'trials' },
@@ -2304,7 +2306,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
       {section === 'payments' && <PaymentStatusCards />}
 
       {section === 'settings' && (
-        <div className="admin-tabs admin-tabs--settings" role="tablist" aria-label="Settings sections">
+        <div className="admin-tabs admin-tabs--settings" role="tablist" aria-label={t('Settings sections')}>
           {settingsTabs.map((tab) => (
             <button key={tab} type="button" className={activeSettingsTab === tab ? 'is-active' : ''} onClick={() => setActiveSettingsTab(tab)}><DashboardText>{tab}</DashboardText></button>
           ))}
