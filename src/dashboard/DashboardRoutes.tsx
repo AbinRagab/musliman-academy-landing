@@ -50,6 +50,8 @@ const StudentRecordPage = lazy(() => import('./student/StudentRecordPage'));
 const StudentSchedule = lazy(() => import('./student/StudentSchedule'));
 const StudentSettings = lazy(() => import('./student/StudentSettings'));
 const TeacherDashboard = lazy(() => import('./teacher/TeacherDashboard'));
+// Development only: the dynamic import is dropped from production builds.
+const ComponentGallery = import.meta.env.DEV ? lazy(() => import('./dev/ComponentGallery')) : null;
 const TeacherSectionPage = lazy(() => import('./teacher/TeacherSectionPage'));
 
 function DashboardPageFallback() {
@@ -117,6 +119,7 @@ export default function DashboardRoutes() {
             {/* Public guest landing page for one session (no account needed). */}
             <Route path="join/:token" element={<GuestJoinPage />} />
             <Route path="admin" element={<ProtectedDashboardShell allowedRoles={adminAreaRoles} layoutRole="admin" />}>
+              {ComponentGallery && <Route path="dev/components" element={<ComponentGallery />} />}
               <Route
                 index
                 element={

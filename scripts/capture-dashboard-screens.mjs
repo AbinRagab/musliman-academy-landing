@@ -29,7 +29,7 @@ const extra = await seedScreenFixtures(env, fixtures);
 const screens = [
   { id: 'overview-dashboard', user: 'ops.admin@demo.test', path: '/dashboard/admin' },
   { id: 'overview-operations', user: 'ops.admin@demo.test', path: '/dashboard/admin/operations' },
-  { id: 'leads-table', user: 'ops.admin@demo.test', path: '/dashboard/admin/leads' },
+  { id: 'leads-table', user: 'ops.admin@demo.test', path: '/dashboard/admin/leads', ready: '[data-lead-signals~="shared-contact"]' },
   { id: 'leads-pipeline', user: 'ops.admin@demo.test', path: '/dashboard/admin/leads', step: async (page) => {
     await page.locator('.dashboard-view-toggle button').nth(1).click();
     await page.waitForTimeout(600);
@@ -38,7 +38,7 @@ const screens = [
     await page.locator('[role="dialog"], .dashboard-drawer').first().waitFor({ state: 'visible' });
     await page.waitForTimeout(500);
   } },
-  { id: 'students', user: 'ops.admin@demo.test', path: '/dashboard/admin/students' },
+  { id: 'students', user: 'ops.admin@demo.test', path: '/dashboard/admin/students', ready: '.dashboard-table tbody tr' },
   { id: 'teacher-profile', user: 'ops.admin@demo.test', path: `/dashboard/admin/teachers/${fixtures.teachers.amina.id}` },
   { id: 'sessions-timetable', user: 'ops.admin@demo.test', path: '/dashboard/admin/timetable' },
   { id: 'sessions-trials', user: 'ops.admin@demo.test', path: '/dashboard/admin/free-trials' },
@@ -51,7 +51,7 @@ const screens = [
   { id: 'reports', user: 'ops.admin@demo.test', path: '/dashboard/admin/reports' },
   { id: 'settings-accounts', user: 'ops.admin@demo.test', path: '/dashboard/admin/accounts' },
   { id: 'finance-role-home', user: 'fatima.finance@demo.test', path: '/dashboard/admin/operations' },
-  { id: 'teacher-home', user: 'amina.hassan@demo.test', path: '/dashboard/teacher' },
+  { id: 'teacher-home', user: 'amina.hassan@demo.test', path: '/dashboard/teacher', ready: '.dashboard-action-menu, [aria-label="More actions"], [aria-label="المزيد من الإجراءات"]' },
   { id: 'student-home', user: extra.studentEmail, path: '/dashboard/student' },
 ].filter((screen) => !only || only.has(screen.id));
 
@@ -120,6 +120,8 @@ async function worker() {
       try {
         await page.goto(`${base}${screen.path}`);
         await page.locator('.dashboard-main').waitFor();
+        // Some lists render their empty state before the data arrives: wait for the real content.
+        if (screen.ready) await page.locator(screen.ready).first().waitFor({ timeout: 15000 });
         await settle(page);
         if (screen.step) await screen.step(page);
         await settle(page);

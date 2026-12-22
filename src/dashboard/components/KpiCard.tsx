@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import Icon from '../../components/Icon';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { KPI_DEFINITIONS, type DashboardKpis, type KpiId } from '../kpi/definitions';
 import { describeKpi } from '../kpi/format';
+import MetricCard from './ui/MetricCard';
 
 export type KpiState =
   | { status: 'loading' }
@@ -51,15 +51,14 @@ export default function KpiCard({ id, state, onRetry, periodLabel }: KpiCardProp
   }
 
   return (
-    <article className="dashboard-stat" data-kpi={id} data-state={state.status} aria-busy={state.status === 'loading'} title={t(definition.definition)}>
-      <div className="dashboard-stat__icon">
-        <Icon name={definition.icon} size={22} />
-      </div>
-      <div>
-        <span>{t(definition.label)}</span>
-        <strong>{value}</strong>
-        {note && <small>{note}</small>}
-      </div>
-    </article>
+    <MetricCard
+      icon={definition.icon}
+      label={t(definition.label)}
+      value={value}
+      note={note}
+      busy={state.status === 'loading'}
+      title={t(definition.definition)}
+      dataAttributes={{ 'data-kpi': id, 'data-state': state.status }}
+    />
   );
 }

@@ -1,5 +1,8 @@
 import {
   Award,
+  LayoutDashboard,
+  RotateCw,
+  Wallet,
   BadgeCheck,
   BarChart3,
   Bell,
@@ -158,6 +161,9 @@ const ICONS: Record<string, LucideIcon> = {
   moreVertical: MoreVertical,
   more: MoreVertical,
   x: X,
+  layoutDashboard: LayoutDashboard,
+  refresh: RotateCw,
+  wallet: Wallet,
 };
 
 export type IconName = string;

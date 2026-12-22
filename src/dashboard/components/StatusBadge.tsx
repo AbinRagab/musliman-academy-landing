@@ -1,5 +1,6 @@
 import type { StatusTone } from '../types';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import Badge from './ui/Badge';
 
 const toneByStatus: Record<string, StatusTone> = {
   active: 'success',
@@ -37,5 +38,5 @@ export default function StatusBadge({ label, tone }: { label: string; tone?: Sta
 
   // Prefer the label as written ("Calculated by System"); fall back to the normalised status key ("in_progress").
   const text = t(label) !== label ? t(label) : t(normalizedLabel);
-  return <span className={`dashboard-status dashboard-status--${resolvedTone}`}>{text}</span>;
+  return <Badge tone={resolvedTone}>{text}</Badge>;
 }

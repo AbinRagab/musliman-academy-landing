@@ -1,5 +1,5 @@
-import Icon from '../../components/Icon';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import MetricCard from './ui/MetricCard';
 
 type StatCardProps = {
   label: string;
@@ -8,19 +8,8 @@ type StatCardProps = {
   icon?: string;
 };
 
+/** Page counts (not catalogue KPIs). Same tile as KpiCard. */
 export default function StatCard({ label, value, trend, icon = 'chart' }: StatCardProps) {
   const { t } = useDashboardLanguage();
-
-  return (
-    <article className="dashboard-stat">
-      <div className="dashboard-stat__icon">
-        <Icon name={icon} size={22} />
-      </div>
-      <div>
-        <span>{t(label)}</span>
-        <strong>{typeof value === 'string' ? t(value) : value}</strong>
-        {trend && <small>{t(trend)}</small>}
-      </div>
-    </article>
-  );
+  return <MetricCard icon={icon} label={t(label)} value={typeof value === 'string' ? t(value) : value} note={trend ? t(trend) : null} />;
 }

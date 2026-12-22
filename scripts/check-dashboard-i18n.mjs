@@ -8,8 +8,9 @@ const providerFile = path.join(dashboardRoot, 'i18n/DashboardLanguageProvider.ts
 const visibleAttributeNames = new Set(['title', 'subtitle', 'label', 'description', 'trend', 'eyebrow']);
 const excludedFiles = new Set([
   providerFile,
-  path.join(dashboardRoot, 'student/StudentPortal.tsx'),
   path.join(dashboardRoot, 'student/StudentSectionPage.tsx'),
+  // Development-only component gallery (not in production builds).
+  path.join(dashboardRoot, 'dev/ComponentGallery.tsx'),
 ]);
 
 function listFiles(directory) {
