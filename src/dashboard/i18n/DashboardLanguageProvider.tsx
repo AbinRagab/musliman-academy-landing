@@ -2361,6 +2361,25 @@ const arabic: Record<string, string> = {
   'What you entered in this window will be lost.': 'ستفقد ما أدخلته في هذه النافذة.',
   'Keep editing': 'متابعة التعديل',
   'Discard and close': 'تجاهل وإغلاق',
+  // Account security (reasons for role and status changes)
+  'Enter a reason of at least {{count}} characters that explains the change.': 'أدخل سببًا لا يقل عن {{count}} أحرف يوضح هذا التغيير.',
+  'Enter a reason of at least 10 characters that explains the change.': 'أدخل سببًا لا يقل عن 10 أحرف يوضح هذا التغيير.',
+  'Required. Saved in the account security log with your name.': 'مطلوب. يُحفظ في سجل أمان الحسابات مع اسمك.',
+  'Deactivate {{name}}': 'إيقاف {{name}}',
+  'Activate {{name}}': 'تفعيل {{name}}',
+  'Deactivate Account': 'إيقاف الحساب',
+  'Activate Account': 'تفعيل الحساب',
+  'The account is signed out and loses access immediately. Records are kept.': 'يتم تسجيل خروج الحساب ويفقد صلاحية الوصول فورًا. تبقى السجلات محفوظة.',
+  'The account can sign in again with its current role.': 'يمكن للحساب تسجيل الدخول مجددًا بدوره الحالي.',
+  'The teacher is signed out and loses access. Recurring schedules are archived and future classes are cancelled. Records are kept.': 'يتم تسجيل خروج المعلم ويفقد صلاحية الوصول. تُؤرشف الجداول المتكررة وتُلغى الحصص القادمة. تبقى السجلات محفوظة.',
+  'The teacher can sign in again. Archived schedules and cancelled classes are not restored.': 'يمكن للمعلم تسجيل الدخول مجددًا. لا تُستعاد الجداول المؤرشفة ولا الحصص الملغاة.',
+  'A reason of at least 10 characters is required to change an account role or status.': 'يلزم سبب لا يقل عن 10 أحرف لتغيير دور الحساب أو حالته.',
+  'Account not found or not permitted.': 'الحساب غير موجود أو غير مسموح لك بتعديله.',
+  'Teacher not found or not permitted.': 'المعلم غير موجود أو غير مسموح لك بتعديله.',
+  'Student not found or not permitted.': 'الطالب غير موجود أو غير مسموح لك بتعديله.',
+  'The account was not updated.': 'لم يتم تحديث الحساب.',
+  'The teacher was not updated.': 'لم يتم تحديث المعلم.',
+  'The student was not updated.': 'لم يتم تحديث الطالب.',
 };
 
 type TranslateParams = Record<string, string | number>;

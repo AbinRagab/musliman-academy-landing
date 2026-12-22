@@ -243,7 +243,9 @@ await aw.locator('.eligible-teacher', { hasText: 'Yusuf Karim' }).click();
 await aw.locator('.slot-picker__week').waitFor();
 check('without learner availability the times are labelled unconfirmed', await aw.getByText(ar('Learner availability unconfirmed'), { exact: false }).first().isVisible());
 await shot(pa, '07-arabic-slot-picker');
-await aw.locator('.slot-chip--unconfirmed').first().click();
+// Pick on the fixture Sunday: the first free time can fall before it (a run early in the
+// week), and the timetable below shows the fixture week only.
+await daySection(aw, 'ar-EG-u-nu-latn').locator('.slot-chip--unconfirmed').first().click();
 await aw.getByRole('button', { name: ar('Review booking') }).click();
 await aw.getByRole('button', { name: ar('Confirm booking') }).click();
 await aw.getByText(ar('Booking confirmed.')).waitFor();

@@ -639,24 +639,17 @@ export async function updateTeacherAvailability(teacherId: string, availability:
   return data;
 }
 
-export async function updateTeacherStatus(teacherId: string, status: 'active' | 'inactive') {
+// One transaction (set_teacher_access, migration 20261221100000): the teacher record, the
+// account, recurring schedules and future classes change together or not at all, with the
+// reason recorded. Errors are raised, never ignored.
+export async function updateTeacherStatus(teacherId: string, status: 'active' | 'inactive', reason: string) {
   const client = requireSupabase();
-  const { data: teacher, error } = await client
-    .from('teachers')
-    .update({ status, updated_at: new Date().toISOString() })
-    .eq('id', teacherId)
-    .select('id, profile_id, status')
-    .single();
+  const { data: teacher, error } = await client.rpc('set_teacher_access', {
+    p_teacher_id: teacherId,
+    p_active: status === 'active',
+    p_reason: reason.trim(),
+  });
   if (error) throw error;
-
-  if (teacher?.profile_id) {
-    await client.from('profiles').update({ status: status === 'active' ? 'active' : 'inactive' }).eq('id', teacher.profile_id);
-  }
-
-  if (status === 'inactive') {
-    await client.from('class_schedules').update({ status: 'archived' }).eq('teacher_profile_id', teacher.profile_id).eq('status', 'active');
-    await client.from('classes').update({ status: 'cancelled', cancellation_reason: 'Teacher deactivated', cancelled_at: new Date().toISOString() }).eq('teacher_id', teacherId).in('status', ['scheduled', 'rescheduled']);
-  }
-
-  return teacher;
+  if (!teacher) throw new Error('The teacher was not updated.');
+  return teacher as { id: string; profile_id: string | null; status: string };
 }

@@ -63,6 +63,7 @@ import {
   updateTrialOutcome,
   upsertProgram,
 } from '../services/adminOperationsService';
+import { ACCOUNT_REASON_MIN_LENGTH, isMeaningfulAccountReason } from '../services/accountReason';
 import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 type AdminSection =
@@ -999,7 +1000,7 @@ function StudentActionDrawer({
           </div>
           <form id={formId} className="dashboard-form" onSubmit={(event) => { event.preventDefault(); onSubmit(new FormData(event.currentTarget)); }}>
             <div className="lead-summary-grid"><FieldValue label="Student" value={row.name} /></div>
-            <label><span><DashboardText>Reason</DashboardText></span><textarea name="reason" rows={4} required /></label>
+            <label><span><DashboardText>Reason</DashboardText></span><textarea name="reason" rows={4} required minLength={ACCOUNT_REASON_MIN_LENGTH} /><small><DashboardText>Required. Saved in the account security log with your name.</DashboardText></small></label>
             {!canWrite && <p className="dashboard-inline-error"><DashboardText>This action requires a live Supabase student record.</DashboardText></p>}
             <div className="dashboard-form-actions">
               <ActionButton type="submit" variant="danger" disabled={saving || !canWrite}>{saving ? 'Deactivating' : 'Deactivate Student'}</ActionButton>
@@ -1325,6 +1326,8 @@ function AdminOperationDrawer({
     record_payment: row.id ? 'Edit Payment' : 'Record Payment',
     save_setting: `Save ${activeSettingsTab}`,
     edit_program: row.id ? 'Edit Program' : 'Create Program',
+    deactivate_teacher: 'Deactivate Teacher',
+    reactivate_teacher: 'Reactivate Teacher',
   };
 
   return (
@@ -1335,7 +1338,7 @@ function AdminOperationDrawer({
       onClose={onClose}
       footer={(
         <>
-          <ActionButton type="submit" form={formId} variant={action === 'cancel' ? 'danger' : 'copper'} disabled={saving || (action === 'assign_teacher' && teacherBlocked)}>{saving ? 'Saving' : 'Save'}</ActionButton>
+          <ActionButton type="submit" form={formId} variant={action === 'cancel' || action === 'deactivate_teacher' ? 'danger' : 'copper'} disabled={saving || (action === 'assign_teacher' && teacherBlocked)}>{saving ? 'Saving' : action === 'deactivate_teacher' ? 'Deactivate Teacher' : action === 'reactivate_teacher' ? 'Reactivate Teacher' : 'Save'}</ActionButton>
           <ActionButton variant="secondary" onClick={onClose}><DashboardText>Cancel</DashboardText></ActionButton>
         </>
       )}
@@ -1348,6 +1351,18 @@ function AdminOperationDrawer({
               <TeacherSetupStatus teacherId={teacherChoice} programId={row.programId ? String(row.programId) : undefined}
                 learner={{ leadId: row.leadId ? String(row.leadId) : null, studentId: row.studentId ? String(row.studentId) : null }} onBlockedChange={setTeacherBlocked} />
             )}
+          </>
+        )}
+        {(action === 'deactivate_teacher' || action === 'reactivate_teacher') && (
+          <>
+            <p><DashboardText>{action === 'deactivate_teacher'
+              ? 'The teacher is signed out and loses access. Recurring schedules are archived and future classes are cancelled. Records are kept.'
+              : 'The teacher can sign in again. Archived schedules and cancelled classes are not restored.'}</DashboardText></p>
+            <label>
+              <span><DashboardText>Reason for this change</DashboardText></span>
+              <textarea name="reason" rows={3} required minLength={ACCOUNT_REASON_MIN_LENGTH} />
+              <small><DashboardText>Required. Saved in the account security log with your name.</DashboardText></small>
+            </label>
           </>
         )}
         {action === 'reschedule' && section === 'free-trials' && (
@@ -1758,6 +1773,10 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
       }
 
       if (activeAction === 'deactivate_student') {
+        if (!isMeaningfulAccountReason(String(formData.get('reason') || ''))) {
+          notify('Enter a reason of at least 10 characters that explains the change.', 'error');
+          return;
+        }
         await deactivateStudent(String(selectedRow.id), String(formData.get('reason') || ''));
         notify('Student deactivated.', 'success');
       }
@@ -1833,6 +1852,17 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
       if (section === 'teachers' && activeAction === 'update_availability') {
         await updateTeacherAvailability(String(selectedRow.id), buildAvailabilityPayload(formData), String(formData.get('timezone') || 'Africa/Cairo'));
         notify('Teacher availability updated.', 'success');
+        await loadTeacherRows();
+      }
+
+      if (section === 'teachers' && (activeAction === 'deactivate_teacher' || activeAction === 'reactivate_teacher')) {
+        const reason = String(formData.get('reason') || '');
+        if (!isMeaningfulAccountReason(reason)) {
+          notify('Enter a reason of at least 10 characters that explains the change.', 'error');
+          return;
+        }
+        await updateTeacherStatus(String(selectedRow.id), activeAction === 'reactivate_teacher' ? 'active' : 'inactive', reason);
+        notify(activeAction === 'reactivate_teacher' ? 'Teacher reactivated.' : 'Teacher deactivated and future work handled.', 'success');
         await loadTeacherRows();
       }
 
@@ -1991,10 +2021,6 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
       } else if (section === 'payments' && action === 'view_record') {
         const url = await openPaymentReceipt(row);
         window.open(url, '_blank', 'noopener,noreferrer');
-      } else if (section === 'teachers' && (action === 'deactivate_teacher' || action === 'reactivate_teacher')) {
-        await updateTeacherStatus(String(row.id), action === 'reactivate_teacher' ? 'active' : 'inactive');
-        notify(action === 'reactivate_teacher' ? 'Teacher reactivated.' : 'Teacher deactivated and future work handled.', 'success');
-        await loadTeacherRows();
       }
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Action failed.', 'error');
@@ -2067,8 +2093,8 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
         { label: 'Assign Students', onClick: () => navigate('/dashboard/admin/students') },
         { label: 'View Timetable', onClick: () => navigate(`/dashboard/admin/timetable?teacher=${row.id}`) },
         { label: 'View Trials', onClick: () => navigate('/dashboard/admin/free-trials') },
-        { label: 'Deactivate Teacher', onClick: () => runImmediateAction('deactivate_teacher', row), disabled: String(row.status) !== 'active' || Boolean(savingAction), danger: true },
-        { label: 'Reactivate Teacher', onClick: () => runImmediateAction('reactivate_teacher', row), disabled: String(row.status) === 'active' || Boolean(savingAction) },
+        { label: 'Deactivate Teacher', onClick: () => openAction('deactivate_teacher', row), disabled: String(row.status) !== 'active' || Boolean(savingAction), danger: true },
+        { label: 'Reactivate Teacher', onClick: () => openAction('reactivate_teacher', row), disabled: String(row.status) === 'active' || Boolean(savingAction) },
       ];
     }
 

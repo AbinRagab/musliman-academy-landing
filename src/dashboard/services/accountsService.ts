@@ -116,34 +116,34 @@ export async function createUserAccount(payload: CreateAccountPayload) {
   return data?.profile as ProfileRow;
 }
 
-export async function updateUserRole(profileId: string, role: AuthRole) {
+// Role and status changes go through set_account_access (migration 20261221100000): the
+// database requires a reason, records it in the account security log, applies the caller's
+// own permissions and signs a deactivated account out. A refused change raises an error;
+// it never reports success without a changed row.
+export async function setAccountAccess(profileId: string, change: { role?: AuthRole; status?: AccountStatus }, reason: string) {
   const client = requireSupabase();
-  const { data, error } = await client
-    .from('profiles')
-    .update({ role })
-    .eq('id', profileId)
-    .select('id, full_name, email, phone, role, status, avatar_url, created_at, updated_at')
-    .single();
+  const { data, error } = await client.rpc('set_account_access', {
+    p_profile_id: profileId,
+    p_role: change.role ?? null,
+    p_status: change.status ?? null,
+    p_reason: reason.trim(),
+  });
 
   if (error) {
     throw error;
+  }
+
+  if (!data) {
+    throw new Error('The account was not updated.');
   }
 
   return data as ProfileRow;
 }
 
-export async function updateUserStatus(profileId: string, status: AccountStatus) {
-  const client = requireSupabase();
-  const { data, error } = await client
-    .from('profiles')
-    .update({ status })
-    .eq('id', profileId)
-    .select('id, full_name, email, phone, role, status, avatar_url, created_at, updated_at')
-    .single();
+export function updateUserRole(profileId: string, role: AuthRole, reason: string) {
+  return setAccountAccess(profileId, { role }, reason);
+}
 
-  if (error) {
-    throw error;
-  }
-
-  return data as ProfileRow;
+export function updateUserStatus(profileId: string, status: AccountStatus, reason: string) {
+  return setAccountAccess(profileId, { status }, reason);
 }

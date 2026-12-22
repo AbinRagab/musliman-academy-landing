@@ -128,6 +128,12 @@
       "transaction": true
     },
     {
+      "file": "supabase/migrations/20261028100000_protect_profile_privileged_fields.sql",
+      "phase": "migration",
+      "sha256": "8b782d484e5b03a600b3e0f74884270b3b7e92ed0acb93d4aa0a0e8051e9c42d",
+      "transaction": true
+    },
+    {
       "file": "supabase/migrations/20261105120000_lead_sheet_outbox.sql",
       "phase": "migration",
       "sha256": "0df04695f0823adb4ee43e3e492dddfb57d94a11a2d66aa922065fb05b18428e",
@@ -191,6 +197,18 @@
       "file": "supabase/migrations/20261205100000_academy_teacher_onboarding.sql",
       "phase": "migration",
       "sha256": "52f8b5f08aee1480eb0d4d130df501f9a0050b7726b2cd751176854922c11f1f",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261220100000_protect_privileged_accounts.sql",
+      "phase": "migration",
+      "sha256": "3cabb5f4d3532d335a9acffeda63dfcaeeb4f9adefcc352983fa72630015e55c",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261221100000_enforce_account_status_and_reasons.sql",
+      "phase": "migration",
+      "sha256": "3e27b064f50a372836fffa708c962f70f7ed959f2c4f9abfcc09c91c8fd75b65",
       "transaction": true
     }
   ]
