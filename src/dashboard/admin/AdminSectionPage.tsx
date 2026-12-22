@@ -2172,7 +2172,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
         { header: 'Teacher', accessor: 'teacher' },
         { header: 'Level', accessor: 'level' },
         statusColumn(),
-        { header: 'Next Class', accessor: 'nextClass' },
+        { header: 'Next Class', accessor: (row) => t(String(row.nextClass || '')) },
         createActionsColumn('Student', primaryAction, actions),
       ];
     }
@@ -2180,10 +2180,10 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
     if (section === 'teachers') {
       return [
         { header: 'Teacher', accessor: (row) => <DetailCell primary={row.name} secondary={row.email ? <LtrText>{row.email}</LtrText> : null} /> },
-        { header: 'Specialization', accessor: 'specialization' },
+        { header: 'Specialization', accessor: (row) => t(String(row.specialization || '')) },
         { header: 'Students', accessor: 'students' },
         { header: 'Trials', accessor: 'trials' },
-        { header: 'Availability', accessor: 'availability' },
+        { header: 'Availability', accessor: (row) => t(String(row.availability || '')) },
         statusColumn(),
         createActionsColumn('Teacher', primaryAction, actions),
       ];
