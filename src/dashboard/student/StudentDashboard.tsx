@@ -39,13 +39,14 @@ type DashboardData = {
 
 export default function StudentDashboard() {
   const navigate = useNavigate();
-  const { t } = useDashboardLanguage();
+  const { t, language } = useDashboardLanguage();
   const [data, setData] = useState<DashboardData | null>(null);
   const [compose, setCompose] = useState<{ to: string; subject: string } | null>(null);
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     fetchStudentDashboardData().then(setData);
-  }, []);
+  }, [language]);
 
   if (!data) {
     return (

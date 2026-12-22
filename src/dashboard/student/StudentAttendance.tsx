@@ -12,16 +12,18 @@ import {
 } from '../components/student/StudentPortalComponents';
 import { fetchStudentAttendanceData, reportAttendanceIssue, type StudentAttendanceFilters } from '../services/studentAttendanceService';
 import { type StudentAttendanceRecord, type StudentAttendanceStatus } from '../services/studentService';
-import { DashboardText } from '../i18n/DashboardLanguageProvider';
+import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 export default function StudentAttendance() {
+  const { language } = useDashboardLanguage();
   const [records, setRecords] = useState<StudentAttendanceRecord[]>([]);
   const [issueRecord, setIssueRecord] = useState<StudentAttendanceRecord | null>(null);
   const [filters, setFilters] = useState<StudentAttendanceFilters>({ month: 'all', status: 'all', program: 'all' });
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     fetchStudentAttendanceData().then((data) => setRecords(data.records));
-  }, []);
+  }, [language]);
 
   const filteredRecords = useMemo(() => records.filter((record) => {
     const statusMatches = filters.status === 'all' || record.status === filters.status;

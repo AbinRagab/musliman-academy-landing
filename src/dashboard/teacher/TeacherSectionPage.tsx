@@ -228,7 +228,7 @@ function ComposeModal({
 
 export default function TeacherSectionPage({ section }: { section: TeacherSection }) {
   const navigate = useNavigate();
-  const { t } = useDashboardLanguage();
+  const { t, language } = useDashboardLanguage();
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [search, setSearch] = useState('');
   const [activeClassTab, setActiveClassTab] = useState('Today');
@@ -256,6 +256,7 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
   const [attendanceNotes, setAttendanceNotes] = useState('');
   const [savingAction, setSavingAction] = useState<string | null>(null);
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     loadTeacherOperations();
 
@@ -270,7 +271,7 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
     if (section === 'profile' || section === 'settings') {
       loadTeacherProfile();
     }
-  }, [section]);
+  }, [section, language]);
 
   async function loadTeacherOperations() {
     setLoadingOperations(true);
@@ -697,11 +698,13 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
   }
 
   if (section === 'schedule') {
+    // The service labels today's classes "Today …" (also used to filter them); only the display is translated.
+    const when = (value: string) => (value.startsWith('Today') ? `${t('Today')}${value.slice(5)}` : t(value));
     const scheduleColumns: Array<DataTableColumn<ClassRow>> = [
-      { header: 'Time', accessor: 'dateTime' },
-      { header: 'Student', accessor: 'student' },
-      { header: 'Program', accessor: 'program' },
-      { header: 'Platform', accessor: 'platform' },
+      { header: 'Time', accessor: (row) => when(row.dateTime) },
+      { header: 'Student', accessor: (row) => t(row.student) },
+      { header: 'Program', accessor: (row) => t(row.program) },
+      { header: 'Platform', accessor: (row) => t(row.platform) },
       { header: 'Status', accessor: (row) => <StatusBadge label={row.status} /> },
       {
         header: 'Action',
@@ -737,9 +740,9 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
           <div className="teacher-week-grid">
             {classRows.filter((row) => ['Live', 'Upcoming', 'Scheduled'].includes(row.status)).map((row) => (
               <article key={row.id}>
-                <span>{row.dateTime}</span>
-                <strong>{row.student}</strong>
-                <p>{row.program} - {row.platform}</p>
+                <span>{when(row.dateTime)}</span>
+                <strong>{t(row.student)}</strong>
+                <p>{t(row.program)} - {t(row.platform)}</p>
                 <StatusBadge label={row.status} />
                 <div className="teacher-action-row">
                   <DashboardActionMenu

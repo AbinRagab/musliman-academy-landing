@@ -30,7 +30,7 @@ const tabs = ['Today Monitoring', 'Teacher Warnings', 'Compliance Rules', 'Notif
 type ComplianceTab = (typeof tabs)[number];
 
 export default function AdminCompliancePage() {
-  const { t } = useDashboardLanguage();
+  const { t, language } = useDashboardLanguage();
   const [data, setData] = useState<ComplianceDashboardData | null>(null);
   const [activeTab, setActiveTab] = useState<ComplianceTab>('Today Monitoring');
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -40,9 +40,10 @@ export default function AdminCompliancePage() {
   const [editingTemplate, setEditingTemplate] = useState<NotificationTemplateRow | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     loadData();
-  }, []);
+  }, [language]);
 
   async function loadData() {
     try {

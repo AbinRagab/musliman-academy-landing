@@ -319,6 +319,39 @@ for (const language of ['en', 'ar']) {
   }
 }
 
+// Language switch without reload: dates and times formatted by services follow the new language
+// (pages reload their data when the language changes; open UI state is kept).
+const englishDate = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b|\d\s?(AM|PM)\b/;
+const arabicDate = /(يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر|\d\s?[صم]\b)/;
+const switchScreens = [
+  ...['overview-dashboard', 'teacher-home', 'student-home'].map((id) => screens.find((s) => s.id === id)),
+  ...['schedule', 'classes', 'payments', 'attendance', 'homework', 'progress', 'messages'].map((section) => ({ id: `student-${section}`, user: 'yasmin.student@demo.test', path: `/dashboard/student/${section}` })),
+  ...['schedule', 'students', 'trials'].map((section) => ({ id: `teacher-${section}`, user: 'amina.hassan@demo.test', path: `/dashboard/teacher/${section}` })),
+];
+for (const screen of switchScreens) {
+  const id = screen.id;
+  const { context, page } = await open(screen, 'en', 1440);
+  try {
+    const select = page.locator('.dashboard-language-select select').first();
+    await select.selectOption('ar');
+    await page.waitForLoadState('networkidle').catch(() => {});
+    await page.waitForTimeout(1200);
+    const arText = await page.locator('main').innerText();
+    const strayEnglish = arText.match(englishDate);
+    check(`language switch ${id}: after EN → AR no English month or AM/PM remains`, !strayEnglish, strayEnglish && arText.slice(Math.max(0, strayEnglish.index - 60), strayEnglish.index + 40));
+    const englishCopyLeft = await englishOnArabicPage(page);
+    check(`language switch ${id}: no English UI text after switching to Arabic`, englishCopyLeft.length === 0, englishCopyLeft);
+    await select.selectOption('en');
+    await page.waitForLoadState('networkidle').catch(() => {});
+    await page.waitForTimeout(1200);
+    const enText = await page.locator('main').innerText();
+    const strayArabic = enText.match(arabicDate);
+    check(`language switch ${id}: after AR → EN no Arabic month or ص/م remains`, !strayArabic, strayArabic && enText.slice(Math.max(0, strayArabic.index - 60), strayArabic.index + 40));
+  } finally {
+    await context.close();
+  }
+}
+
 // B-6.9f: an unknown section URL shows a not-found state with a working link home, in both languages.
 for (const language of ['en', 'ar']) {
   const { context, page } = await open({ user: 'ops.admin@demo.test', path: '/dashboard/admin/no-such-section' }, language, 390);

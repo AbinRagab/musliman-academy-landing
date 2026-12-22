@@ -231,6 +231,26 @@ const phase2: Record<string, string> = {
   'Page not found': 'الصفحة غير موجودة',
   'This page does not exist or has moved. Use the menu, or go back to your home page.': 'هذه الصفحة غير موجودة أو نُقلت. استخدم القائمة، أو عد إلى صفحتك الرئيسية.',
   'Go to home page': 'الذهاب إلى الصفحة الرئيسية',
+  // Final staging check: portal headers and fallbacks
+  'Assigned Free Trials': 'الحصص التجريبية المسندة',
+  'Teacher Reports': 'تقارير المعلم',
+  'Teacher Profile': 'ملف المعلم',
+  'Teacher Settings': 'إعدادات المعلم',
+  'Assigned learners only, with academic actions and academy-routed communication.': 'الطلاب المسندون إليك فقط، مع الإجراءات الأكاديمية والتواصل عبر الأكاديمية.',
+  'Assigned trial sessions and teacher feedback workflow.': 'الحصص التجريبية المسندة وملاحظات المعلم.',
+  'Upcoming timetable, live class access, and timezone-aware class timing.': 'الجدول القادم، والدخول إلى الحصص المباشرة، ومواعيد الحصص حسب المنطقة الزمنية.',
+  'Class records, attendance status, reports, homework, and teaching notes.': 'سجلات الحصص، وحالة الحضور، والتقارير، والواجبات، وملاحظات التدريس.',
+  'Submit attendance for a selected class and date.': 'سجّل الحضور لحصة وتاريخ محددين.',
+  'Submit academic evaluations for assigned students.': 'أرسل التقييمات الأكاديمية للطلاب المسندين إليك.',
+  'Teacher workload, completion, and student support summary.': 'ملخص عبء العمل والإنجاز ودعم الطلاب.',
+  'Academy, parent, student, and class-related message threads.': 'محادثات الأكاديمية وأولياء الأمور والطلاب والحصص.',
+  'Academic profile, availability, workload, and teacher documents.': 'الملف الأكاديمي، والتوفر، وعبء العمل، ووثائق المعلم.',
+  'Notification, reminder, language, timezone, and availability preferences.': 'تفضيلات الإشعارات والتذكيرات واللغة والمنطقة الزمنية والتوفر.',
+  'No reviewed homework yet': 'لا توجد واجبات مُراجعة بعد',
+  'No evaluation yet': 'لا يوجد تقييم بعد',
+  'All': 'الكل',
+  'Unnamed student': 'طالب بلا اسم',
+  'Online classroom': 'فصل افتراضي',
 };
 
 export default phase2;

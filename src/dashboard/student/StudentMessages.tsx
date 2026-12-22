@@ -13,11 +13,12 @@ import {
 } from '../components/student/StudentPortalComponents';
 import { fetchStudentMessagesData, markMessageRead, sendStudentMessage, type StudentMessageCategory } from '../services/studentMessagesService';
 import { type StudentMessage } from '../services/studentService';
-import { DashboardText } from '../i18n/DashboardLanguageProvider';
+import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 const messageTabs = ['All', 'Teacher', 'Admin', 'Payments', 'Class Updates', 'Homework'] as const;
 
 export default function StudentMessages() {
+  const { language } = useDashboardLanguage();
   const [messages, setMessages] = useState<StudentMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -25,6 +26,7 @@ export default function StudentMessages() {
   const [selectedId, setSelectedId] = useState('');
   const [compose, setCompose] = useState<{ to: string; subject: string } | null>(null);
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     fetchStudentMessagesData()
       .then((data) => {
@@ -39,7 +41,7 @@ export default function StudentMessages() {
         setError('Unable to load messages.');
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [language]);
 
   const filteredMessages = useMemo(() => (
     activeTab === 'All' ? messages : messages.filter((message) => message.senderRole === activeTab)
