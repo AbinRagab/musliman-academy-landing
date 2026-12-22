@@ -233,7 +233,7 @@ const waitReady = (page, count) => page.waitForFunction((n) => document.querySel
   await page.goto(`${base}/dashboard/admin/payments`);
   await waitReady(page, 3);
   check('the Payments page no longer mentions teacher cost or net revenue', !/teacher cost|net revenue/i.test(await page.locator('.dashboard-page').innerText()));
-  await page.getByRole('button', { name: 'Record Payment' }).click();
+  await page.locator('.dashboard-page-actions').getByRole('button', { name: 'Record Payment' }).click();
   check('the payment form no longer asks for teacher cost or net revenue',
     (await page.locator('input[name="teacherCost"], input[name="netRevenue"]').count()) === 0);
   await context.close();

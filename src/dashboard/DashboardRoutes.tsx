@@ -16,6 +16,7 @@ import EmptyState from './components/EmptyState';
 import ActionButton from './components/ActionButton';
 import type { DashboardRole } from './types';
 import { DashboardText, DashboardLanguageProvider, useDashboardLanguage } from './i18n/DashboardLanguageProvider';
+import './styles/tokens.css';
 import './styles/dashboard.css';
 import './styles/dashboard-i18n.css';
 import './styles/academy-ops.css';

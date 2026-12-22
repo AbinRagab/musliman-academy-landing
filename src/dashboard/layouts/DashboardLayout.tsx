@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import type { DashboardRole } from '../types';
+import '../styles/tokens.css';
 import '../styles/dashboard.css';
 import Sidebar from '../components/Sidebar';
 import Topbar from '../components/Topbar';

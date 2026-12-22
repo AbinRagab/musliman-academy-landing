@@ -28,6 +28,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Dashboard CSS rules (tokens, breakpoints, logical properties)
+        run: npm run check:dashboard-css
+
       - name: Test
         run: npm test
 
