@@ -210,6 +210,12 @@
       "phase": "migration",
       "sha256": "3e27b064f50a372836fffa708c962f70f7ed959f2c4f9abfcc09c91c8fd75b65",
       "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261222100000_kpi_catalogue_and_lead_signals.sql",
+      "phase": "migration",
+      "sha256": "4d0b76ae60879f88c12ed42aa2e7404f71dc3569b5f117196757f91645cb38ce",
+      "transaction": true
     }
   ]
 }

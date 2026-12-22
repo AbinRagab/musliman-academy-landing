@@ -2,14 +2,17 @@ import { CSS } from '@dnd-kit/utilities';
 import { useDraggable } from '@dnd-kit/core';
 import LeadCard from './LeadCard';
 import type { LeadRecord } from '../services/leadsService';
+import type { LeadSignal } from '../services/kpiService';
 
 export default function LeadKanbanCard({
   lead,
+  signal,
   canDrag,
   onOpen,
   onQuickStatus,
 }: {
   lead: LeadRecord;
+  signal?: LeadSignal;
   canDrag: boolean;
   onOpen: (lead: LeadRecord) => void;
   onQuickStatus: (lead: LeadRecord) => void;
@@ -31,7 +34,7 @@ export default function LeadKanbanCard({
       {...attributes}
       {...listeners}
     >
-      <LeadCard lead={lead} onOpen={onOpen} onQuickStatus={onQuickStatus} />
+      <LeadCard lead={lead} signal={signal} onOpen={onOpen} onQuickStatus={onQuickStatus} />
     </div>
   );
 }

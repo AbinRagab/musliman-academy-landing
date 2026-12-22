@@ -227,7 +227,7 @@ const emptyStudentRecord: StudentRecord = {
         id: 'payment_setup',
         title: 'Payments',
         owner: 'Finance',
-        description: 'Finance edits package, payment status, payment dates, cost, revenue, and invoice notes only.',
+        description: 'Finance edits package, payment status, payment dates, and invoice notes only.',
         fields: [
           { key: 'package', label: 'Package', value: 'No package record', owner: 'Finance', editableBy: financeEditRoles },
           { key: 'currency', label: 'Currency', value: '', owner: 'Finance', editableBy: financeEditRoles },
@@ -235,8 +235,6 @@ const emptyStudentRecord: StudentRecord = {
           { key: 'payment_status', label: 'Payment status', value: 'No payment record', owner: 'Finance', editableBy: financeEditRoles },
           { key: 'payment_date', label: 'Payment date', value: '', owner: 'Finance', editableBy: financeEditRoles },
           { key: 'next_due_date', label: 'Next due date', value: '', owner: 'Finance', editableBy: financeEditRoles },
-          { key: 'teacher_cost', label: 'Teacher cost', value: '0', owner: 'Finance', editableBy: financeEditRoles },
-          { key: 'net_revenue', label: 'Net revenue', value: '0', owner: 'Finance', editableBy: financeEditRoles },
           { key: 'invoice_notes', label: 'Invoice notes', value: '', owner: 'Finance', editableBy: financeEditRoles, input: 'textarea' },
         ],
       },
@@ -870,7 +868,7 @@ export async function fetchStudentRecord(studentId?: string | null) {
     client.from('attendance').select('id, status, notes, marked_at').eq('student_id', studentId).order('marked_at', { ascending: false }).limit(20),
     client.from('homework_assignments').select('id, title, status, due_at').eq('student_id', studentId).order('created_at', { ascending: false }).limit(20),
     client.from('evaluations').select('id, recitation_rating, tajweed_rating, understanding_rating, behavior_rating, progress_feedback, teacher_notes, created_at').eq('student_id', studentId).order('created_at', { ascending: false }).limit(20),
-    client.from('payments').select('id, currency, amount, status, sessions_included, sessions_remaining, next_due_date, teacher_cost, net_revenue, notes').eq('student_id', studentId).order('created_at', { ascending: false }).limit(20),
+    client.from('payments').select('id, currency, amount, status, sessions_included, sessions_remaining, next_due_date, notes').eq('student_id', studentId).order('created_at', { ascending: false }).limit(20),
     data.profile_id ? client.from('messages').select('id, subject, body, read_at, created_at').or(`sender_id.eq.${data.profile_id},receiver_id.eq.${data.profile_id}`).order('created_at', { ascending: false }).limit(10) : Promise.resolve({ data: [] }),
   ]);
 
@@ -932,8 +930,6 @@ export async function fetchStudentRecord(studentId?: string | null) {
     sessions_included: String(latestPayment?.sessions_included ?? ''),
     sessions_remaining: String(latestPayment?.sessions_remaining ?? ''),
     next_due_date: latestPayment?.next_due_date || '',
-    teacher_cost: String(latestPayment?.teacher_cost ?? ''),
-    net_revenue: String(latestPayment?.net_revenue ?? ''),
     invoice_notes: latestPayment?.notes || '',
     latest_message: messages.data?.[0]?.subject || 'No messages',
     preferred_language: profile?.preferred_language || '',

@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabaseClient';
 import type { AuthRole } from '../auth/AuthProvider';
+import { cairoDayRange } from '../kpi/definitions';
 import { getAcademyTodayDate } from './dateUtils';
 import { leadMatchesAttributionSearch } from './leadAttribution';
 import { fetchPrograms as fetchActivePrograms } from '../../shared/services/programsService';
@@ -55,6 +56,10 @@ export type LeadRecord = {
   lost_reason: string | null;
   converted_student_id: string | null;
   email?: string | null;
+  /** Set only by an administrator through set_lead_classification (Phase 1C). */
+  is_internal?: boolean;
+  internal_reason?: string | null;
+  internal_marked_at?: string | null;
   created_at: string;
   updated_at: string;
   programName?: string;
@@ -187,43 +192,71 @@ async function hydrateLeads(leads: LeadRecord[]) {
   }));
 }
 
+/** Rows per request. PostgREST caps responses (1000 by default), so the list is read in pages. */
+export const LEAD_PAGE_SIZE = 1000;
+
 export async function fetchLeads(filters: LeadFilters = {}) {
   const client = requireSupabase();
-  let query = client
-    .from('leads')
-    .select('*')
-    .order('created_at', { ascending: false });
+  const buildQuery = (withCount: boolean) => {
+    let query = client
+      .from('leads')
+      .select('*', withCount ? { count: 'exact' } : undefined)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true });
 
-  if (filters.status && filters.status !== 'all') {
-    query = query.eq('status', filters.status);
+    if (filters.status && filters.status !== 'all') {
+      query = query.eq('status', filters.status);
+    }
+
+    if (filters.programId && filters.programId !== 'all') {
+      query = query.eq('program_id', filters.programId);
+    }
+
+    if (filters.source && filters.source !== 'all') {
+      query = query.eq('source', filters.source);
+    }
+
+    if (filters.assignedOwnerId && filters.assignedOwnerId !== 'all') {
+      query = query.eq('assigned_to', filters.assignedOwnerId);
+    }
+
+    if (filters.assignedTeacherId && filters.assignedTeacherId !== 'all') {
+      query = query.eq('assigned_teacher_id', filters.assignedTeacherId);
+    }
+
+    if (filters.followUpToday) {
+      const { start, end } = cairoDayRange(getAcademyTodayDate());
+      query = query.gte('next_follow_up_at', start).lt('next_follow_up_at', end);
+    }
+    return query;
+  };
+
+  // Read every page, then check the rows against the exact count so nothing is dropped silently.
+  // If leads arrive while paging, read once more; if it still does not match, report it.
+  async function readAll() {
+    const first = await buildQuery(true).range(0, LEAD_PAGE_SIZE - 1);
+    if (first.error) throw first.error;
+    const total = first.count;
+    if (typeof total !== 'number') throw new Error('Could not count leads.');
+    const rows = [...((first.data || []) as LeadRecord[])];
+    // The remaining pages are independent, so they are requested together.
+    const offsets: number[] = [];
+    for (let offset = rows.length; offset < total; offset += LEAD_PAGE_SIZE) offsets.push(offset);
+    const pages = await Promise.all(offsets.map((offset) => buildQuery(false).range(offset, offset + LEAD_PAGE_SIZE - 1)));
+    for (const page of pages) {
+      if (page.error) throw page.error;
+      rows.push(...((page.data || []) as LeadRecord[]));
+    }
+    const unique = new Map(rows.map((row) => [row.id, row]));
+    return { rows: Array.from(unique.values()), total };
   }
 
-  if (filters.programId && filters.programId !== 'all') {
-    query = query.eq('program_id', filters.programId);
+  let result = await readAll();
+  if (result.rows.length !== result.total) result = await readAll();
+  if (result.rows.length !== result.total) {
+    throw new Error(`Loaded ${result.rows.length} of ${result.total} leads. Refresh to try again.`);
   }
-
-  if (filters.source && filters.source !== 'all') {
-    query = query.eq('source', filters.source);
-  }
-
-  if (filters.assignedOwnerId && filters.assignedOwnerId !== 'all') {
-    query = query.eq('assigned_to', filters.assignedOwnerId);
-  }
-
-  if (filters.assignedTeacherId && filters.assignedTeacherId !== 'all') {
-    query = query.eq('assigned_teacher_id', filters.assignedTeacherId);
-  }
-
-  if (filters.followUpToday) {
-    const today = getAcademyTodayDate();
-    query = query.gte('next_follow_up_at', `${today}T00:00:00`).lte('next_follow_up_at', `${today}T23:59:59`);
-  }
-
-  const { data, error } = await query;
-
-  if (error) {
-    throw error;
-  }
+  const data = result.rows;
 
   const hydrated = await hydrateLeads((data || []) as LeadRecord[]);
   const search = filters.search?.trim().toLowerCase();

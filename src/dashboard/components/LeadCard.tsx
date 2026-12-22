@@ -1,4 +1,6 @@
 import type { LeadRecord } from '../services/leadsService';
+import type { LeadSignal } from '../services/kpiService';
+import LeadSignalBadges from './LeadSignalBadges';
 import ActionButton from './ActionButton';
 import LeadStatusBadge from './LeadStatusBadge';
 import LeadTypeBadge from './LeadTypeBadge';
@@ -20,10 +22,12 @@ function formatFollowUp(value: string | null) {
 
 export default function LeadCard({
   lead,
+  signal,
   onOpen,
   onQuickStatus,
 }: {
   lead: LeadRecord;
+  signal?: LeadSignal;
   onOpen: (lead: LeadRecord) => void;
   onQuickStatus: (lead: LeadRecord) => void;
 }) {
@@ -47,6 +51,7 @@ export default function LeadCard({
         <div>
           <h3>{lead.full_name}</h3>
           <p><ProgramName id={lead.program_id} name={lead.programName} /> - {lead.country || <DashboardText>Country not set</DashboardText>}</p>
+          <LeadSignalBadges lead={lead} signal={signal} />
         </div>
         <div className="lead-card__badges">
           <LeadTypeBadge type={lead.lead_type} />

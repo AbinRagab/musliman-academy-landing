@@ -2,16 +2,20 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../../components/Icon';
 import ActionButton from '../components/ActionButton';
-import CalendarMiniCard from '../components/CalendarMiniCard';
 import DashboardActionMenu from '../components/DashboardActionMenu';
 import DashboardDrawer from '../components/DashboardDrawer';
 import DataTable, { type DataTableColumn } from '../components/DataTable';
 import SectionCard from '../components/SectionCard';
-import StatCard from '../components/StatCard';
+import KpiCard from '../components/KpiCard';
 import StatusBadge from '../components/StatusBadge';
 import Toast, { type ToastMessage } from '../components/Toast';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
-import { fetchAdminDashboardData, type AdminDashboardClass as RecentClass, type AdminDashboardData } from '../services/adminDashboardService';
+import { DASHBOARD_KPIS } from '../kpi/definitions';
+import { useDashboardKpis } from '../kpi/useDashboardKpis';
+import { fetchAdminRecentActivity, fetchAdminTodayClasses, type AdminDashboardClass as RecentClass } from '../services/adminDashboardService';
+
+type ListState<T> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; rows: T[] };
+type ActivityItem = Awaited<ReturnType<typeof fetchAdminRecentActivity>>[number];
 
 function openMeetingLink(meeting: string, notify: (message: string) => void, t: (message: string) => string) {
   if (meeting.toLowerCase().includes('zoom') || meeting.toLowerCase().includes('meet')) {
@@ -25,17 +29,35 @@ function openMeetingLink(meeting: string, notify: (message: string) => void, t: 
 export default function AdminDashboard() {
   const navigate = useNavigate();
   const { t } = useDashboardLanguage();
-  const [dashboardData, setDashboardData] = useState<AdminDashboardData | null>(null);
+  const { state: kpiState, reload: reloadKpis } = useDashboardKpis();
+  const [todayClasses, setTodayClasses] = useState<ListState<RecentClass>>({ status: 'loading' });
+  const [recentActivity, setRecentActivity] = useState<ListState<ActivityItem>>({ status: 'loading' });
   const [selectedClass, setSelectedClass] = useState<RecentClass | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
+  function loadTodayClasses() {
+    setTodayClasses({ status: 'loading' });
+    fetchAdminTodayClasses()
+      .then((rows) => setTodayClasses({ status: 'ready', rows }))
+      .catch((error) => {
+        if (import.meta.env.DEV) console.error('Today classes load failed:', error);
+        setTodayClasses({ status: 'error' });
+      });
+  }
+
+  function loadRecentActivity() {
+    setRecentActivity({ status: 'loading' });
+    fetchAdminRecentActivity()
+      .then((rows) => setRecentActivity({ status: 'ready', rows }))
+      .catch((error) => {
+        if (import.meta.env.DEV) console.error('Recent activity load failed:', error);
+        setRecentActivity({ status: 'error' });
+      });
+  }
+
   useEffect(() => {
-    fetchAdminDashboardData().then(setDashboardData).catch(() => setDashboardData({
-      stats: [],
-      health: [],
-      recentActivity: [],
-      todayClasses: [],
-    }));
+    loadTodayClasses();
+    loadRecentActivity();
   }, []);
 
   function notify(message: string, type: ToastMessage['type'] = 'info') {
@@ -91,29 +113,21 @@ export default function AdminDashboard() {
       </div>
 
       <div className="dashboard-stats-grid dashboard-stats-grid--accounts">
-        {(dashboardData?.stats || []).map((stat) => (
-          <StatCard key={stat.label} {...stat} />
-        ))}
+        {DASHBOARD_KPIS.map((id) => <KpiCard key={id} id={id} state={kpiState} onRetry={reloadKpis} />)}
       </div>
 
       <div className="dashboard-grid dashboard-grid--two">
-        <SectionCard title="Operational Health" subtitle="Current academy workflow signals">
-          <div className="dashboard-metric-list">
-            {(dashboardData?.health || []).map((item) => (
-              <div className="dashboard-metric" key={item.title}>
-                <span>{t(item.title)}</span>
-                <strong>{item.value}</strong>
-                <p>{t(item.meta)}</p>
-              </div>
-            ))}
-          </div>
-        </SectionCard>
-
         <SectionCard title="Recent Activity" subtitle="Latest workflow updates">
           <div className="teacher-task-list">
-            {(dashboardData?.recentActivity || []).length === 0 && <p className="dashboard-empty-copy">{t('No recent activity logged yet.')}</p>}
-            {(dashboardData?.recentActivity || []).map((item) => (
-              <article key={item.title}>
+            {recentActivity.status === 'loading' && <p className="dashboard-empty-copy">{t('Loading…')}</p>}
+            {recentActivity.status === 'error' && (
+              <p className="dashboard-inline-error" role="alert">
+                {t("Couldn't load recent activity.")} <button type="button" className="dashboard-stat__retry" onClick={loadRecentActivity}>{t('Retry')}</button>
+              </p>
+            )}
+            {recentActivity.status === 'ready' && recentActivity.rows.length === 0 && <p className="dashboard-empty-copy">{t('No recent activity logged yet.')}</p>}
+            {recentActivity.status === 'ready' && recentActivity.rows.map((item, index) => (
+              <article key={`${item.title}-${index}`}>
                 <Icon name={item.icon} size={18} />
                 <div>
                   <strong>{t(item.title)}</strong>
@@ -121,25 +135,6 @@ export default function AdminDashboard() {
                 </div>
               </article>
             ))}
-          </div>
-        </SectionCard>
-      </div>
-
-      <div className="dashboard-grid dashboard-grid--two">
-        <SectionCard title="Upcoming Focus" subtitle="Priority operational items for today">
-          <div className="dashboard-focus-row">
-            <CalendarMiniCard month="Jul" day="29" label="Academic reports" />
-            <div>
-              <h3>{t('Teacher report completion')}</h3>
-              <p>{t('Review classes with pending attendance or teacher reports before closing the day.')}</p>
-            </div>
-          </div>
-          <div className="dashboard-focus-row">
-            <CalendarMiniCard month="Jul" day="30" label="Trial conversion" />
-            <div>
-              <h3>{t('Trial feedback review')}</h3>
-              <p>{t('Check completed trials, recommended levels, and conversion readiness.')}</p>
-            </div>
           </div>
         </SectionCard>
 
@@ -154,9 +149,15 @@ export default function AdminDashboard() {
       </div>
 
       <SectionCard title="Today Classes" subtitle="Scheduled classes with attendance, reports, homework, and status">
-        {(dashboardData?.todayClasses || []).length === 0
+        {todayClasses.status === 'loading' && <p className="dashboard-empty-copy">{t('Loading…')}</p>}
+        {todayClasses.status === 'error' && (
+          <p className="dashboard-inline-error" role="alert">
+            {t("Couldn't load today's classes.")} <button type="button" className="dashboard-stat__retry" onClick={loadTodayClasses}>{t('Retry')}</button>
+          </p>
+        )}
+        {todayClasses.status === 'ready' && (todayClasses.rows.length === 0
           ? <p className="dashboard-empty-copy">{t('No classes scheduled for today.')}</p>
-          : <DataTable columns={classColumns} rows={dashboardData?.todayClasses || []} getRowKey={(row) => row.id} />}
+          : <DataTable columns={classColumns} rows={todayClasses.rows} getRowKey={(row) => row.id} />)}
       </SectionCard>
 
       {selectedClass && (

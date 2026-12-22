@@ -41,7 +41,10 @@ describe('admin operations completion contract', () => {
     expect(adminService).toContain('convertTrialToStudent');
     expect(adminService).toContain('fetchAdminPaymentRows');
     expect(adminService).toContain('openPaymentReceipt');
-    expect(adminService).toContain('fetchAdminReportRows');
+    // Reports come from the shared KPI catalogue (dashboard_kpis), not a client-side table scan
+    // that added currencies together and estimated teacher cost.
+    expect(adminService).not.toContain('fetchAdminReportRows');
+    expect(adminService).not.toContain('teacherCost');
   });
 
   it('replaces the static teacher messages array with real messages service calls', () => {

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import LeadStatusBadge from './LeadStatusBadge';
 import LeadKanbanCard from './LeadKanbanCard';
 import type { LeadRecord, LeadStatus } from '../services/leadsService';
+import type { LeadSignal } from '../services/kpiService';
 import { DashboardText } from '../i18n/DashboardLanguageProvider';
 
 export type LeadKanbanColumnConfig = {
@@ -13,12 +14,14 @@ export type LeadKanbanColumnConfig = {
 export default function LeadKanbanColumn({
   column,
   leads,
+  signals,
   canDrag,
   onOpenLead,
   onQuickStatus,
 }: {
   column: LeadKanbanColumnConfig;
   leads: LeadRecord[];
+  signals?: Map<string, LeadSignal>;
   canDrag: boolean;
   onOpenLead: (lead: LeadRecord) => void;
   onQuickStatus: (lead: LeadRecord) => void;
@@ -44,6 +47,7 @@ export default function LeadKanbanColumn({
               <LeadKanbanCard
                 key={lead.id}
                 lead={lead}
+                signal={signals?.get(lead.id)}
                 canDrag={canDrag}
                 onOpen={onOpenLead}
                 onQuickStatus={onQuickStatus}

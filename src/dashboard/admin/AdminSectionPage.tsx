@@ -8,10 +8,13 @@ import DashboardPageHeader from '../components/DashboardPageHeader';
 import DataTable, { type DataTableColumn } from '../components/DataTable';
 import EmptyState from '../components/EmptyState';
 import FilterBar from '../components/FilterBar';
-import ProgressBar from '../components/ProgressBar';
 import ProgramSelect from '../components/ProgramSelect';
 import SectionCard from '../components/SectionCard';
-import StatCard from '../components/StatCard';
+import KpiCard from '../components/KpiCard';
+import KpiReports from './KpiReports';
+import { PAYMENTS_KPIS } from '../kpi/definitions';
+import { useDashboardKpis } from '../kpi/useDashboardKpis';
+import { countTableRows } from '../services/kpiService';
 import StatusBadge from '../components/StatusBadge';
 import Toast, { type ToastMessage } from '../components/Toast';
 import EnrollLearnerModal, { type EnrollLead } from '../components/academy/EnrollLearnerModal';
@@ -47,7 +50,6 @@ import {
   fetchAdminAttendanceRows,
   fetchAdminClassRows,
   fetchAdminPaymentRows,
-  fetchAdminReportRows,
   fetchAdminTrialRows,
   markAttendanceFollowUpDone,
   openPaymentReceipt,
@@ -186,7 +188,20 @@ type DrawerContent = {
   actions: DetailAction[];
 };
 
-const reportTabs = ['Admissions', 'Academic', 'Attendance', 'Teachers', 'Finance'] as const;
+// Lists capped at 250 rows by their loaders; the page shows "N of total" from an exact count.
+const cappedSectionTables: Partial<Record<AdminSection, string>> = { classes: 'classes', attendance: 'attendance', payments: 'payments' };
+const CAPPED_LIST_SIZE = 250;
+// PostgREST returns at most 1000 rows per request; other lists say so if they reach it.
+const IMPLICIT_ROW_LIMIT = 1000;
+
+function PaymentStatusCards() {
+  const { state, reload } = useDashboardKpis();
+  return (
+    <div className="dashboard-stats-grid">
+      {PAYMENTS_KPIS.map((id) => <KpiCard key={id} id={id} state={state} onRetry={reload} />)}
+    </div>
+  );
+}
 const settingsTabs = ['Academy Info', 'Programs', 'Roles & Permissions', 'Notifications', 'Payment Settings', 'Schedule Defaults', 'Integrations', 'Security'] as const;
 const studentProgramManagerRoles: AuthRole[] = ['super_admin', 'admin', 'academic_manager'];
 
@@ -572,7 +587,6 @@ function getDrawerContent(section: AdminSection, row: GenericRow, notify: (messa
           { label: 'Paid date', value: row.paidDate },
           { label: 'Next due', value: row.nextDue },
           { label: 'Remaining sessions', value: row.remainingSessions },
-          { label: 'Teacher cost', value: 'Calculated from completed classes' },
         ] },
       ],
       actions: [
@@ -1413,8 +1427,6 @@ function AdminOperationDrawer({
             <label><span><DashboardText>Next due date</DashboardText></span><input name="nextDue" type="date" defaultValue={String(row.nextDue || '')} /></label>
             <label><span><DashboardText>Sessions included</DashboardText></span><input name="sessionsIncluded" type="number" min="0" defaultValue={String(row.sessionsIncluded || 0)} /></label>
             <label><span><DashboardText>Sessions remaining</DashboardText></span><input name="remainingSessions" type="number" min="0" defaultValue={String(row.remainingSessions || row.sessionsIncluded || 0)} /></label>
-            <label><span><DashboardText>Teacher cost</DashboardText></span><input name="teacherCost" type="number" min="0" step="0.01" defaultValue={String(row.teacherCost || 0)} /></label>
-            <label><span><DashboardText>Net revenue</DashboardText></span><input name="netRevenue" type="number" min="0" step="0.01" defaultValue={String(row.netRevenue || 0)} /></label>
             <label><span><DashboardText>Receipt file path</DashboardText></span><input name="receiptFilePath" defaultValue={String(row.receiptFilePath || '')} /></label>
             <label><span><DashboardText>External receipt URL</DashboardText></span><input name="receiptUrl" type="url" defaultValue={String(row.receiptUrl || '')} /></label>
             <label><span><DashboardText>Invoice URL</DashboardText></span><input name="invoiceUrl" type="url" defaultValue={String(row.invoiceUrl || '')} /></label>
@@ -1446,56 +1458,16 @@ const pageCopy: Record<AdminSection, { eyebrow: string; title: string; subtitle:
   'free-trials': { eyebrow: 'TRIAL CLASSES', title: 'Free Trial Classes', subtitle: 'Coordinate trial sessions, teacher assignment, parent contact, and conversion result.', exportLabel: 'Export Trials' },
   classes: { eyebrow: 'CLASS OPERATIONS', title: 'Classes', subtitle: 'Manage scheduled classes, meeting links, lesson notes, homework, attendance, and reschedules.', exportLabel: 'Export Classes' },
   attendance: { eyebrow: 'ATTENDANCE', title: 'Attendance', subtitle: 'Monitor attendance patterns by student, teacher, class, and program.', exportLabel: 'Export Attendance' },
-  payments: { eyebrow: 'FINANCE', title: 'Payments', subtitle: 'Review package status, payment collection, teacher cost, invoices, and next due dates.', exportLabel: 'Export Payments' },
+  payments: { eyebrow: 'FINANCE', title: 'Payments', subtitle: 'Review package status, payment collection, invoices, and next due dates.', exportLabel: 'Export Payments' },
   reports: { eyebrow: 'REPORTS & INSIGHTS', title: 'Reports & Insights', subtitle: 'Track academy health across admissions, attendance, academics, teachers, and finance.', exportLabel: 'Export Reports' },
   settings: { eyebrow: 'SYSTEM SETTINGS', title: 'Settings', subtitle: 'Configure academy defaults, communication preferences, and dashboard access rules.', exportLabel: 'Export Permissions' },
 };
-
-function buildStats(section: AdminSection, rows: GenericRow[]) {
-  const total = rows.length;
-  const active = rows.filter((row) => ['active', 'present', 'paid', 'completed'].includes(String(row.status).toLowerCase())).length;
-  const pending = rows.filter((row) => ['pending', 'setup pending', 'scheduled', 'late'].includes(String(row.status).toLowerCase())).length;
-  const risk = rows.filter((row) => ['absent', 'overdue', 'cancelled'].includes(String(row.status).toLowerCase())).length;
-
-  if (section === 'payments') {
-    return [
-      { label: 'Paid', value: rows.filter((row) => row.status === 'paid').length, trend: 'Receipts available', icon: 'award' },
-      { label: 'Pending', value: rows.filter((row) => row.status === 'pending').length, trend: 'Record payment', icon: 'clock' },
-      { label: 'Overdue', value: rows.filter((row) => row.status === 'overdue').length, trend: 'Needs follow-up', icon: 'shieldCheck' },
-      { label: 'Remaining Sessions', value: rows.reduce((sum, row) => sum + Number(row.remainingSessions || 0), 0), trend: 'Across packages', icon: 'calendar' },
-    ];
-  }
-
-  if (section === 'reports') {
-    return [
-      { label: 'Report Records', value: total, trend: 'Calculated from Supabase records', icon: 'chart' },
-      { label: 'Completed', value: active, trend: 'Ready to view', icon: 'checkCircle' },
-      { label: 'Scheduled', value: pending, trend: 'Recurring reports', icon: 'clock' },
-      { label: 'Exports', value: rows.length ? 'CSV' : 0, trend: 'Current filtered rows', icon: 'download' },
-    ];
-  }
-
-  if (section === 'settings') {
-    return [
-      { label: 'Permission Rows', value: rows.length, trend: 'Loaded from settings data', icon: 'shieldCheck' },
-      { label: 'Enabled Areas', value: active, trend: 'Active permission areas', icon: 'checkCircle' },
-      { label: 'Pending Setup', value: pending, trend: 'Settings requiring action', icon: 'clock' },
-      { label: 'Attention', value: risk, trend: 'Settings requiring review', icon: 'message' },
-    ];
-  }
-
-  return [
-    { label: 'Records', value: total, trend: 'Operational rows', icon: 'chart' },
-    { label: 'Active / Complete', value: active, trend: 'Healthy workflow', icon: 'checkCircle' },
-    { label: 'Pending', value: pending, trend: 'Needs action', icon: 'clock' },
-    { label: 'Attention', value: risk, trend: 'Follow-up required', icon: 'shieldCheck' },
-  ];
-}
 
 export default function AdminSectionPage({ section }: { section: AdminSection }) {
   const navigate = useNavigate();
   const { role } = useAuth();
   const page = pageCopy[section];
+  const { t } = useDashboardLanguage();
   const [studentRows, setStudentRows] = useState<GenericRow[] | null>(null);
   const [teacherRows, setTeacherRows] = useState<GenericRow[] | null>(null);
   const [operationRows, setOperationRows] = useState<GenericRow[] | null>(null);
@@ -1512,7 +1484,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
   const [savingAction, setSavingAction] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [statusFilter, setStatusFilter] = useState('all');
-  const [activeReportTab, setActiveReportTab] = useState<(typeof reportTabs)[number]>('Admissions');
+  const [recordTotal, setRecordTotal] = useState<number | null>(null);
   const [activeSettingsTab, setActiveSettingsTab] = useState<(typeof settingsTabs)[number]>('Academy Info');
   const canSetStudentProgram = Boolean(role && studentProgramManagerRoles.includes(role));
   const [enrollTarget, setEnrollTarget] = useState<{ lead: EnrollLead; trialId: string } | null>(null);
@@ -1546,11 +1518,21 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
   }
 
   async function loadOperationRows(currentSection = section) {
-    if (!['free-trials', 'classes', 'attendance', 'payments', 'reports', 'settings'].includes(currentSection)) {
+    if (!['free-trials', 'classes', 'attendance', 'payments', 'settings'].includes(currentSection)) {
       return;
     }
 
     setLoadError(null);
+    setRecordTotal(null);
+    const countTable = cappedSectionTables[currentSection];
+    if (countTable) {
+      countTableRows(countTable)
+        .then(setRecordTotal)
+        .catch((error) => {
+          if (import.meta.env.DEV) console.error(`Admin ${currentSection} count failed:`, error);
+          setRecordTotal(null);
+        });
+    }
 
     try {
       const loaders: Partial<Record<AdminSection, () => Promise<GenericRow[]>>> = {
@@ -1558,7 +1540,6 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
         classes: async () => fetchAdminClassRows(),
         attendance: async () => fetchAdminAttendanceRows(),
         payments: async () => fetchAdminPaymentRows(),
-        reports: async () => fetchAdminReportRows(),
         settings: async () => fetchAcademySettingsRows(),
       };
       const rows = await loaders[currentSection]?.();
@@ -1611,7 +1592,6 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
   }, [section]);
 
   const rows = useMemo(() => buildRows(section, studentRows, teacherRows, operationRows), [section, studentRows, teacherRows, operationRows]);
-  const stats = useMemo(() => buildStats(section, rows), [rows, section]);
 
   useEffect(() => {
     if (!selectedRow || !activeAction || !isUuid(selectedRow.id)) {
@@ -1941,8 +1921,6 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
           nextDue: String(formData.get('nextDue') || ''),
           sessionsIncluded: Number(formData.get('sessionsIncluded') || 0),
           remainingSessions: Number(formData.get('remainingSessions') || 0),
-          teacherCost: Number(formData.get('teacherCost') || 0),
-          netRevenue: Number(formData.get('netRevenue') || 0),
           receiptFilePath: String(formData.get('receiptFilePath') || ''),
           receiptUrl: String(formData.get('receiptUrl') || ''),
           invoiceUrl: String(formData.get('invoiceUrl') || ''),
@@ -2261,12 +2239,21 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
     ];
   }, [canSetStudentProgram, section, navigate, rows]);
 
-  const visibleRows = section === 'reports'
-    ? rows.filter((row) => row.category === activeReportTab)
-    : rows;
-  const visibleActive = visibleRows.filter((row) => ['active', 'present', 'paid', 'completed'].includes(String(row.status).toLowerCase())).length;
-  const visiblePending = visibleRows.filter((row) => ['pending', 'setup pending', 'scheduled', 'late'].includes(String(row.status).toLowerCase())).length;
-  const visibleRisk = visibleRows.filter((row) => ['absent', 'overdue', 'cancelled'].includes(String(row.status).toLowerCase())).length;
+  const visibleRows = rows;
+  const loadedCount = rows.length;
+  const recordSubtitle = (() => {
+    if (cappedSectionTables[section]) {
+      if (recordTotal !== null && recordTotal > loadedCount) {
+        return t('Showing the {{shown}} most recent of {{total}} records.', { shown: loadedCount, total: recordTotal });
+      }
+      if (recordTotal === null && loadedCount >= CAPPED_LIST_SIZE) {
+        return t('Showing the {{shown}} most recent records.', { shown: loadedCount });
+      }
+    } else if (loadedCount >= IMPLICIT_ROW_LIMIT) {
+      return t('Showing the first {{shown}}. More may be waiting.', { shown: loadedCount });
+    }
+    return t('{{count}} records', { count: loadedCount });
+  })();
 
   return (
     <div className={`dashboard-page dashboard-page--management dashboard-page--${section}`}>
@@ -2304,25 +2291,17 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
             {section === 'payments' && <ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', status: 'pending', currency: 'USD' }); setActiveAction('record_payment'); }}><DashboardText>Record Payment</DashboardText></ActionButton>}
             {section === 'teachers' && (role === 'super_admin' || role === 'admin') && <ActionButton variant="copper" onClick={() => navigate('/dashboard/admin/teachers/new')}><Icon name="plus" size={17} /><DashboardText>Add Teacher</DashboardText></ActionButton>}
             {section === 'settings' && <ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', area: activeSettingsTab, value: '{\n  "enabled": true\n}' }); setActiveAction(activeSettingsTab === 'Programs' ? 'edit_program' : 'save_setting'); }}>{activeSettingsTab === 'Programs' ? 'Add Program' : 'Save Setting'}</ActionButton>}
-            <ActionButton variant="secondary" onClick={() => exportRows(section, visibleRows)}>
-              <Icon name="download" size={18} />
-              <DashboardText>{page.exportLabel}</DashboardText>
-            </ActionButton>
+            {section !== 'reports' && (
+              <ActionButton variant="secondary" onClick={() => exportRows(section, visibleRows)}>
+                <Icon name="download" size={18} />
+                <DashboardText>{page.exportLabel}</DashboardText>
+              </ActionButton>
+            )}
           </div>
         )}
       />
 
-      <div className="dashboard-stats-grid">
-        {stats.map((stat) => <StatCard key={stat.label} {...stat} />)}
-      </div>
-
-      {section === 'reports' && (
-        <div className="admin-tabs" role="tablist" aria-label="Report sections">
-          {reportTabs.map((tab) => (
-            <button key={tab} type="button" className={activeReportTab === tab ? 'is-active' : ''} onClick={() => setActiveReportTab(tab)}><DashboardText>{tab}</DashboardText></button>
-          ))}
-        </div>
-      )}
+      {section === 'payments' && <PaymentStatusCards />}
 
       {section === 'settings' && (
         <div className="admin-tabs admin-tabs--settings" role="tablist" aria-label="Settings sections">
@@ -2334,7 +2313,9 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
 
       {loadError && <p className="dashboard-inline-error">{loadError}</p>}
 
-      {section === 'settings' && activeSettingsTab !== 'Roles & Permissions' ? (
+      {section === 'reports' ? (
+        <KpiReports />
+      ) : section === 'settings' && activeSettingsTab !== 'Roles & Permissions' ? (
         <SectionCard
           title={activeSettingsTab}
           subtitle="Persist non-secret academy defaults. Secrets remain in Supabase Edge Function settings."
@@ -2346,10 +2327,10 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
           </div>
         </SectionCard>
       ) : (
-        <div className={section === 'reports' ? 'dashboard-grid dashboard-grid--two' : ''}>
+        <div>
           <SectionCard
             title={section === 'settings' ? 'Roles & Permissions' : page.title}
-            subtitle={section === 'settings' ? 'Role defaults for dashboard access and operational permissions.' : `${page.title} operational records`}
+            subtitle={section === 'settings' ? 'Role defaults for dashboard access and operational permissions.' : recordSubtitle}
           >
             <BasicTable
               rows={visibleRows}
@@ -2359,20 +2340,6 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
               enableProgramFilter={['students', 'free-trials', 'classes', 'attendance', 'payments'].includes(section)}
             />
           </SectionCard>
-
-          {section === 'reports' && (
-            <SectionCard title="Health Snapshot" subtitle={`${activeReportTab} report signals`}>
-              {visibleRows.length ? (
-                <div className="dashboard-insight-list">
-                  <ProgressBar value={Math.round((visibleActive / visibleRows.length) * 100)} label="Completed report records" />
-                  <ProgressBar value={Math.round((visiblePending / visibleRows.length) * 100)} label="Pending report records" />
-                  <ProgressBar value={Math.round((visibleRisk / visibleRows.length) * 100)} label="Records requiring attention" />
-                </div>
-              ) : (
-                <EmptyState title="No report data yet" description="Supabase report records will appear here when available." />
-              )}
-            </SectionCard>
-          )}
         </div>
       )}
 
