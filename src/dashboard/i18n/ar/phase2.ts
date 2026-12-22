@@ -228,6 +228,9 @@ const phase2: Record<string, string> = {
   'No trial record yet': 'لا يوجد سجل حصة تجريبية بعد',
   'No teacher assigned': 'لم يُسند معلم',
   'Level not set': 'لم يُحدد المستوى',
+  'Page not found': 'الصفحة غير موجودة',
+  'This page does not exist or has moved. Use the menu, or go back to your home page.': 'هذه الصفحة غير موجودة أو نُقلت. استخدم القائمة، أو عد إلى صفحتك الرئيسية.',
+  'Go to home page': 'الذهاب إلى الصفحة الرئيسية',
 };
 
 export default phase2;

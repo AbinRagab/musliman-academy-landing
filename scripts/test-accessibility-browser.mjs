@@ -319,6 +319,20 @@ for (const language of ['en', 'ar']) {
   }
 }
 
+// B-6.9f: an unknown section URL shows a not-found state with a working link home, in both languages.
+for (const language of ['en', 'ar']) {
+  const { context, page } = await open({ user: 'ops.admin@demo.test', path: '/dashboard/admin/no-such-section' }, language, 390);
+  try {
+    const text = await page.locator('.dashboard-empty').innerText();
+    check(`not found ${language}: unknown section says the page was not found`, language === 'en' ? /Page not found/.test(text) : /الصفحة غير موجودة/.test(text), text.slice(0, 120));
+    await page.locator('.dashboard-empty a').click();
+    await page.waitForURL((url) => url.pathname === '/dashboard/admin');
+    check(`not found ${language}: the link returns to the home page`, true);
+  } finally {
+    await context.close();
+  }
+}
+
 await browser.close();
 if (report.axe.length) notes.push(`Minor/moderate axe findings (not failing):\n  ${[...new Set(report.axe)].join('\n  ')}`);
 notes.forEach((note) => console.log(note));
