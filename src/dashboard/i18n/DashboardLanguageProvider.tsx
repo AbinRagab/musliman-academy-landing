@@ -2497,6 +2497,8 @@ const arabic: Record<string, string> = {
   "Lead not found.": "العميل غير موجود.",
   // Phase 1C: KPI catalogue, lead classification and indicators
   "KPI": "المؤشر",
+  // Phase 1C: KPI catalogue, lead classification and indicators
+  "Review package status, payment collection, invoices, and next due dates.": "راجع حالة الباقات وتحصيل المدفوعات والفواتير ومواعيد الاستحقاق القادمة.",
 };
 
 type TranslateParams = Record<string, string | number>;

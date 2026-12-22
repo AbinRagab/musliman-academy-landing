@@ -1458,7 +1458,7 @@ const pageCopy: Record<AdminSection, { eyebrow: string; title: string; subtitle:
   'free-trials': { eyebrow: 'TRIAL CLASSES', title: 'Free Trial Classes', subtitle: 'Coordinate trial sessions, teacher assignment, parent contact, and conversion result.', exportLabel: 'Export Trials' },
   classes: { eyebrow: 'CLASS OPERATIONS', title: 'Classes', subtitle: 'Manage scheduled classes, meeting links, lesson notes, homework, attendance, and reschedules.', exportLabel: 'Export Classes' },
   attendance: { eyebrow: 'ATTENDANCE', title: 'Attendance', subtitle: 'Monitor attendance patterns by student, teacher, class, and program.', exportLabel: 'Export Attendance' },
-  payments: { eyebrow: 'FINANCE', title: 'Payments', subtitle: 'Review package status, payment collection, teacher cost, invoices, and next due dates.', exportLabel: 'Export Payments' },
+  payments: { eyebrow: 'FINANCE', title: 'Payments', subtitle: 'Review package status, payment collection, invoices, and next due dates.', exportLabel: 'Export Payments' },
   reports: { eyebrow: 'REPORTS & INSIGHTS', title: 'Reports & Insights', subtitle: 'Track academy health across admissions, attendance, academics, teachers, and finance.', exportLabel: 'Export Reports' },
   settings: { eyebrow: 'SYSTEM SETTINGS', title: 'Settings', subtitle: 'Configure academy defaults, communication preferences, and dashboard access rules.', exportLabel: 'Export Permissions' },
 };
