@@ -1,7 +1,9 @@
-import { useEffect, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import Icon from '../../components/Icon';
 import ActionButton from './ActionButton';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { DismissConfirm } from './DashboardModal';
+import { useModalBehaviour } from './useModalBehaviour';
 
 export type DashboardDrawerAction = {
   label: string;
@@ -43,32 +45,43 @@ export default function DashboardDrawer({
   size?: 'sm' | 'md' | 'lg' | 'xl';
   panelClassName?: string;
 }) {
-  const { t } = useDashboardLanguage();
-  useEffect(() => {
-    if (!open) {
-      return undefined;
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, open]);
-
   if (!open) {
     return null;
   }
 
+  return (
+    <DrawerPanel eyebrow={eyebrow} title={title} subtitle={subtitle} footer={footer} sections={sections} actions={actions}
+      onClose={onClose} width={width} size={size} panelClassName={panelClassName}>
+      {children}
+    </DrawerPanel>
+  );
+}
+
+// Mounted only while open, so the shared dialog behaviour (Escape, focus in and back) runs per opening.
+function DrawerPanel({
+  eyebrow, title, subtitle, children, footer, sections, actions, onClose, width, size, panelClassName,
+}: {
+  eyebrow?: string;
+  title: string;
+  subtitle?: string;
+  children?: ReactNode;
+  footer?: ReactNode;
+  sections: DashboardDrawerSection[];
+  actions: DashboardDrawerAction[];
+  onClose: () => void;
+  width: 'standard' | 'wide';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
+  panelClassName: string;
+}) {
+  const { t } = useDashboardLanguage();
+  const panelRef = useRef<HTMLElement>(null);
+  const { requestDismiss, confirmingDismiss, keepEditing } = useModalBehaviour(panelRef, onClose);
   const resolvedSize = size || (width === 'wide' ? 'lg' : 'md');
 
   return (
     <div className="dashboard-drawer" role="dialog" aria-modal="true" aria-label={t(title)}>
-      <button type="button" className="dashboard-drawer__backdrop" aria-label={t('Close drawer')} onClick={onClose} />
-      <aside className={`dashboard-drawer__panel dashboard-drawer__panel--${width} dashboard-drawer__panel--${resolvedSize} ${panelClassName}`.trim()}>
+      <button type="button" className="dashboard-drawer__backdrop" aria-label={t('Close drawer')} onClick={requestDismiss} />
+      <aside ref={panelRef} tabIndex={-1} className={`dashboard-drawer__panel dashboard-drawer__panel--${width} dashboard-drawer__panel--${resolvedSize} ${panelClassName}`.trim()}>
         <header className="dashboard-drawer__header">
           <div>
             {eyebrow && <span className="dashboard-eyebrow">{t(eyebrow)}</span>}
@@ -79,6 +92,7 @@ export default function DashboardDrawer({
             <Icon name="x" size={17} />
           </button>
         </header>
+        {confirmingDismiss && <DismissConfirm onKeep={keepEditing} onDiscard={onClose} />}
 
         {children && <div className="dashboard-drawer__body">{children}</div>}
 

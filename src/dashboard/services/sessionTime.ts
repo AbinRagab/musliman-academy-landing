@@ -106,7 +106,9 @@ export function shiftMonth(month: string, delta: number) {
 export function minutesToHours(minutes: number) {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+  // Short units in the dashboard language: "1 h 30 min" / "1 س 30 د" (Latin digits in both).
+  const [h, m] = currentLanguage() === 'ar' ? ['س', 'د'] : ['h', 'min'];
+  return rest ? `${hours} ${h} ${rest} ${m}` : `${hours} ${h}`;
 }
 
 // Money comes from the database as exact decimals; display only, never compute.

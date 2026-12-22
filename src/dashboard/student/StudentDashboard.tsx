@@ -107,7 +107,7 @@ export default function StudentDashboard() {
       <div className="dashboard-stats-grid">
         <StudentStatCard label="Upcoming Classes" value={upcomingClasses.length} trend="Confirmed sessions" icon="calendar" />
         <StudentStatCard label="Enrollment Status" value={t(data.trial.status === 'converted' ? 'Enrolled' : data.trial.status)} trend={t(data.trial.result)} icon="gift" />
-        <StudentStatCard label="Assigned Teacher" value={data.profile.teacher.replace('Ust. ', '').replace('Sh. ', '')} trend={t(data.profile.program)} icon="teacher" />
+        <StudentStatCard label="Assigned Teacher" value={t(data.profile.teacher.replace('Ust. ', '').replace('Sh. ', ''))} trend={t(data.profile.program)} icon="teacher" />
         <StudentStatCard label="Attendance Rate" value={data.profile.attendanceRate} trend="Calculated by system" icon="clipboard" />
       </div>
 
@@ -130,7 +130,7 @@ export default function StudentDashboard() {
                 <span>{session.date}</span>
                 <strong>{session.time}</strong>
                 <p>{t(session.title)}</p>
-                <small>{session.teacher}</small>
+                <small>{t(session.teacher)}</small>
               </article>
             ))}
           </div>

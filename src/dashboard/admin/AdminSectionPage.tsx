@@ -2147,7 +2147,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
   const columns = useMemo<Array<DataTableColumn<GenericRow>>>(() => {
     if (section === 'students') {
       return [
-        { header: 'Student', accessor: (row) => <DetailCell primary={row.name} secondary={row.setupReady ? 'Enrollment ready' : 'Setup incomplete'} /> },
+        { header: 'Student', accessor: (row) => <DetailCell primary={row.name} secondary={t(row.setupReady ? 'Enrollment ready' : 'Setup incomplete')} /> },
         { header: 'Program', accessor: 'program' },
         { header: 'Teacher', accessor: 'teacher' },
         { header: 'Level', accessor: 'level' },

@@ -6,8 +6,8 @@ import ts from 'typescript';
 const dashboardRoot = path.resolve('src/dashboard');
 const providerFile = path.join(dashboardRoot, 'i18n/DashboardLanguageProvider.tsx');
 // JSX attributes and object properties whose string values are shown to people (and are passed through t()).
-const visibleAttributeNames = new Set(['title', 'subtitle', 'label', 'description', 'trend', 'eyebrow', 'placeholder', 'aria-label', 'emptyTitle', 'emptyDescription', 'subject']);
-const visiblePropertyNames = new Set(['label', 'title', 'note', 'message', 'trend', 'description', 'eyebrow', 'subtitle', 'header', 'placeholder', 'emptyTitle', 'emptyDescription', 'definition']);
+const visibleAttributeNames = new Set(['title', 'subtitle', 'label', 'description', 'trend', 'eyebrow', 'placeholder', 'aria-label', 'emptyTitle', 'emptyDescription', 'subject', 'empty', 'emptyText', 'emptyLabel']);
+const visiblePropertyNames = new Set(['label', 'title', 'note', 'message', 'trend', 'description', 'eyebrow', 'subtitle', 'header', 'placeholder', 'emptyTitle', 'emptyDescription', 'definition', 'exportLabel', 'secondary', 'primary']);
 const excludedFiles = new Set([
   providerFile,
   path.join(dashboardRoot, 'student/StudentSectionPage.tsx'),
@@ -59,6 +59,17 @@ const usedKeys = new Map();
 const rawJsxText = [];
 const rawAttributes = [];
 
+// String literals of an expression, through `a ? 'x' : 'y'` and `value || 'fallback'`.
+function stringBranches(expression) {
+  if (!expression) return [];
+  // Single lowercase words in branches are codes or variants ('copper', 'class'), not text.
+  if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) return /^[a-z_-]+$/.test(expression.text) ? [] : [expression];
+  if (ts.isParenthesizedExpression(expression)) return stringBranches(expression.expression);
+  if (ts.isConditionalExpression(expression)) return [...stringBranches(expression.whenTrue), ...stringBranches(expression.whenFalse)];
+  if (ts.isBinaryExpression(expression) && [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(expression.operatorToken.kind)) return stringBranches(expression.right);
+  return [];
+}
+
 function record(key, filePath, node, sourceFile) {
   const value = normalized(key);
   if (!isTranslatable(value)) return;
@@ -95,12 +106,20 @@ for (const filePath of listFiles(dashboardRoot)) {
       }
     }
 
-    if (
-      ts.isPropertyAssignment(node)
-      && visiblePropertyNames.has(node.name.getText(sourceFile))
-      && ts.isStringLiteral(node.initializer)
-    ) {
-      record(node.initializer.text, filePath, node.initializer, sourceFile);
+    if (ts.isPropertyAssignment(node) && visiblePropertyNames.has(node.name.getText(sourceFile))) {
+      stringBranches(node.initializer).forEach((literal) => record(literal.text, filePath, literal, sourceFile));
+    }
+    if (ts.isJsxAttribute(node) && node.initializer && ts.isJsxExpression(node.initializer) && node.initializer.expression
+      && visibleAttributeNames.has(node.name.getText(sourceFile)) && ts.isConditionalExpression(node.initializer.expression)) {
+      stringBranches(node.initializer.expression).forEach((literal) => record(literal.text, filePath, literal, sourceFile));
+    }
+
+    // Label helpers (functions whose name ends in "Label") return text that is shown through t().
+    if (ts.isReturnStatement(node) && node.expression) {
+      let owner = node.parent;
+      while (owner && !ts.isFunctionDeclaration(owner) && !ts.isFunctionExpression(owner) && !ts.isArrowFunction(owner)) owner = owner.parent;
+      const ownerName = owner && ts.isFunctionDeclaration(owner) && owner.name ? owner.name.text : '';
+      if (/Label$/.test(ownerName)) stringBranches(node.expression).forEach((literal) => record(literal.text, filePath, literal, sourceFile));
     }
 
     ts.forEachChild(node, visit);

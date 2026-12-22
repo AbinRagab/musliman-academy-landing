@@ -230,18 +230,18 @@ export default function TopbarAccountMenu({
           ref={accountButtonRef}
           className="topbar-account-button"
           type="button"
-          aria-label={t('Account menu')}
           aria-expanded={accountOpen}
           onClick={() => {
             setAccountOpen((current) => !current);
             setNotificationsOpen(false);
           }}
         >
-          <span className="topbar-account-avatar">{userAvatarUrl ? <img src={userAvatarUrl} alt="" /> : initials}</span>
+          <span className="topbar-account-avatar" aria-hidden="true">{userAvatarUrl ? <img src={userAvatarUrl} alt="" /> : initials}</span>
           <span className="topbar-account-text">
             <strong>{userName}</strong>
             <small>{roleLabel}</small>
           </span>
+          <span className="dashboard-sr-only">{t('Account menu')}</span>
           <Icon name="chevronDown" size={16} className="topbar-account-chevron" />
         </button>
 

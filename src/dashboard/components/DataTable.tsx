@@ -74,7 +74,7 @@ export default function DataTable<T>({ columns, rows, getRowKey, className = '',
           ))}
         </tbody>
       </table>
-      <div className="dashboard-mobile-records" aria-label={t('Records')}>
+      <div className="dashboard-mobile-records" role="group" aria-label={t('Records')}>
         {rows.map((row, rowIndex) => {
           const rowKey = getRowKey(row, rowIndex);
           const titleColumn = displayColumns[0];

@@ -470,7 +470,7 @@ const core: Record<string, string> = {
   'Manage users, roles, permissions and academy operations': 'إدارة المستخدمين والأدوار والصلاحيات وعمليات الأكاديمية',
   'Refresh Accounts': 'تحديث الحسابات',
   'User Management': 'إدارة المستخدمين',
-  'Live profiles from Supabase': 'الملفات الشخصية المباشرة من Supabase',
+  'Live profiles from Supabase': 'الملفات الشخصية المسجلة حاليًا',
   'Create Account': 'إنشاء حساب',
   'Search name or email': 'ابحث بالاسم أو البريد الإلكتروني',
   Active: 'نشط',
