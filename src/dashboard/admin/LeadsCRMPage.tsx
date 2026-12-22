@@ -19,7 +19,8 @@ import ProgramSelect from '../components/ProgramSelect';
 import { useCatalogLabels } from '../i18n/catalogLabels';
 import BookingWizard from '../components/scheduling/BookingWizard';
 import SectionCard from '../components/SectionCard';
-import StatCard from '../components/StatCard';
+import KpiCard from '../components/KpiCard';
+import StatusBadge from '../components/StatusBadge';
 import Toast, { type ToastMessage } from '../components/Toast';
 import { useAuth, type AuthRole } from '../auth/AuthProvider';
 import {
@@ -49,6 +50,11 @@ import {
 } from '../services/leadAttribution';
 import { usePrograms, type ProgramRecord } from '../../shared/services/programsService';
 import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { ADMISSIONS_STUDENT_KPIS, ADMISSIONS_TRAINING_KPIS } from '../kpi/definitions';
+import { useDashboardKpis } from '../kpi/useDashboardKpis';
+import { isFollowUpDue, isFollowUpOverdue } from '../kpi/leadIndicators';
+import { fetchLeadSignals, setLeadClassification, type LeadSignal } from '../services/kpiService';
+import { toAcademyError } from '../services/academyOpsService';
 
 type ProgramOption = ProgramRecord;
 type OwnerOption = { id: string; full_name: string; email: string; role: string; status: string };
@@ -102,12 +108,20 @@ function formatDate(value?: string | null, locale = 'en') {
   }).format(new Date(value));
 }
 
-function isDueToday(value?: string | null) {
-  if (!value) {
-    return false;
-  }
-
-  return new Date(value).toDateString() === new Date().toDateString();
+function LeadSignals({ lead, signal }: { lead: LeadRecord; signal?: LeadSignal }) {
+  const { t } = useDashboardLanguage();
+  const badges: Array<{ label: string; tone: 'warning' | 'danger' | 'info' | 'neutral'; title: string }> = [];
+  if (lead.is_internal) badges.push({ label: 'Internal/Test', tone: 'neutral', title: lead.internal_reason || 'Excluded from admissions KPIs' });
+  if (isFollowUpOverdue(lead)) badges.push({ label: 'Follow-up overdue', tone: 'danger', title: 'The follow-up date has passed' });
+  if (signal?.trialAwaitingOutcome) badges.push({ label: 'Trial awaiting outcome', tone: 'warning', title: 'The trial ended without an outcome' });
+  if (signal && signal.possibleDuplicateCount > 0) badges.push({ label: 'Possible duplicate', tone: 'warning', title: 'Same contact and same learner details as another lead. Review before merging anything.' });
+  else if (signal && signal.sharedContactCount > 0) badges.push({ label: 'Shared contact', tone: 'info', title: 'Another lead uses the same WhatsApp number or email (for example a sibling).' });
+  if (!badges.length) return null;
+  return (
+    <span className="lead-signal-badges">
+      {badges.map((badge) => <span key={badge.label} title={t(badge.title)}><StatusBadge label={badge.label} tone={badge.tone} /></span>)}
+    </span>
+  );
 }
 
 function csvEscape(value: unknown) {
@@ -170,8 +184,10 @@ function LeadActions({
   onFollowUp,
   onLost,
   onConvert,
+  onClassify,
 }: {
   lead: LeadRecord;
+  onClassify?: () => void;
   onDetails: () => void;
   onEdit: () => void;
   onStatus: (status: LeadStatus) => void;
@@ -215,6 +231,7 @@ function LeadActions({
               { label: 'Enroll', onClick: onConvert, hidden: lead.status === 'trial_completed' },
             ]),
         { label: 'Mark Lost', onClick: onLost, danger: true },
+        ...(onClassify ? [{ label: lead.is_internal ? 'Mark as regular lead' : 'Mark as Internal/Test', onClick: onClassify }] : []),
       ]}
     />
   );
@@ -231,6 +248,14 @@ export default function LeadsCRMPage() {
   const [teachers, setTeachers] = useState<TeacherOption[]>([]);
   const [activities, setActivities] = useState<LeadActivity[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [signals, setSignals] = useState<Map<string, LeadSignal>>(new Map());
+  const [signalsError, setSignalsError] = useState(false);
+  const [classifyLead, setClassifyLead] = useState<LeadRecord | null>(null);
+  const [classifyReason, setClassifyReason] = useState('');
+  const [classifyConfirmed, setClassifyConfirmed] = useState(false);
+  const [classifying, setClassifying] = useState(false);
+  const { state: kpiState, reload: reloadKpis } = useDashboardKpis();
   const [usingMockFallback, setUsingMockFallback] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [search, setSearch] = useState('');
@@ -270,6 +295,7 @@ export default function LeadsCRMPage() {
   const [pageSize, setPageSize] = useState(25);
   const [currentPage, setCurrentPage] = useState(1);
   const canDragLeads = role ? leadManagerRoles.includes(role) : false;
+  const canClassifyLeads = role === 'super_admin' || role === 'admin';
 
   async function loadLeads() {
     setLoading(true);
@@ -284,6 +310,15 @@ export default function LeadsCRMPage() {
       setOwners(ownerRows as OwnerOption[]);
       setTeachers(teacherRows);
       setUsingMockFallback(false);
+      setLoadError(null);
+      setSignalsError(false);
+      fetchLeadSignals(leadRows.map((lead) => lead.id))
+        .then(setSignals)
+        .catch((error) => {
+          if (import.meta.env.DEV) console.error('Lead signals load failed:', error);
+          setSignals(new Map());
+          setSignalsError(true);
+        });
     } catch (error) {
       if (import.meta.env.DEV) {
         console.error('Leads CRM load failed:', error);
@@ -292,7 +327,7 @@ export default function LeadsCRMPage() {
       setOwners([]);
       setTeachers([]);
       setUsingMockFallback(false);
-      setToast({ type: 'error', message: 'Live leads could not be loaded. No lead records are displayed.' });
+      setLoadError(error instanceof Error ? error.message : 'Live leads could not be loaded.');
     } finally {
       setLoading(false);
     }
@@ -371,7 +406,7 @@ export default function LeadsCRMPage() {
       const matchesSource = sourceFilter === 'all' || (lead.source || 'website') === sourceFilter;
       const matchesOwner = ownerFilter === 'all' || lead.assigned_to === ownerFilter;
       const matchesTeacher = teacherFilter === 'all' || lead.assigned_teacher_id === teacherFilter;
-      const matchesFollowUp = !followUpToday || isDueToday(lead.next_follow_up_at);
+      const matchesFollowUp = !followUpToday || isFollowUpDue(lead);
       const createdTime = new Date(lead.created_at).getTime();
       const matchesDateFrom = !dateFrom || createdTime >= new Date(`${dateFrom}T00:00:00`).getTime();
       const matchesDateTo = !dateTo || createdTime <= new Date(`${dateTo}T23:59:59`).getTime();
@@ -460,28 +495,6 @@ export default function LeadsCRMPage() {
       setCurrentPage(totalPages);
     }
   }, [currentPage, totalPages]);
-
-  const stats = useMemo(() => {
-    const total = leads.length;
-    const studentLeads = leads.filter((lead) => (lead.lead_type || 'student') === 'student').length;
-    const trainingLeads = leads.filter((lead) => lead.lead_type === 'teacher_training').length;
-    const newCount = leads.filter((lead) => lead.status === 'new').length;
-    const trials = leads.filter((lead) => lead.status === 'trial_scheduled').length;
-    const enrolled = leads.filter((lead) => lead.status === 'enrolled').length;
-    const conversionRate = leads.length ? Math.round((enrolled / leads.length) * 100) : 0;
-    const dueToday = leads.filter((lead) => isDueToday(lead.next_follow_up_at)).length;
-
-    return [
-      { label: t('Total Leads'), value: total, trend: t('All admissions inquiries'), icon: 'chart' },
-      { label: t('Student Free Trial Leads'), value: studentLeads, trend: t('Trial pipeline'), icon: 'student' },
-      { label: t('Teacher Training Leads'), value: trainingLeads, trend: t('Training applications'), icon: 'teacher' },
-      { label: t('New Leads'), value: newCount, trend: t('Awaiting first contact'), icon: 'gift' },
-      { label: t('Trials Scheduled'), value: trials, trend: t('Assigned to teachers'), icon: 'calendar' },
-      { label: t('Enrolled Students'), value: enrolled, trend: t('Converted students'), icon: 'checkCircle' },
-      { label: t('Conversion Rate'), value: `${conversionRate}%`, trend: t('Lead to enrollment'), icon: 'chart' },
-      { label: t('Follow-ups Due Today'), value: dueToday, trend: t('Admissions action'), icon: 'clock' },
-    ];
-  }, [leads, t]);
 
   async function handleStatusChange(lead: LeadRecord, status: LeadStatus) {
     if (usingMockFallback) {
@@ -591,6 +604,24 @@ export default function LeadsCRMPage() {
     setToast({ type: 'success', message: 'Lead note added.' });
   }
 
+  async function handleClassify() {
+    if (!classifyLead || classifying) return;
+    setClassifying(true);
+    try {
+      await setLeadClassification(classifyLead.id, !classifyLead.is_internal, classifyReason);
+      setToast({ type: 'success', message: classifyLead.is_internal ? t('Lead marked as a regular lead.') : t('Lead marked as Internal/Test.') });
+      setClassifyLead(null);
+      setClassifyReason('');
+      setClassifyConfirmed(false);
+      await loadLeads();
+      reloadKpis();
+    } catch (error) {
+      setToast({ type: 'error', message: t(toAcademyError(error).message) });
+    } finally {
+      setClassifying(false);
+    }
+  }
+
   async function handleMarkLost() {
     if (!lostLead) return;
 
@@ -621,7 +652,12 @@ export default function LeadsCRMPage() {
   const tableColumns: Array<DataTableColumn<LeadRecord>> = [
     {
       header: t('Lead'),
-      accessor: (row) => <CompactCell primary={row.full_name} secondary={row.country || t('Country not set')} />,
+      accessor: (row) => (
+        <CompactCell secondary={row.country || t('Country not set')}>
+          <strong>{row.full_name}</strong>
+          <LeadSignals lead={row} signal={signals.get(row.id)} />
+        </CompactCell>
+      ),
     },
     {
       header: t('Contact'),
@@ -697,6 +733,7 @@ export default function LeadsCRMPage() {
           onFollowUp={() => setFollowUpLead(row)}
           onLost={() => setLostLead(row)}
           onConvert={() => setConvertLead(row)}
+          onClassify={canClassifyLeads ? () => { setClassifyLead(row); setClassifyReason(''); setClassifyConfirmed(false); } : undefined}
         />
       ),
     },
@@ -738,7 +775,7 @@ export default function LeadsCRMPage() {
             <ActionButton variant="secondary" onClick={() => exportLeadRows(sortedLeads)}>
               <Icon name="download" size={18} /> {t('Export Leads')}
             </ActionButton>
-            <ActionButton variant="secondary" onClick={loadLeads}>
+            <ActionButton variant="secondary" onClick={() => { loadLeads(); reloadKpis(); }}>
               <Icon name="shieldCheck" size={18} /> {t('Refresh')}
             </ActionButton>
           </div>
@@ -746,8 +783,8 @@ export default function LeadsCRMPage() {
       />
 
       <div className="dashboard-stats-grid dashboard-stats-grid--leads">
-        {stats.map((stat) => (
-          <StatCard key={stat.label} {...stat} />
+        {[...ADMISSIONS_STUDENT_KPIS, ...ADMISSIONS_TRAINING_KPIS].map((id) => (
+          <KpiCard key={id} id={id} state={kpiState} onRetry={reloadKpis} periodLabel={t('This month (Cairo)')} />
         ))}
       </div>
 
@@ -820,7 +857,7 @@ export default function LeadsCRMPage() {
                 checked={followUpToday}
                 onChange={(event) => setFollowUpToday(event.target.checked)}
               />{' '}
-              {t('Follow-up due today')}
+              {t('Follow-up due or overdue')}
             </label>
             <div className="lead-date-range">
               <label>
@@ -848,7 +885,16 @@ export default function LeadsCRMPage() {
         </div>
 
         {loading && <DashboardSkeleton cards={4} rows={7} label={t('Loading admissions pipeline')} />}
-        {!loading && filteredLeads.length === 0 && (
+        {!loading && loadError && (
+          <div className="dashboard-inline-error" role="alert">
+            {t('Live leads could not be loaded. No lead records are displayed.')} {loadError}{' '}
+            <button type="button" className="dashboard-stat__retry" onClick={loadLeads}>{t('Retry')}</button>
+          </div>
+        )}
+        {!loading && signalsError && (
+          <p className="dashboard-list-note" role="status">{t('Duplicate and trial indicators could not be loaded. The lead list is complete.')}</p>
+        )}
+        {!loading && !loadError && filteredLeads.length === 0 && (
           <EmptyState
             title={t('No leads found')}
             description={t('New website form submissions and manually added leads will appear here.')}
@@ -1041,6 +1087,46 @@ export default function LeadsCRMPage() {
                   {t('Save Owner')}
                 </ActionButton>
                 <ActionButton variant="secondary" onClick={() => setOwnerLead(null)}>
+                  <DashboardText>Cancel</DashboardText>
+                </ActionButton>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {classifyLead && (
+        <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label={classifyLead.is_internal ? t('Mark as regular lead') : t('Mark as Internal/Test')}>
+          <div className="dashboard-modal__panel dashboard-modal__panel--small">
+            <div className="dashboard-card__header">
+              <div>
+                <h2>{classifyLead.is_internal ? t('Mark as regular lead') : t('Mark as Internal/Test')}</h2>
+                <p>
+                  {classifyLead.is_internal
+                    ? t('This lead will count again in admissions and conversion KPIs.')
+                    : t('This lead and its trials will be left out of admissions and conversion KPIs. The record, its history and any payments stay unchanged. Other leads with the same contact are not affected.')}
+                </p>
+              </div>
+            </div>
+            <div className="dashboard-form">
+              <label>
+                <span>{t('Reason (required)')}</span>
+                <textarea
+                  rows={3}
+                  value={classifyReason}
+                  onChange={(event) => setClassifyReason(event.target.value)}
+                  placeholder={t('For example: staff booking used to test the website form')}
+                />
+              </label>
+              <label className="dashboard-check-filter">
+                <input type="checkbox" checked={classifyConfirmed} onChange={(event) => setClassifyConfirmed(event.target.checked)} />{' '}
+                {t('I confirm this change for {{name}}', { name: classifyLead.full_name })}
+              </label>
+              <div className="dashboard-form-actions">
+                <ActionButton variant="copper" onClick={handleClassify} disabled={!classifyConfirmed || classifyReason.trim().length < 10 || classifying}>
+                  {classifying ? t('Saving…') : t('Confirm')}
+                </ActionButton>
+                <ActionButton variant="secondary" onClick={() => { setClassifyLead(null); setClassifyReason(''); setClassifyConfirmed(false); }}>
                   <DashboardText>Cancel</DashboardText>
                 </ActionButton>
               </div>

@@ -499,6 +499,49 @@
   font-weight: 700;
 }
 
+.dashboard-stat__skeleton {
+  display: block;
+  width: 64px;
+  height: 2rem;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(184, 115, 51, 0.12), rgba(255, 255, 255, 0)),
+    #fbfaf7;
+  background-size: 220% 100%;
+  border-radius: 6px;
+  animation: dashboard-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.dashboard-stat__money {
+  display: grid;
+  gap: 4px;
+  font-size: 1.35rem;
+}
+
+.dashboard-stat__error {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  color: #a23b2a;
+}
+
+.dashboard-stat__retry {
+  min-height: 32px;
+  padding: 2px 10px;
+  color: var(--dashboard-copper);
+  font: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.dashboard-list-note {
+  margin: 8px 0 0;
+  color: var(--dashboard-muted);
+  font-size: 0.85rem;
+}
+
 .dashboard-grid {
   display: grid;
   gap: 18px;
@@ -9400,4 +9443,11 @@ body,
   flex: 1 1 auto;
   width: auto;
   min-width: 0;
+}
+
+.lead-signal-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
 }

@@ -1,6 +1,12 @@
 import { supabase } from '../../lib/supabaseClient';
+import { cairoDayRange } from '../kpi/definitions';
 import { getAcademyTodayDate } from './dateUtils';
 import { resolveTeacherNamesById } from './teachersService';
+
+function requireSupabase() {
+  if (!supabase) throw new Error('Supabase is not configured for this environment.');
+  return supabase;
+}
 
 export type AdminDashboardClass = {
   id: string;
@@ -15,144 +21,41 @@ export type AdminDashboardClass = {
   status: string;
 };
 
-export type AdminDashboardData = {
-  stats: Array<{ label: string; value: string | number; trend: string; icon: string }>;
-  health: Array<{ title: string; value: string | number; meta: string }>;
-  recentActivity: Array<{ title: string; meta: string; icon: string }>;
-  todayClasses: AdminDashboardClass[];
-};
+// Counters come from dashboard_kpis() (src/dashboard/kpi). This service only loads the two
+// lists on the Dashboard, and throws on failure so the page can show an error instead of "none".
 
-export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
-  const emptyData: AdminDashboardData = {
-    stats: buildStats({}),
-    health: buildHealth({}),
-    recentActivity: [],
-    todayClasses: [],
-  };
-
-  if (!supabase) {
-    return emptyData;
-  }
-
-  try {
-    const today = getAcademyTodayDate();
-    const [
-      newLeads,
-      scheduledTrials,
-      enrolledStudents,
-      activeStudents,
-      todayClasses,
-      pendingPayments,
-      attendanceIssues,
-      pendingReports,
-      upcomingTrials,
-      classRows,
-    ] = await Promise.all([
-      countRows('leads', (query) => query.eq('status', 'new')),
-      countRows('free_trials', (query) => query.eq('status', 'scheduled').gte('trial_date', today)),
-      countRows('students', (query) => query.eq('status', 'enrolled')),
-      countRows('students', (query) => query.eq('status', 'active')),
-      countRows('classes', (query) => query.gte('class_date', today).lte('class_date', today)),
-      countRows('payments', (query) => query.in('status', ['pending', 'overdue'])),
-      countRows('attendance', (query) => query.in('status', ['absent', 'late']).gte('marked_at', `${today}T00:00:00`)),
-      countRows('classes', (query) => query.eq('status', 'completed').is('lesson_covered', null)),
-      countRows('free_trials', (query) => query.eq('status', 'scheduled').gte('trial_date', today)),
-      fetchTodayClasses(today),
-    ]);
-
-    const counts = {
-      newLeads,
-      scheduledTrials,
-      enrolledStudents,
-      activeStudents,
-      todayClasses,
-      pendingPayments,
-      attendanceIssues,
-      pendingReports,
-      upcomingTrials,
-    };
-
-    return {
-      stats: buildStats(counts),
-      health: buildHealth(counts),
-      recentActivity: await fetchRecentActivity(),
-      todayClasses: classRows,
-    };
-  } catch {
-    return emptyData;
-  }
+/** Sessions starting today (Cairo date), cancelled excluded: the same rule as KPI O1. */
+export async function fetchAdminTodayClasses(): Promise<AdminDashboardClass[]> {
+  return fetchTodayClasses(getAcademyTodayDate());
 }
 
-async function countRows(table: string, applyFilter?: (query: any) => any) {
-  if (!supabase) {
-    return 0;
-  }
-
-  try {
-    let query = supabase.from(table).select('id', { count: 'exact', head: true });
-    if (applyFilter) {
-      query = applyFilter(query);
-    }
-
-    const { count, error } = await query;
-    if (error) {
-      throw error;
-    }
-
-    return count || 0;
-  } catch (error) {
-    if (import.meta.env.DEV) {
-      console.error(`Count query failed for ${table}:`, error);
-    }
-    throw error;
-  }
-}
-
-function buildStats(counts: Partial<Record<string, number>>) {
-  return [
-    { label: 'New Leads', value: counts.newLeads || 0, trend: 'Admissions queue', icon: 'phone' },
-    { label: 'Trials Scheduled', value: counts.scheduledTrials || 0, trend: 'Scheduled trial records', icon: 'gift' },
-    { label: 'Active Students', value: counts.activeStudents || 0, trend: 'Enrolled learners', icon: 'users' },
-    { label: 'Today Classes', value: counts.todayClasses || 0, trend: 'Live schedule', icon: 'calendar' },
-    { label: 'Pending Payments', value: counts.pendingPayments || 0, trend: 'Finance follow-up', icon: 'award' },
-    { label: 'Attendance Issues', value: counts.attendanceIssues || 0, trend: 'Needs review', icon: 'clipboard' },
-    { label: 'Pending Reports', value: counts.pendingReports || 0, trend: 'Teacher reports', icon: 'report' },
-    { label: 'Upcoming Trials', value: counts.upcomingTrials || 0, trend: 'Upcoming trial records', icon: 'clock' },
-  ];
-}
-
-function buildHealth(counts: Partial<Record<string, number>>) {
-  return [
-    { title: 'Admissions', value: counts.newLeads || 0, meta: 'New leads awaiting contact' },
-    { title: 'Trials', value: counts.scheduledTrials || 0, meta: 'Scheduled trial sessions' },
-    { title: 'Academics', value: counts.pendingReports || 0, meta: 'Teacher reports pending' },
-    { title: 'Finance', value: counts.pendingPayments || 0, meta: 'Payments needing follow-up' },
-  ];
+export async function fetchAdminRecentActivity() {
+  return fetchRecentActivity();
 }
 
 async function fetchTodayClasses(today: string): Promise<AdminDashboardClass[]> {
-  if (!supabase) {
-    return [];
-  }
-
-  const { data, error } = await supabase
+  const client = requireSupabase();
+  const { start, end } = cairoDayRange(today);
+  const { data, error } = await client
     .from('classes')
     .select('*')
-    .gte('class_date', today)
-    .lte('class_date', today)
-    .order('start_time', { ascending: true });
+    .gte('starts_at', start)
+    .lt('starts_at', end)
+    .neq('status', 'cancelled')
+    .order('starts_at', { ascending: true });
 
-  if (error || !data?.length) {
-    return [];
-  }
+  if (error) throw error;
+  if (!data?.length) return [];
 
   const teacherIds = Array.from(new Set(data.map((classRow) => classRow.teacher_id).filter(Boolean))) as string[];
   const studentIds = Array.from(new Set(data.map((classRow) => classRow.student_id).filter(Boolean))) as string[];
   const [teacherById, studentsResult, attendanceResult] = await Promise.all([
     resolveTeacherNamesById(teacherIds),
-    studentIds.length ? supabase.from('students').select('id, student_name').in('id', studentIds) : Promise.resolve({ data: [] }),
-    supabase.from('attendance').select('class_id').in('class_id', data.map((classRow) => classRow.id)),
+    studentIds.length ? client.from('students').select('id, student_name').in('id', studentIds) : Promise.resolve({ data: [], error: null }),
+    client.from('attendance').select('class_id').in('class_id', data.map((classRow) => classRow.id)),
   ]);
+  if (studentsResult.error) throw studentsResult.error;
+  if (attendanceResult.error) throw attendanceResult.error;
 
   const studentById = new Map((studentsResult.data || []).map((student) => [student.id, student.student_name]));
   const attendanceClassIds = new Set((attendanceResult.data || []).map((record) => record.class_id));
@@ -172,19 +75,15 @@ async function fetchTodayClasses(today: string): Promise<AdminDashboardClass[]> 
 }
 
 async function fetchRecentActivity() {
-  if (!supabase) {
-    return [];
-  }
-
-  const { data, error } = await supabase
+  const client = requireSupabase();
+  const { data, error } = await client
     .from('notification_logs')
     .select('status, template_key, channel, created_at')
     .order('created_at', { ascending: false })
     .limit(4);
 
-  if (error || !data?.length) {
-    return [];
-  }
+  if (error) throw error;
+  if (!data?.length) return [];
 
   return data.map((log) => ({
     title: log.template_key || 'Notification event',

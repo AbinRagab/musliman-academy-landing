@@ -1,5 +1,4 @@
 import { supabase } from '../../lib/supabaseClient';
-import { getAcademyTodayDate } from './dateUtils';
 import { getSignedFileUrl, PAYMENT_DOCUMENTS_BUCKET } from './storageService';
 import { resolveOperationalTeacherId } from './teachersService';
 
@@ -385,7 +384,7 @@ export async function fetchAdminPaymentRows(): Promise<AdminOpsRow[]> {
     .from('payments')
     .select(`
       id, student_id, program_id, package_id, currency, amount, payment_method, payment_date,
-      next_due_date, status, sessions_included, sessions_remaining, teacher_cost, net_revenue,
+      next_due_date, status, sessions_included, sessions_remaining,
       receipt_url, receipt_file_path, invoice_url, invoice_file_path, notes, created_at,
       students:student_id(id, student_name),
       programs:program_id(id, name),
@@ -413,8 +412,6 @@ export async function fetchAdminPaymentRows(): Promise<AdminOpsRow[]> {
     status: payment.status || 'pending',
     sessionsIncluded: payment.sessions_included ?? payment.payment_packages?.sessions_count ?? 0,
     remainingSessions: payment.sessions_remaining ?? 0,
-    teacherCost: payment.teacher_cost ?? 0,
-    netRevenue: payment.net_revenue ?? 0,
     receiptUrl: payment.receipt_url || '',
     receiptFilePath: payment.receipt_file_path || '',
     invoiceUrl: payment.invoice_url || '',
@@ -439,8 +436,6 @@ export async function saveAdminPayment(payload: AdminOpsRow) {
     status: payload.status || 'pending',
     sessions_included: Number(payload.sessionsIncluded || 0),
     sessions_remaining: Number(payload.remainingSessions || payload.sessionsIncluded || 0),
-    teacher_cost: Number(payload.teacherCost || 0),
-    net_revenue: Number(payload.netRevenue || 0),
     receipt_url: payload.receiptUrl || null,
     receipt_file_path: payload.receiptFilePath || null,
     invoice_url: payload.invoiceUrl || null,
@@ -471,98 +466,6 @@ export async function openPaymentReceipt(row: AdminOpsRow) {
   }
   if (row.receiptUrl) return String(row.receiptUrl);
   throw new Error('No receipt is attached to this payment.');
-}
-
-export async function fetchAdminReportRows(): Promise<AdminOpsRow[]> {
-  const client = requireSupabase();
-  const today = getAcademyTodayDate();
-  const [
-    leads,
-    students,
-    trials,
-    classes,
-    attendance,
-    evaluations,
-    warnings,
-    payments,
-  ] = await Promise.all([
-    client.from('leads').select('id, status, program_id, created_at'),
-    client.from('students').select('id, status, program_id, assigned_teacher_id'),
-    client.from('free_trials').select('id, status, program_id, teacher_id, trial_date'),
-    client.from('classes').select('id, status, program_id, teacher_id, lesson_covered, homework, next_lesson_plan, class_date'),
-    client.from('attendance').select('id, status, class_id'),
-    client.from('evaluations').select('id, class_id, teacher_id, student_id'),
-    client.from('teacher_warnings').select('id, teacher_id, status, warning_type'),
-    client.from('payments').select('id, status, amount, teacher_cost, net_revenue, currency, program_id'),
-  ]);
-
-  const errors = [leads, students, trials, classes, attendance, evaluations, warnings, payments].map((result) => result.error).filter(Boolean);
-  if (errors.length) throw errors[0];
-
-  const leadRows = leads.data || [];
-  const studentRows = students.data || [];
-  const trialRows = trials.data || [];
-  const classRows = classes.data || [];
-  const attendanceRows = attendance.data || [];
-  const evaluationRows = evaluations.data || [];
-  const warningRows = warnings.data || [];
-  const paymentRows = payments.data || [];
-  const reportCompletion = classRows.length
-    ? Math.round((classRows.filter((row: Row) => row.lesson_covered || row.homework || row.next_lesson_plan).length / classRows.length) * 100)
-    : 0;
-  const evaluatedClassIds = new Set(evaluationRows.map((row: Row) => row.class_id).filter(Boolean));
-  const completedClasses = classRows.filter((row: Row) => row.status === 'completed');
-  const attendanceCount = attendanceRows.length;
-  const presentOrLate = attendanceRows.filter((row: Row) => row.status === 'present' || row.status === 'late').length;
-  const paidRows = paymentRows.filter((row: Row) => row.status === 'paid');
-  const gross = paidRows.reduce((sum: number, row: Row) => sum + Number(row.amount || 0), 0);
-  const teacherCost = paidRows.reduce((sum: number, row: Row) => sum + Number(row.teacher_cost || 0), 0);
-
-  return [
-    metric('Admissions', 'Leads', leadRows.length, 'completed', today),
-    metric('Admissions', 'Contacted', leadRows.filter((row: Row) => row.status === 'contacted').length, 'completed', today),
-    metric('Admissions', 'Trials scheduled', trialRows.filter((row: Row) => row.status === 'scheduled' || row.status === 'rescheduled').length, 'scheduled', today),
-    metric('Admissions', 'Trials completed', trialRows.filter((row: Row) => row.status === 'completed' || row.status === 'converted').length, 'completed', today),
-    metric('Admissions', 'Enrolled', leadRows.filter((row: Row) => row.status === 'enrolled').length, 'completed', today),
-    metric('Admissions', 'Conversion rate', percent(leadRows.filter((row: Row) => row.status === 'enrolled').length, leadRows.length), 'completed', today),
-    metric('Academic', 'Active students', studentRows.filter((row: Row) => row.status === 'active').length, 'active', today),
-    metric('Academic', 'Completed classes', completedClasses.length, 'completed', today),
-    metric('Academic', 'Class report completion', `${reportCompletion}%`, reportCompletion >= 80 ? 'completed' : 'pending', today),
-    metric('Academic', 'Evaluation completion', percent(completedClasses.filter((row: Row) => evaluatedClassIds.has(row.id)).length, completedClasses.length), 'completed', today),
-    metric('Academic', 'Pending evaluations', completedClasses.filter((row: Row) => !evaluatedClassIds.has(row.id)).length, 'pending', today),
-    metric('Attendance', 'Present', attendanceRows.filter((row: Row) => row.status === 'present').length, 'present', today),
-    metric('Attendance', 'Absent', attendanceRows.filter((row: Row) => row.status === 'absent').length, 'absent', today),
-    metric('Attendance', 'Late', attendanceRows.filter((row: Row) => row.status === 'late').length, 'late', today),
-    metric('Attendance', 'Excused', attendanceRows.filter((row: Row) => row.status === 'excused').length, 'completed', today),
-    metric('Attendance', 'Attendance percentage', percent(presentOrLate, attendanceCount), 'completed', today),
-    metric('Teachers', 'Students assigned', studentRows.filter((row: Row) => row.assigned_teacher_id).length, 'active', today),
-    metric('Teachers', 'Classes completed', completedClasses.length, 'completed', today),
-    metric('Teachers', 'Late/no-show warnings', warningRows.length, warningRows.length ? 'pending' : 'completed', today),
-    metric('Teachers', 'Report completion', `${reportCompletion}%`, reportCompletion >= 80 ? 'completed' : 'pending', today),
-    metric('Finance', 'Paid', paymentRows.filter((row: Row) => row.status === 'paid').length, 'paid', today),
-    metric('Finance', 'Pending', paymentRows.filter((row: Row) => row.status === 'pending').length, 'pending', today),
-    metric('Finance', 'Overdue', paymentRows.filter((row: Row) => row.status === 'overdue').length, 'overdue', today),
-    metric('Finance', 'Gross revenue', gross, 'paid', today),
-    metric('Finance', 'Teacher cost', teacherCost, 'paid', today),
-    metric('Finance', 'Net revenue', gross - teacherCost, 'paid', today),
-  ];
-}
-
-function metric(category: string, report: string, value: string | number, status: string, period: string): AdminOpsRow {
-  return {
-    id: `${category}-${report}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-    category,
-    report,
-    owner: category === 'Finance' ? 'Finance' : category === 'Academic' || category === 'Teachers' ? 'Academic Manager' : 'Admin',
-    period,
-    status,
-    metric: String(value),
-    exportFormat: 'CSV',
-  };
-}
-
-function percent(part: number, total: number) {
-  return total ? `${Math.round((part / total) * 100)}%` : '0%';
 }
 
 export async function fetchAcademySettingsRows(): Promise<AdminOpsRow[]> {

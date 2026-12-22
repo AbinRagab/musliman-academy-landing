@@ -17,8 +17,6 @@ export type StudentPaymentPayload = {
   sessionsRemaining?: number | null;
   receiptUrl?: string | null;
   receiptFilePath?: string | null;
-  teacherCost?: string | number;
-  netRevenue?: string | number;
   invoiceNotes?: string;
 };
 
@@ -45,8 +43,6 @@ export async function updateStudentPayment(payload: StudentPaymentPayload) {
     sessions_remaining: payload.sessionsRemaining ?? null,
     receipt_url: payload.receiptUrl || null,
     receipt_file_path: payload.receiptFilePath || null,
-    teacher_cost: payload.teacherCost ?? null,
-    net_revenue: payload.netRevenue ?? null,
     notes: payload.invoiceNotes || payload.packageName || null,
   };
 

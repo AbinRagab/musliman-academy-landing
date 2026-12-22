@@ -4,7 +4,7 @@ import ActionButton from '../components/ActionButton';
 import DashboardPageHeader from '../components/DashboardPageHeader';
 import EmptyState from '../components/EmptyState';
 import SectionCard from '../components/SectionCard';
-import StatCard from '../components/StatCard';
+import KpiCard from '../components/KpiCard';
 import StatusBadge from '../components/StatusBadge';
 import Toast, { type ToastMessage } from '../components/Toast';
 import { useAuth } from '../auth/AuthProvider';
@@ -14,15 +14,26 @@ import { academyOpsOverview, retryAcademyNotification, toAcademyError, type Stat
 import { formatMoney, minutesToHours } from '../services/sessionTime';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { ProgramName } from '../i18n/CatalogText';
+import { OPERATIONS_KPIS, cappedListNote } from '../kpi/definitions';
+import { useDashboardKpis } from '../kpi/useDashboardKpis';
 
 type Row = Record<string, any>;
 
-function List({ title, subtitle, rows, empty, render }: { title: string; subtitle?: string; rows: Row[] | undefined; empty: string; render: (row: Row) => ReactNode }) {
+// Lists from academy_ops_overview() are capped (25-100 rows). `total` is the exact count of the same
+// filter from dashboard_kpis(); without it, a list that reached its cap says so instead of hiding rows.
+function List({ title, subtitle, rows, empty, render, cap = 50, total }: {
+  title: string; subtitle?: string; rows: Row[] | undefined; empty: string; render: (row: Row) => ReactNode; cap?: number; total?: number;
+}) {
   const { t } = useDashboardLanguage();
   if (!rows) return null;
+  const note = cappedListNote(rows.length, total);
+  const atCapWithoutTotal = typeof total !== 'number' && rows.length >= cap;
+  const badge = typeof total === 'number' && total > rows.length ? String(total) : `${rows.length}${atCapWithoutTotal ? '+' : ''}`;
   return (
-    <SectionCard title={title} subtitle={subtitle} action={<StatusBadge label={String(rows.length)} tone={rows.length ? 'warning' : 'success'} />}>
+    <SectionCard title={title} subtitle={subtitle} action={<StatusBadge label={badge} tone={rows.length ? 'warning' : 'success'} />}>
       {rows.length === 0 ? <p className="academy-note">{t(empty)}</p> : <ul className="academy-task-list">{rows.map((row, index) => <li key={index}>{render(row)}</li>)}</ul>}
+      {note && <p className="dashboard-list-note">{t('Showing the first {{shown}} of {{total}}.', note)}</p>}
+      {atCapWithoutTotal && <p className="dashboard-list-note">{t('Showing the first {{shown}}. More may be waiting.', { shown: rows.length })}</p>}
     </SectionCard>
   );
 }
@@ -35,6 +46,8 @@ export default function OperationsPage() {
   const [error, setError] = useState('');
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const { role } = useAuth();
+  const { state: kpiState, reload: reloadKpis } = useDashboardKpis();
+  const kpis = kpiState.status === 'ready' ? kpiState.data : null;
   const notify = useCallback((message: string, type: ToastMessage['type'] = 'info') => setToast({ type, message }), []);
 
   const load = useCallback(() => {
@@ -61,22 +74,17 @@ export default function OperationsPage() {
 
   return (
     <div className="dashboard-page academy-page">
-      <DashboardPageHeader eyebrow="ACADEMY OPERATIONS" title="Today's Operations" subtitle="What needs doing next, from new leads to teacher statements." action={<ActionButton variant="secondary" onClick={load}>{t('Refresh')}</ActionButton>} />
+      <DashboardPageHeader eyebrow="ACADEMY OPERATIONS" title="Today's Operations" subtitle="What needs doing next, from new leads to teacher statements." action={<ActionButton variant="secondary" onClick={() => { load(); reloadKpis(); }}>{t('Refresh')}</ActionButton>} />
 
       <div className="dashboard-grid dashboard-grid-4">
-        {hasAdmissions && <StatCard label="New leads" value={data.new_leads.length} icon="phone" />}
-        {hasAdmissions && <StatCard label="Unassigned leads" value={data.unassigned_leads} icon="users" />}
-        {hasAdmissions && <StatCard label="Trials next 7 days" value={data.upcoming_trials.length} icon="gift" />}
-        {hasAcademic && <StatCard label="Sessions today" value={data.sessions_today} icon="calendar" />}
-        {hasFinance && <StatCard label="Payments due" value={data.payments_due.length} icon="award" />}
-        {hasFinance && <StatCard label="Statements awaiting" value={data.statements_awaiting.length} icon="report" />}
+        {OPERATIONS_KPIS.map((id) => <KpiCard key={id} id={id} state={kpiState} onRetry={reloadKpis} />)}
       </div>
 
       {hasAdmissions && (
         <div className="dashboard-grid dashboard-grid-2">
-          <List title="New leads" subtitle="Assign an owner and book a trial." rows={data.new_leads} empty="No new leads."
+          <List title="New leads" subtitle="Assign an owner and book a trial." rows={data.new_leads} cap={25} total={kpis?.admissions?.list_totals?.new_leads} empty="No new leads."
             render={(row) => <><Link to={`/dashboard/admin/leads?lead=${row.lead_id}`}>{row.full_name}</Link> · {row.program ? <ProgramName name={row.program} /> : '-'} · {row.country || '-'} · {row.owner ? row.owner : <StatusBadge label="unassigned" tone="warning" />}</>} />
-          <List title="Upcoming trials" rows={data.upcoming_trials} empty="No trials in the next 7 days."
+          <List title="Upcoming trials" rows={data.upcoming_trials} total={kpis?.admissions?.list_totals?.upcoming_trials} empty="No trials in the next 7 days."
             render={(row) => <>{sessionLink(row.class_id, row.learner)} · <SessionTimeText startsAt={row.starts_at} timezone={row.timezone} compact /> · {row.teacher} · <StatusBadge label={String(row.invitation_status).replace(/_/g, ' ')} tone={row.invitation_status === 'sent' ? 'success' : row.invitation_status === 'failed' || row.invitation_status === 'no_email' ? 'danger' : 'warning'} />{row.manual_status && row.manual_status !== 'not_shared' && <> · <StatusBadge label={`WhatsApp: ${String(row.manual_status).replace(/_/g, ' ')}`} tone={row.manual_status === 'shared_current' ? 'success' : 'warning'} /></>}{row.link_status !== 'ready' && <> · <StatusBadge label="link missing" tone="danger" /></>}</>} />
           <List title="Invitations and emails that failed" rows={data.failed_invitations} empty="No failed emails."
             render={(row) => <>{sessionLink(row.class_id, row.learner)} · {row.last_error} <ActionButton variant="secondary" onClick={() => retry(row.event_id)}>{t('Retry')}</ActionButton></>} />
@@ -94,24 +102,24 @@ export default function OperationsPage() {
       )}
 
       {data.enrollment_incomplete && (
-        <List title="Enrollment setup still incomplete" rows={data.enrollment_incomplete} empty="Every new student is fully set up."
+        <List title="Enrollment setup still incomplete" rows={data.enrollment_incomplete} cap={100} empty="Every new student is fully set up."
           render={(row) => <><Link to={`/dashboard/admin/students/${row.student_id}`}>{row.student_name}</Link> · {t('Missing')}: {(row.missing as string[]).map((item) => t(item.replace(/_/g, ' '))).join(', ')}</>} />
       )}
 
       {hasAcademic && (
         <div className="dashboard-grid dashboard-grid-2">
-          <List title="Past sessions without an outcome" rows={data.outcomes_missing} empty="Every past session has an outcome."
+          <List title="Past sessions without an outcome" rows={data.outcomes_missing} total={kpis?.operations?.list_totals?.outcomes_missing} empty="Every past session has an outcome."
             render={(row) => <>{sessionLink(row.class_id, row.learner || t('Session'))} · {row.teacher} · <SessionTimeText startsAt={row.starts_at} timezone={row.timezone} compact /></>} />
-          <List title="Class reports overdue" rows={data.reports_overdue} empty="No overdue reports."
+          <List title="Class reports overdue" rows={data.reports_overdue} total={kpis?.operations?.list_totals?.reports_overdue} empty="No overdue reports."
             render={(row) => <>{sessionLink(row.class_id, row.learner)} · {row.teacher}</>} />
-          <List title="Upcoming sessions without a working link" rows={data.links_missing} empty="Every upcoming session has a link."
+          <List title="Upcoming sessions without a working link" rows={data.links_missing} total={kpis?.operations?.list_totals?.links_missing} empty="Every upcoming session has a link."
             render={(row) => <>{sessionLink(row.class_id, row.learner || t('Session'))} · <SessionTimeText startsAt={row.starts_at} timezone={row.timezone} compact /></>} />
         </div>
       )}
 
       {hasFinance && (
         <div className="dashboard-grid dashboard-grid-2">
-          <List title="Payments due" rows={data.payments_due} empty="No payments due this week."
+          <List title="Payments due" rows={data.payments_due} total={kpis?.finance?.list_totals?.payments_due} empty="No payments due this week."
             render={(row) => <><Link to={`/dashboard/admin/students/${row.student_id}/payments`}>{row.student_name}</Link> · {formatMoney(row.amount, row.currency)} · <StatusBadge label={row.status} /> · {row.next_due_date || t('no due date')}</>} />
           <List title="Low package balances" rows={data.low_balances} empty="No low balances."
             render={(row) => <><Link to={`/dashboard/admin/students/${row.student_id}/payments`}>{row.student_name}</Link> · {t('{{count}} sessions left', { count: row.remaining })}</>} />
@@ -121,7 +129,7 @@ export default function OperationsPage() {
             render={(row) => <><Link to={`/dashboard/admin/teachers/${row.teacher_id}`}>{row.teacher}</Link> · {t('{{count}} sessions since {{date}}', { count: row.rows, date: row.earliest })}</>} />
           <List title="Teacher hours awaiting review" rows={data.hours_awaiting_review} empty="Nothing awaiting review."
             render={(row) => <><Link to={`/dashboard/admin/payroll?month=${row.period_month}&teacher=${row.teacher_id}`}>{row.teacher}</Link> · {row.period_month.slice(0, 7)} · {minutesToHours(Number(row.payable_minutes))}</>} />
-          <List title="Statements awaiting approval or payment" rows={data.statements_awaiting} empty="No statements waiting."
+          <List title="Statements awaiting approval or payment" rows={data.statements_awaiting} total={kpis?.finance?.list_totals?.statements_awaiting} empty="No statements waiting."
             render={(row) => <><Link to={`/dashboard/admin/payroll?month=${row.period_month}&teacher=${row.teacher_id}`}>{row.teacher}</Link> · {row.period_month.slice(0, 7)} · <StatusBadge label={row.status.replace(/_/g, ' ')} /> · {(row.totals as StatementTotals[]).map((total) => formatMoney(total.total_due, total.currency)).join(' + ')}</>} />
           {data.policy_required_rows > 0 && (
             <SectionCard title="Pay policy needed">
