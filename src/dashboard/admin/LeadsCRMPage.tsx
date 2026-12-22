@@ -13,6 +13,7 @@ import FilterBar from '../components/FilterBar';
 import FollowUpModal from '../components/FollowUpModal';
 import LeadDetailDrawer from '../components/LeadDetailDrawer';
 import LeadKanbanBoard from '../components/LeadKanbanBoard';
+import LeadSignalBadges from '../components/LeadSignalBadges';
 import LeadStatusBadge from '../components/LeadStatusBadge';
 import LeadTypeBadge from '../components/LeadTypeBadge';
 import ProgramSelect from '../components/ProgramSelect';
@@ -20,7 +21,6 @@ import { useCatalogLabels } from '../i18n/catalogLabels';
 import BookingWizard from '../components/scheduling/BookingWizard';
 import SectionCard from '../components/SectionCard';
 import KpiCard from '../components/KpiCard';
-import StatusBadge from '../components/StatusBadge';
 import Toast, { type ToastMessage } from '../components/Toast';
 import { useAuth, type AuthRole } from '../auth/AuthProvider';
 import {
@@ -52,7 +52,7 @@ import { usePrograms, type ProgramRecord } from '../../shared/services/programsS
 import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { ADMISSIONS_STUDENT_KPIS, ADMISSIONS_TRAINING_KPIS } from '../kpi/definitions';
 import { useDashboardKpis } from '../kpi/useDashboardKpis';
-import { isFollowUpDue, isFollowUpOverdue } from '../kpi/leadIndicators';
+import { isFollowUpDue } from '../kpi/leadIndicators';
 import { fetchLeadSignals, setLeadClassification, type LeadSignal } from '../services/kpiService';
 import { toAcademyError } from '../services/academyOpsService';
 
@@ -106,22 +106,6 @@ function formatDate(value?: string | null, locale = 'en') {
     day: 'numeric',
     year: 'numeric',
   }).format(new Date(value));
-}
-
-function LeadSignals({ lead, signal }: { lead: LeadRecord; signal?: LeadSignal }) {
-  const { t } = useDashboardLanguage();
-  const badges: Array<{ label: string; tone: 'warning' | 'danger' | 'info' | 'neutral'; title: string }> = [];
-  if (lead.is_internal) badges.push({ label: 'Internal/Test', tone: 'neutral', title: lead.internal_reason || 'Excluded from admissions KPIs' });
-  if (isFollowUpOverdue(lead)) badges.push({ label: 'Follow-up overdue', tone: 'danger', title: 'The follow-up date has passed' });
-  if (signal?.trialAwaitingOutcome) badges.push({ label: 'Trial awaiting outcome', tone: 'warning', title: 'The trial ended without an outcome' });
-  if (signal && signal.possibleDuplicateCount > 0) badges.push({ label: 'Possible duplicate', tone: 'warning', title: 'Same contact and same learner details as another lead. Review before merging anything.' });
-  else if (signal && signal.sharedContactCount > 0) badges.push({ label: 'Shared contact', tone: 'info', title: 'Another lead uses the same WhatsApp number or email (for example a sibling).' });
-  if (!badges.length) return null;
-  return (
-    <span className="lead-signal-badges">
-      {badges.map((badge) => <span key={badge.label} title={t(badge.title)}><StatusBadge label={badge.label} tone={badge.tone} /></span>)}
-    </span>
-  );
 }
 
 function csvEscape(value: unknown) {
@@ -655,7 +639,7 @@ export default function LeadsCRMPage() {
       accessor: (row) => (
         <CompactCell secondary={row.country || t('Country not set')}>
           <strong>{row.full_name}</strong>
-          <LeadSignals lead={row} signal={signals.get(row.id)} />
+          <LeadSignalBadges lead={row} signal={signals.get(row.id)} />
         </CompactCell>
       ),
     },
@@ -903,6 +887,7 @@ export default function LeadsCRMPage() {
         {!loading && filteredLeads.length > 0 && view === 'pipeline' && (
           <LeadKanbanBoard
             leads={filteredLeads}
+            signals={signals}
             canDrag={canDragLeads}
             onMoveLead={handlePipelineMove}
             onOpenLead={openLead}

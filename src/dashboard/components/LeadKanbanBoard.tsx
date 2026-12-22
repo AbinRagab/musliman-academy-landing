@@ -11,6 +11,7 @@ import { useState } from 'react';
 import LeadCard from './LeadCard';
 import LeadKanbanColumn, { type LeadKanbanColumnConfig } from './LeadKanbanColumn';
 import type { LeadRecord, LeadStatus } from '../services/leadsService';
+import type { LeadSignal } from '../services/kpiService';
 
 const columns: LeadKanbanColumnConfig[] = [
   { status: 'new', label: 'New' },
@@ -25,12 +26,14 @@ const columns: LeadKanbanColumnConfig[] = [
 
 export default function LeadKanbanBoard({
   leads,
+  signals,
   canDrag = false,
   onMoveLead,
   onOpenLead,
   onQuickStatus,
 }: {
   leads: LeadRecord[];
+  signals?: Map<string, LeadSignal>;
   canDrag?: boolean;
   onMoveLead?: (lead: LeadRecord, status: LeadStatus) => void | Promise<void>;
   onOpenLead: (lead: LeadRecord) => void;
@@ -69,6 +72,7 @@ export default function LeadKanbanBoard({
             key={column.status}
             column={column}
             leads={leads.filter((lead) => lead.status === column.status)}
+            signals={signals}
             canDrag={canDrag}
             onOpenLead={onOpenLead}
             onQuickStatus={onQuickStatus}
@@ -79,7 +83,7 @@ export default function LeadKanbanBoard({
       <DragOverlay dropAnimation={null}>
         {activeLead && (
           <div className="lead-card-drag-overlay">
-            <LeadCard lead={activeLead} onOpen={() => undefined} onQuickStatus={() => undefined} />
+            <LeadCard lead={activeLead} signal={signals?.get(activeLead.id)} onOpen={() => undefined} onQuickStatus={() => undefined} />
           </div>
         )}
       </DragOverlay>

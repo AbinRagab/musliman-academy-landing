@@ -214,7 +214,7 @@
     {
       "file": "supabase/migrations/20261222100000_kpi_catalogue_and_lead_signals.sql",
       "phase": "migration",
-      "sha256": "518d68d25d9d4f987f1726561eabcbfe062ac81adadd89edc1f85dd071536079",
+      "sha256": "4d0b76ae60879f88c12ed42aa2e7404f71dc3569b5f117196757f91645cb38ce",
       "transaction": true
     }
   ]

@@ -472,6 +472,41 @@ select tests.expect_value('F4 payments due within 7 days (overdue included, due 
   $$select tests.delta('now', null, null, 'finance.F4_payments_due_7_days')$$, '2');
 reset role; select tests.logout();
 
+-- The Operations "Payments due" list uses the Cairo date, like F4 and its "of N" total.
+select tests.expect_value('academy_ops_overview is the 20261201150000 function with only the Cairo payments-due date changed',
+  $$select md5(replace(prosrc, 'p.next_due_date <= v_today + 7', 'p.next_due_date <= current_date + 7')) || '|' ||
+           (length(prosrc) - length(replace(prosrc, 'current_date', '')))::text
+    from pg_proc where oid = 'public.academy_ops_overview()'::regprocedure$$, 'ddebbe30771b2158a116ee97644f7ad7|0');
+insert into public.payments (id, student_id, amount, currency, status, next_due_date) values
+  ('c7000000-0000-4000-8000-0000000000d7', 'c4000000-0000-4000-8000-000000000003', 7, 'EGP', 'pending', (now() at time zone 'Africa/Cairo')::date + 7),
+  ('c7000000-0000-4000-8000-0000000000d8', 'c4000000-0000-4000-8000-000000000003', 8, 'EGP', 'pending', (now() at time zone 'Africa/Cairo')::date + 8);
+-- Independent count, taken as the database owner (no row-level security).
+select set_config('tests.payments_due_expected', (select n || '|' || n || '|' || least(n, 50) from (select count(*)::int n from public.payments p
+  join public.students s on s.id = p.student_id where p.status in ('pending', 'overdue')
+  and (p.next_due_date is null or p.next_due_date <= (now() at time zone 'Africa/Cairo')::date + 7)) c), true);
+select tests.login('c1000000-0000-4000-8000-000000000005');
+select tests.expect_value('payments-due list: due on Cairo today + 7 is listed, Cairo today + 8 is not',
+  $$select string_agg(e ->> 'amount', ',' order by e ->> 'amount') from jsonb_array_elements(public.academy_ops_overview() -> 'payments_due') e
+    where e ->> 'payment_id' like 'c7000000-0000-4000-8000-0000000000d%'$$, '7');
+select tests.expect_value('payments-due list total, F4 and the listed rows agree',
+  $$select (public.dashboard_kpis(null, null) #>> '{finance,list_totals,payments_due}') || '|' ||
+           (public.dashboard_kpis(null, null) #>> '{finance,F4_payments_due_7_days}') || '|' ||
+           jsonb_array_length(public.academy_ops_overview() -> 'payments_due')::text$$,
+  current_setting('tests.payments_due_expected'));
+reset role; select tests.logout();
+
+-- Historical teacher cost / net revenue values stay untouched by payment updates.
+update public.payments set teacher_cost = 123.45, net_revenue = 876.55 where id = 'c7000000-0000-4000-8000-000000000005';
+select tests.login('c1000000-0000-4000-8000-000000000005');
+update public.payments set amount = 1600, status = 'paid', payment_date = '2026-03-16', next_due_date = null, notes = 'edited', currency = 'EGP',
+  sessions_included = 8, sessions_remaining = 8, updated_at = now() where id = 'c7000000-0000-4000-8000-000000000005';
+update public.payments set status = 'refunded', refunded_at = now(), updated_at = now() where id = 'c7000000-0000-4000-8000-000000000005';
+reset role; select tests.logout();
+select tests.expect_value('a finance edit and a status change keep the historical teacher cost and net revenue',
+  $$select teacher_cost::text || '|' || net_revenue::text || '|' || amount::text || '|' || status from public.payments where id = 'c7000000-0000-4000-8000-000000000005'$$,
+  '123.45|876.55|1600|refunded');
+update public.payments set amount = 1500, status = 'paid', payment_date = '2026-03-15', refunded_at = null where id = 'c7000000-0000-4000-8000-000000000005';
+
 ------------------------------------------------------------------------------
 -- H. Operations: sessions, reports, attendance, cut-over
 ------------------------------------------------------------------------------

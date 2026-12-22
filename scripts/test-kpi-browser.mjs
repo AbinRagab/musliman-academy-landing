@@ -32,7 +32,22 @@ if (!lead) {
   lead = await must(env.service.from('leads').insert({ full_name: leadName, whatsapp: '+201000000888', country: 'Egypt', source: 'website', form_type: 'free_trial',
     lead_type: 'student', status: 'new' }).select('id, is_internal').single(), 'kpi lead');
 }
+if (lead.is_internal) {
+  // An earlier run stopped after classifying the lead: restore it through the audited function.
+  await must(admin.rpc('set_lead_classification', { p_lead_id: lead.id, p_internal: false, p_reason: 'Restoring after an interrupted browser test' }), 'restore lead');
+  lead.is_internal = false;
+}
 check('the test lead starts as a regular lead', lead.is_internal === false);
+// A sibling on the same family number: a shared contact, not a possible duplicate.
+const siblingName = 'KPI Browser Test Sibling';
+// A different learner (age 9, enquiry an hour earlier) on the same family number.
+const { data: sibling } = await env.service.from('leads').select('id').eq('full_name', siblingName).maybeSingle();
+if (sibling) {
+  await must(env.service.from('leads').update({ student_age: '9', created_at: new Date(Date.now() - 3600000).toISOString() }).eq('id', sibling.id).select('id').single(), 'kpi sibling');
+} else {
+  await must(env.service.from('leads').insert({ full_name: siblingName, whatsapp: '+201000000888', country: 'Egypt', source: 'website', form_type: 'free_trial',
+    lead_type: 'student', status: 'contacted', student_age: '9', created_at: new Date(Date.now() - 3600000).toISOString() }).select('id').single(), 'kpi sibling');
+}
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 
@@ -137,7 +152,7 @@ const waitReady = (page, count) => page.waitForFunction((n) => document.querySel
   const listed = (await page.locator('.lead-table-operations strong').first().innerText()).replace(/[^\d]/g, '');
   check(`the lead list shows every lead (${totalLeads}), past the 1000-row response cap`, listed === String(totalLeads), [listed, totalLeads]);
 
-  await page.locator('.lead-toolbar input[type="search"], .lead-toolbar input').first().fill(leadName);
+  await page.locator('.lead-toolbar input[type="search"], .lead-toolbar input').first().fill('KPI Browser Test');
   await page.getByRole('button', { name: `Actions for ${leadName}` }).click();
   await page.getByRole('menuitem', { name: 'Mark as Internal/Test' }).click();
   const dialog = page.getByRole('dialog', { name: 'Mark as Internal/Test' });
@@ -154,6 +169,17 @@ const waitReady = (page, count) => page.waitForFunction((n) => document.querySel
   check('the classification is audited', events >= 1);
   await page.waitForSelector(`text=Internal/Test`);
   const after = await kpis();
+  const leadRow = page.locator('tr:visible', { hasText: leadName }).first();
+  await leadRow.locator('[data-lead-signals~="internal"]').waitFor();
+  const tableBadges = await leadRow.locator('[data-lead-signals]').getAttribute('data-lead-signals');
+  check('table view: Internal/Test and Shared contact badges', tableBadges === 'internal shared-contact', tableBadges);
+  await page.getByRole('button', { name: 'Pipeline' }).click();
+  const card = page.locator('.lead-kanban article', { hasText: leadName });
+  await card.waitFor();
+  check('Kanban view shows the same badges as the table', (await card.locator('[data-lead-signals]').getAttribute('data-lead-signals')) === tableBadges);
+  const siblingCard = await page.locator('.lead-kanban article', { hasText: siblingName }).locator('[data-lead-signals]').getAttribute('data-lead-signals');
+  check('Kanban view: the sibling is a shared contact, not a possible duplicate', siblingCard === 'shared-contact', siblingCard);
+  await page.getByRole('button', { name: 'Table' }).click();
   check('the internal lead leaves A2 (awaiting first contact)', after.admissions.A2_awaiting_first_contact === before.admissions.A2_awaiting_first_contact - 1, [before.admissions.A2_awaiting_first_contact, after.admissions.A2_awaiting_first_contact]);
 
   await page.getByRole('button', { name: `Actions for ${leadName}` }).click();
@@ -210,6 +236,44 @@ const waitReady = (page, count) => page.waitForFunction((n) => document.querySel
   check('the payment form no longer asks for teacher cost or net revenue',
     (await page.locator('input[name="teacherCost"], input[name="netRevenue"]').count()) === 0);
   await context.close();
+}
+
+// ---------------------------------------------------------------------------
+// 6b. Editing a payment and changing its status keep historical finance fields
+// ---------------------------------------------------------------------------
+{
+  const student = await must(env.service.from('students').select('id').limit(1).single(), 'student');
+  const note = 'KPI Browser Payment';
+  await env.service.from('payments').delete().eq('notes', note);
+  const payment = await must(env.service.from('payments').insert({ student_id: student.id, amount: 300, currency: 'EGP', status: 'pending',
+    next_due_date: '2099-01-01', notes: note, teacher_cost: 123.45, net_revenue: 176.55 }).select('id').single(), 'payment');
+  const { context, page } = await session();
+  await page.goto(`${base}/dashboard/admin/payments`);
+  const row = page.locator('tr:visible', { hasText: note }).first();
+  await row.waitFor();
+  const openMenu = async () => { await row.locator('.dashboard-action-menu__trigger').click(); };
+  const primaryEdit = row.getByRole('button', { name: 'Edit Payment' });
+  if (await primaryEdit.count()) await primaryEdit.click(); else { await openMenu(); await page.getByRole('menuitem', { name: 'Edit Payment' }).click(); }
+  const form = page.getByRole('dialog');
+  await form.locator('input[name="amount"]').fill('350');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await page.waitForSelector('text=Payment saved.');
+  await openMenu();
+  await page.getByRole('menuitem', { name: 'Mark as Paid' }).click();
+  let saved;
+  for (let i = 0; i < 20; i += 1) {
+    ({ data: saved } = await env.service.from('payments').select('amount, status, teacher_cost, net_revenue').eq('id', payment.id).single());
+    if (saved.status === 'paid') break;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  check('the UI edit and status change were saved', Number(saved.amount) === 350 && saved.status === 'paid', saved);
+  check('historical teacher cost and net revenue are unchanged by the edit and the status change',
+    Number(saved.teacher_cost) === 123.45 && Number(saved.net_revenue) === 176.55, saved);
+  await context.close();
+  await env.service.from('payments').delete().eq('id', payment.id);
+}
+
+{
 
   const arabic = await session({ language: 'ar' });
   await arabic.page.goto(`${base}/dashboard/admin`);
