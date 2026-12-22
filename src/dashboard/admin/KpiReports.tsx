@@ -21,7 +21,7 @@ function csvEscape(value: unknown) {
  */
 export default function KpiReports() {
   const { t, language } = useDashboardLanguage();
-  const locale = language === 'ar' ? 'ar-EG' : 'en';
+  const locale = language === 'ar' ? 'ar-EG-u-nu-latn' : 'en';
   const [draft, setDraft] = useState(currentCairoMonth);
   const [period, setPeriod] = useState(currentCairoMonth);
   const [activeTab, setActiveTab] = useState<(typeof REPORT_TABS)[number]['tab']>('Admissions');
@@ -76,10 +76,9 @@ export default function KpiReports() {
   }
 
   const columns: Array<DataTableColumn<ReportRow>> = [
-    { header: 'Metric', accessor: 'metric' },
+    { header: 'KPI', accessor: (row) => <span className="kpi-report-name"><strong>{row.metric}</strong><small>{row.definition}</small></span> },
     { header: 'Value', accessor: (row) => <strong data-kpi-value={row.id}>{row.value}</strong> },
     { header: 'Detail', accessor: 'detail' },
-    { header: 'Definition', accessor: 'definition' },
   ];
 
   return (
@@ -129,7 +128,7 @@ export default function KpiReports() {
             {t("Couldn't load reports.")} <button type="button" className="dashboard-stat__retry" onClick={reload}>{t('Retry')}</button>
           </p>
         )}
-        {state.status === 'ready' && rows.length > 0 && <DataTable columns={columns} rows={rows} getRowKey={(row) => row.id} />}
+        {state.status === 'ready' && rows.length > 0 && <DataTable columns={columns} rows={rows} getRowKey={(row) => row.id} tableClassName="kpi-report-table" />}
         {state.status === 'ready' && rows.length === 0 && <p className="dashboard-empty-copy">{t('No report figures are available for your role.')}</p>}
         {state.status === 'ready' && currentTab === 'Finance' && (
           <p className="dashboard-list-note">{t('Amounts are shown per currency and never added together. Estimated teacher cost and net revenue are not shown until payroll-based figures are available.')}</p>

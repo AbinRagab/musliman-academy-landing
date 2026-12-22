@@ -2495,6 +2495,8 @@ const arabic: Record<string, string> = {
   "A reason of at least 10 characters is required to change a lead classification.": "يلزم سبب لا يقل عن 10 أحرف لتغيير تصنيف العميل.",
   "The lead already has this classification.": "العميل مصنف بهذا التصنيف بالفعل.",
   "Lead not found.": "العميل غير موجود.",
+  // Phase 1C: KPI catalogue, lead classification and indicators
+  "KPI": "المؤشر",
 };
 
 type TranslateParams = Record<string, string | number>;

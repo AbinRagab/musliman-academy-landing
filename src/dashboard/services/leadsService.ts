@@ -239,12 +239,13 @@ export async function fetchLeads(filters: LeadFilters = {}) {
     const total = first.count;
     if (typeof total !== 'number') throw new Error('Could not count leads.');
     const rows = [...((first.data || []) as LeadRecord[])];
-    while (rows.length < total) {
-      const page = await buildQuery(false).range(rows.length, rows.length + LEAD_PAGE_SIZE - 1);
+    // The remaining pages are independent, so they are requested together.
+    const offsets: number[] = [];
+    for (let offset = rows.length; offset < total; offset += LEAD_PAGE_SIZE) offsets.push(offset);
+    const pages = await Promise.all(offsets.map((offset) => buildQuery(false).range(offset, offset + LEAD_PAGE_SIZE - 1)));
+    for (const page of pages) {
       if (page.error) throw page.error;
-      const pageRows = (page.data || []) as LeadRecord[];
-      if (!pageRows.length) break;
-      rows.push(...pageRows);
+      rows.push(...((page.data || []) as LeadRecord[]));
     }
     const unique = new Map(rows.map((row) => [row.id, row]));
     return { rows: Array.from(unique.values()), total };

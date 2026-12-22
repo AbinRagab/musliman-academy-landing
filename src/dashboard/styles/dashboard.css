@@ -9451,3 +9451,21 @@ body,
   gap: 4px;
   margin-top: 4px;
 }
+
+.kpi-report-table td,
+.kpi-report-table td * {
+  max-width: none;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.kpi-report-name {
+  display: grid;
+  gap: 2px;
+}
+
+.kpi-report-name small {
+  color: var(--dashboard-muted);
+  font-size: 0.82rem;
+}

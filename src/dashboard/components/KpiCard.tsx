@@ -25,7 +25,7 @@ type KpiCardProps = {
 export default function KpiCard({ id, state, onRetry, periodLabel }: KpiCardProps) {
   const { t, language } = useDashboardLanguage();
   const definition = KPI_DEFINITIONS[id];
-  const locale = language === 'ar' ? 'ar-EG' : 'en';
+  const locale = language === 'ar' ? 'ar-EG-u-nu-latn' : 'en';
 
   let value: ReactNode;
   let note: ReactNode = null;
