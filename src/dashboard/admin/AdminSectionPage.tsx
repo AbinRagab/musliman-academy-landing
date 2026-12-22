@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { currentLanguage } from '../i18n/format';
+import { translate } from '../i18n/translate';
 import Icon from '../../components/Icon';
 import ActionButton from '../components/ActionButton';
 import DashboardActionMenu, { type DashboardMenuAction, type DashboardPrimaryAction } from '../components/DashboardActionMenu';
@@ -320,6 +322,16 @@ function DetailDrawer({
   );
 }
 
+// Class title in the dashboard language ("Quran Reading with <student>"); className stays English for search and export.
+function classTitle(row: GenericRow) {
+  if (!row.classProgram) return String(row.className || '');
+  const language = currentLanguage();
+  return translate(language, '{{program}} with {{student}}', {
+    program: translate(language, String(row.classProgram)),
+    student: translate(language, String(row.classStudent || '')),
+  });
+}
+
 function BasicTable({
   rows,
   columns,
@@ -333,6 +345,7 @@ function BasicTable({
   onStatusFilterChange: (value: string) => void;
   enableProgramFilter?: boolean;
 }) {
+  const { t, language } = useDashboardLanguage();
   const [search, setSearch] = useState('');
   const [programFilter, setProgramFilter] = useState('all');
   const { programs: filterPrograms } = usePrograms();
@@ -349,6 +362,13 @@ function BasicTable({
     return matchesStatus && matchesProgram && rowMatches(row, search);
   }), [enableProgramFilter, programFilter, rows, search, selectedProgramName, statusFilter]);
 
+  // Same wording as StatusBadge: the label as written, else the normalised status key ("teacher_absent").
+  const statusOptionLabel = (status: string) => {
+    const normalized = status.toLowerCase().replace(/_/g, ' ');
+    const text = t(status) !== status ? t(status) : t(normalized);
+    return language === 'en' && text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+  };
+
   return (
     <>
       <FilterBar search={search} onSearchChange={setSearch}>
@@ -357,7 +377,7 @@ function BasicTable({
           <select value={statusFilter} onChange={(event) => onStatusFilterChange(event.target.value)}>
             <option value="all"><DashboardText>All statuses</DashboardText></option>
             {statuses.map((status) => (
-              <option key={status} value={status.toLowerCase()}>{status}</option>
+              <option key={status} value={status.toLowerCase()}>{statusOptionLabel(status)}</option>
             ))}
           </select>
         </label>
@@ -522,7 +542,7 @@ function getDrawerContent(section: AdminSection, row: GenericRow, notify: (messa
 
   if (section === 'classes') {
     return {
-      title: String(row.className),
+      title: classTitle(row),
       subtitle: 'Class schedule, meeting link, lesson notes, homework, attendance, and report status.',
       sections: [
         { title: 'Class Details', items: [
@@ -554,7 +574,7 @@ function getDrawerContent(section: AdminSection, row: GenericRow, notify: (messa
       sections: [
         { title: 'Attendance Record', items: [
           { label: 'Student', value: row.student },
-          { label: 'Class', value: row.className },
+          { label: 'Class', value: classTitle(row) },
           { label: 'Teacher', value: row.teacher },
           { label: 'Status', value: <StatusBadge label={String(row.status)} tone={statusTone(String(row.status))} /> },
           { label: 'Notes', value: row.notes },
@@ -2183,9 +2203,9 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
     if (section === 'classes') {
       return [
         { header: 'Time', accessor: 'time' },
-        { header: 'Class', accessor: 'className' },
+        { header: 'Class', accessor: (row) => classTitle(row) },
         { header: 'Teacher', accessor: 'teacher' },
-        { header: 'Students', accessor: 'students' },
+        { header: 'Students', accessor: (row) => t(String(row.students || '')) },
         { header: 'Teacher report?', accessor: (row) => <StatusBadge label={row.reportSubmitted ? String(row.reportSubmitted) : 'Not recorded'} tone={statusTone(String(row.reportSubmitted || 'pending'))} /> },
         statusColumn(),
         createActionsColumn('Class', primaryAction, actions),

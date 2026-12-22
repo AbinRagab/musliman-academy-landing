@@ -255,6 +255,8 @@ const phase2: Record<string, string> = {
   'Scheduled class': 'حصة مجدولة',
   'Recurring scheduled class': 'حصة مجدولة متكررة',
   'Free trial class': 'حصة تجريبية مجانية',
+  'Student not assigned': 'لم يُحدد طالب',
+  '{{program}} with {{student}}': '{{program}} مع {{student}}',
   'Not required': 'غير مطلوب',
   'Package not selected': 'لم تُحدد الباقة',
   'Student not linked': 'الطالب غير مرتبط',
