@@ -251,6 +251,24 @@ const phase2: Record<string, string> = {
   'All': 'الكل',
   'Unnamed student': 'طالب بلا اسم',
   'Online classroom': 'فصل افتراضي',
+  // Staging walkthrough: settings, classes, payments, compliance
+  'Scheduled class': 'حصة مجدولة',
+  'Recurring scheduled class': 'حصة مجدولة متكررة',
+  'Free trial class': 'حصة تجريبية مجانية',
+  'Not required': 'غير مطلوب',
+  'Package not selected': 'لم تُحدد الباقة',
+  'Student not linked': 'الطالب غير مرتبط',
+  'Add Program': 'إضافة برنامج',
+  'Save Setting': 'حفظ الإعداد',
+  'Academy Info': 'معلومات الأكاديمية',
+  'Programs': 'البرامج',
+  'Payment Settings': 'إعدادات الدفع',
+  'Schedule Defaults': 'الإعدادات الافتراضية للجدول',
+  'Integrations': 'التكاملات',
+  'Security': 'الأمان',
+  'Use the action button to save program records.': 'استخدم زر الإجراء لحفظ سجلات البرامج.',
+  'Use the action button to save non-secret settings.': 'استخدم زر الإجراء لحفظ الإعدادات غير السرية.',
+  '{{count}} days': '{{count}} يوم',
 };
 
 export default phase2;

@@ -87,9 +87,9 @@ export default function AdminCompliancePage() {
   }
 
   const checkinColumns: Array<DataTableColumn<ComplianceCheckinRow>> = [
-    { header: 'Class', accessor: 'className' },
+    { header: 'Class', accessor: (row) => t(row.className) },
     { header: 'Teacher', accessor: 'teacher' },
-    { header: 'Student', accessor: 'student' },
+    { header: 'Student', accessor: (row) => t(row.student) },
     { header: 'Scheduled Time', accessor: 'scheduledTime' },
     { header: 'Teacher Ready', accessor: (row) => <StatusBadge label={row.teacherReady} /> },
     { header: 'Joined', accessor: (row) => <StatusBadge label={row.joined} /> },
@@ -140,10 +140,10 @@ export default function AdminCompliancePage() {
 
   const ruleColumns: Array<DataTableColumn<ComplianceRuleRow>> = [
     { header: 'Rule', accessor: 'ruleName' },
-    { header: 'Grace', accessor: (row) => `${row.lateGraceMinutes} min` },
-    { header: 'No-show', accessor: (row) => `${row.noShowAfterMinutes} min` },
+    { header: 'Grace', accessor: (row) => t('{{count}} minutes', { count: row.lateGraceMinutes }) },
+    { header: 'No-show', accessor: (row) => t('{{count}} minutes', { count: row.noShowAfterMinutes }) },
     { header: 'Max Warnings', accessor: 'maxWarnings' },
-    { header: 'Period', accessor: (row) => `${row.periodDays} days` },
+    { header: 'Period', accessor: (row) => t('{{count}} days', { count: row.periodDays }) },
     { header: 'Action', accessor: 'actionAfterLimit' },
     { header: 'Status', accessor: (row) => <StatusBadge label={row.isActive ? 'active' : 'inactive'} /> },
     { header: 'Actions', accessor: (row) => <ActionButton variant="ghost" onClick={() => setEditingRule(row)}><DashboardText>Edit Rule</DashboardText></ActionButton> },

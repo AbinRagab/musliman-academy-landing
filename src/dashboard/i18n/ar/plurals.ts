@@ -71,6 +71,10 @@ const plurals: Record<string, string> = {
   '{{count}} weekly windows|zero': '{{count}} فترة أسبوعية',
   'Enter a reason of at least {{count}} characters that explains the change.|many': 'أدخل سببًا لا يقل عن {{count}} حرفًا يوضح هذا التغيير.',
   'Enter a reason of at least {{count}} characters that explains the change.|other': 'أدخل سببًا لا يقل عن {{count}} حرف يوضح هذا التغيير.',
+  '{{count}} days|one': 'يوم واحد',
+  '{{count}} days|two': 'يومان',
+  '{{count}} days|few': '{{count}} أيام',
+  '{{count}} days|many': '{{count}} يومًا',
 };
 
 export default plurals;

@@ -535,7 +535,7 @@ function getDrawerContent(section: AdminSection, row: GenericRow, notify: (messa
         { title: 'Teacher Operations', items: [
           { label: 'Attendance submitted?', value: row.attendanceSubmitted },
           { label: 'Homework set?', value: row.homeworkSet },
-          { label: 'Teacher report submitted?', value: row.reportSubmitted },
+          { label: 'Teacher report submitted?', value: row.reportSubmitted || 'Not recorded' },
           { label: 'Lesson covered', value: row.lesson },
           { label: 'Reschedule history', value: 'No recent changes' },
         ] },
@@ -2186,7 +2186,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
         { header: 'Class', accessor: 'className' },
         { header: 'Teacher', accessor: 'teacher' },
         { header: 'Students', accessor: 'students' },
-        { header: 'Teacher report?', accessor: (row) => <StatusBadge label={String(row.reportSubmitted)} tone={statusTone(String(row.reportSubmitted))} /> },
+        { header: 'Teacher report?', accessor: (row) => <StatusBadge label={row.reportSubmitted ? String(row.reportSubmitted) : 'Not recorded'} tone={statusTone(String(row.reportSubmitted || 'pending'))} /> },
         statusColumn(),
         createActionsColumn('Class', primaryAction, actions),
       ];
@@ -2199,7 +2199,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
         { header: 'Teacher', accessor: 'teacher' },
         { header: 'Class', accessor: 'className' },
         statusColumn(),
-        { header: 'Parent Follow-up', accessor: (row) => (row.status === 'absent' || row.status === 'late' ? <StatusBadge label="Needs parent follow-up" tone="warning" /> : 'Not required') },
+        { header: 'Parent Follow-up', accessor: (row) => (row.status === 'absent' || row.status === 'late' ? <StatusBadge label="Needs parent follow-up" tone="warning" /> : t('Not required')) },
         createActionsColumn('Attendance', primaryAction, actions),
       ];
     }
@@ -2208,7 +2208,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
       return [
         { header: 'Student', accessor: 'student' },
         { header: 'Program', accessor: 'program' },
-        { header: 'Package', accessor: 'packageName' },
+        { header: 'Package', accessor: (row) => t(String(row.packageName || '')) },
         { header: 'Amount', accessor: 'amount' },
         { header: 'Currency', accessor: 'currency' },
         statusColumn(),
@@ -2292,7 +2292,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
           <div className="dashboard-page-actions">
             {section === 'payments' && <ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', status: 'pending', currency: 'USD' }); setActiveAction('record_payment'); }}><DashboardText>Record Payment</DashboardText></ActionButton>}
             {section === 'teachers' && (role === 'super_admin' || role === 'admin') && <ActionButton variant="copper" onClick={() => navigate('/dashboard/admin/teachers/new')}><Icon name="plus" size={17} /><DashboardText>Add Teacher</DashboardText></ActionButton>}
-            {section === 'settings' && <ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', area: activeSettingsTab, value: '{\n  "enabled": true\n}' }); setActiveAction(activeSettingsTab === 'Programs' ? 'edit_program' : 'save_setting'); }}>{activeSettingsTab === 'Programs' ? 'Add Program' : 'Save Setting'}</ActionButton>}
+            {section === 'settings' && <ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', area: activeSettingsTab, value: '{\n  "enabled": true\n}' }); setActiveAction(activeSettingsTab === 'Programs' ? 'edit_program' : 'save_setting'); }}>{t(activeSettingsTab === 'Programs' ? 'Add Program' : 'Save Setting')}</ActionButton>}
             {section !== 'reports' && (
               <ActionButton variant="secondary" onClick={() => exportRows(section, visibleRows)}>
                 <Icon name="download" size={18} />
@@ -2321,10 +2321,10 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
         <SectionCard
           title={activeSettingsTab}
           subtitle="Persist non-secret academy defaults. Secrets remain in Supabase Edge Function settings."
-          action={<ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', area: activeSettingsTab, value: '{\n  "enabled": true\n}' }); setActiveAction(activeSettingsTab === 'Programs' ? 'edit_program' : 'save_setting'); }}>{activeSettingsTab === 'Programs' ? 'Add Program' : 'Save Setting'}</ActionButton>}
+          action={<ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', area: activeSettingsTab, value: '{\n  "enabled": true\n}' }); setActiveAction(activeSettingsTab === 'Programs' ? 'edit_program' : 'save_setting'); }}>{t(activeSettingsTab === 'Programs' ? 'Add Program' : 'Save Setting')}</ActionButton>}
         >
           <div className="admin-settings-panel">
-            <p className="dashboard-empty-copy"><DashboardText>Use the action button to save</DashboardText> {activeSettingsTab === 'Programs' ? 'program records' : 'non-secret JSON configuration'} <DashboardText>to Supabase.</DashboardText></p>
+            <p className="dashboard-empty-copy">{t(activeSettingsTab === 'Programs' ? 'Use the action button to save program records.' : 'Use the action button to save non-secret settings.')}</p>
             {activeSettingsTab === 'Integrations' && <p className="dashboard-inline-error"><DashboardText>Email and WhatsApp secrets are intentionally not stored here. Configure them as Edge Function secrets.</DashboardText></p>}
           </div>
         </SectionCard>
