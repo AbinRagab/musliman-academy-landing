@@ -22,6 +22,7 @@ import './styles/dashboard-i18n.css';
 import './styles/academy-ops.css';
 import './styles/timetable.css';
 import './styles/navigation.css';
+import './styles/design-system.css';
 
 const AccountsRolesPage = lazy(() => import('./admin/AccountsRolesPage'));
 const AdminCompliancePage = lazy(() => import('./admin/AdminCompliancePage'));

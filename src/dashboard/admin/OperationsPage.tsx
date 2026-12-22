@@ -8,13 +8,15 @@ import KpiCard from '../components/KpiCard';
 import StatusBadge from '../components/StatusBadge';
 import Toast, { type ToastMessage } from '../components/Toast';
 import { useAuth } from '../auth/AuthProvider';
+import { canAccessAdminArea } from '../auth/accessControl';
+import Icon from '../../components/Icon';
 import EmailBacklogReview from './EmailBacklogReview';
 import SessionTimeText from '../components/academy/SessionTimeText';
 import { academyOpsOverview, retryAcademyNotification, toAcademyError, type StatementTotals } from '../services/academyOpsService';
 import { formatMoney, minutesToHours } from '../services/sessionTime';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { ProgramName } from '../i18n/CatalogText';
-import { OPERATIONS_KPIS, cappedListNote } from '../kpi/definitions';
+import { DASHBOARD_KPIS, OPERATIONS_KPIS, cappedListNote } from '../kpi/definitions';
 import { useDashboardKpis } from '../kpi/useDashboardKpis';
 
 type Row = Record<string, any>;
@@ -26,12 +28,21 @@ function List({ title, subtitle, rows, empty, render, cap = 50, total }: {
 }) {
   const { t } = useDashboardLanguage();
   if (!rows) return null;
+  // Nothing to do: one quiet line instead of a full card.
+  if (rows.length === 0) {
+    return (
+      <p className="operations-clear">
+        <Icon name="check" size={16} />
+        <span><strong>{t(title)}</strong> · {t(empty)}</span>
+      </p>
+    );
+  }
   const note = cappedListNote(rows.length, total);
   const atCapWithoutTotal = typeof total !== 'number' && rows.length >= cap;
   const badge = typeof total === 'number' && total > rows.length ? String(total) : `${rows.length}${atCapWithoutTotal ? '+' : ''}`;
   return (
     <SectionCard title={title} subtitle={subtitle} action={<StatusBadge label={badge} tone={rows.length ? 'warning' : 'success'} />}>
-      {rows.length === 0 ? <p className="academy-note">{t(empty)}</p> : <ul className="academy-task-list">{rows.map((row, index) => <li key={index}>{render(row)}</li>)}</ul>}
+      <ul className="academy-task-list">{rows.map((row, index) => <li key={index}>{render(row)}</li>)}</ul>
       {note && <p className="dashboard-list-note">{t('Showing the first {{shown}} of {{total}}.', note)}</p>}
       {atCapWithoutTotal && <p className="dashboard-list-note">{t('Showing the first {{shown}}. More may be waiting.', { shown: rows.length })}</p>}
     </SectionCard>
@@ -68,6 +79,8 @@ export default function OperationsPage() {
   if (error) return <EmptyState title="Operations unavailable" description={error} />;
   if (!data) return <div className="dashboard-loading" role="status">{t('Loading operations')}</div>;
 
+  // KPIs with the same definition on the Overview dashboard are shown once, there, to people who can open it.
+  const kpiIds = canAccessAdminArea(role, 'dashboard') ? OPERATIONS_KPIS.filter((id) => !DASHBOARD_KPIS.includes(id)) : OPERATIONS_KPIS;
   const hasAdmissions = 'new_leads' in data;
   const hasAcademic = 'outcomes_missing' in data;
   const hasFinance = 'payments_due' in data;
@@ -77,7 +90,7 @@ export default function OperationsPage() {
       <DashboardPageHeader eyebrow="ACADEMY OPERATIONS" title="Today's Operations" subtitle="What needs doing next, from new leads to teacher statements." action={<ActionButton variant="secondary" onClick={() => { load(); reloadKpis(); }}>{t('Refresh')}</ActionButton>} />
 
       <div className="dashboard-grid dashboard-grid-4">
-        {OPERATIONS_KPIS.map((id) => <KpiCard key={id} id={id} state={kpiState} onRetry={reloadKpis} />)}
+        {kpiIds.map((id) => <KpiCard key={id} id={id} state={kpiState} onRetry={reloadKpis} />)}
       </div>
 
       {hasAdmissions && (
