@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabaseClient';
 import { getAcademyTodayDate } from './dateUtils';
-import { formatDate } from '../i18n/format';
+import { currentLanguage, formatDate } from '../i18n/format';
+import { translate } from '../i18n/translate';
 
 export const weekDays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 
@@ -124,7 +125,8 @@ export function getNextClass(scheduleRows: ClassScheduleRow[], timezone = 'Afric
   }
 
   return {
-    label: `${next.row.day_of_week} ${formatScheduleTime(next.row.start_time)}`,
+    // Display label in the dashboard language (weekday name and time).
+    label: `${translate(currentLanguage(), String(next.row.day_of_week))} ${formatScheduleTime(next.row.start_time)}`,
     dayOfWeek: next.row.day_of_week,
     startTime: next.row.start_time,
     timezone: next.row.timezone || timezone,

@@ -20,7 +20,7 @@ export default function ClassDetailsModal({
         <span><DashboardText>Class</DashboardText> <strong>{classSession.title}</strong></span>
         <span><DashboardText>Teacher</DashboardText> <strong>{classSession.teacher}</strong></span>
         <span><DashboardText>Date/time</DashboardText> <strong>{classSession.date} {classSession.time}</strong></span>
-        <span><DashboardText>Platform</DashboardText> <strong>{classSession.platform}</strong></span>
+        <span><DashboardText>Platform</DashboardText> <strong>{t(classSession.platform)}</strong></span>
         <span><DashboardText>Status</DashboardText> <strong><StatusBadge label={classSession.status} /></strong></span>
         <span><DashboardText>Timezone</DashboardText> <strong>{classSession.timezone}</strong></span>
         <span><DashboardText>Meeting link</DashboardText> <strong>{classSession.meetingLink || t('Not available')}</strong></span>

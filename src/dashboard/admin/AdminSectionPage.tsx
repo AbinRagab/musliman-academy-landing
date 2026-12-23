@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { currentLanguage } from '../i18n/format';
+import { translate } from '../i18n/translate';
 import Icon from '../../components/Icon';
 import ActionButton from '../components/ActionButton';
 import DashboardActionMenu, { type DashboardMenuAction, type DashboardPrimaryAction } from '../components/DashboardActionMenu';
@@ -320,6 +322,18 @@ function DetailDrawer({
   );
 }
 
+// Class title in the dashboard language ("Quran Reading with <student>"); className stays English for search and export.
+// Without an assigned student the title is the program name only; the Students column flags the missing student.
+function classTitle(row: GenericRow) {
+  if (!row.classProgram) return String(row.className || '');
+  const language = currentLanguage();
+  if (!row.classStudent) return translate(language, String(row.classProgram));
+  return translate(language, '{{program}} with {{student}}', {
+    program: translate(language, String(row.classProgram)),
+    student: translate(language, String(row.classStudent || '')),
+  });
+}
+
 function BasicTable({
   rows,
   columns,
@@ -333,6 +347,7 @@ function BasicTable({
   onStatusFilterChange: (value: string) => void;
   enableProgramFilter?: boolean;
 }) {
+  const { t, language } = useDashboardLanguage();
   const [search, setSearch] = useState('');
   const [programFilter, setProgramFilter] = useState('all');
   const { programs: filterPrograms } = usePrograms();
@@ -349,6 +364,13 @@ function BasicTable({
     return matchesStatus && matchesProgram && rowMatches(row, search);
   }), [enableProgramFilter, programFilter, rows, search, selectedProgramName, statusFilter]);
 
+  // Same wording as StatusBadge: the label as written, else the normalised status key ("teacher_absent").
+  const statusOptionLabel = (status: string) => {
+    const normalized = status.toLowerCase().replace(/_/g, ' ');
+    const text = t(status) !== status ? t(status) : t(normalized);
+    return language === 'en' && text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+  };
+
   return (
     <>
       <FilterBar search={search} onSearchChange={setSearch}>
@@ -357,7 +379,7 @@ function BasicTable({
           <select value={statusFilter} onChange={(event) => onStatusFilterChange(event.target.value)}>
             <option value="all"><DashboardText>All statuses</DashboardText></option>
             {statuses.map((status) => (
-              <option key={status} value={status.toLowerCase()}>{status}</option>
+              <option key={status} value={status.toLowerCase()}>{statusOptionLabel(status)}</option>
             ))}
           </select>
         </label>
@@ -522,7 +544,7 @@ function getDrawerContent(section: AdminSection, row: GenericRow, notify: (messa
 
   if (section === 'classes') {
     return {
-      title: String(row.className),
+      title: classTitle(row),
       subtitle: 'Class schedule, meeting link, lesson notes, homework, attendance, and report status.',
       sections: [
         { title: 'Class Details', items: [
@@ -535,7 +557,7 @@ function getDrawerContent(section: AdminSection, row: GenericRow, notify: (messa
         { title: 'Teacher Operations', items: [
           { label: 'Attendance submitted?', value: row.attendanceSubmitted },
           { label: 'Homework set?', value: row.homeworkSet },
-          { label: 'Teacher report submitted?', value: row.reportSubmitted },
+          { label: 'Teacher report submitted?', value: row.reportSubmitted || 'Not recorded' },
           { label: 'Lesson covered', value: row.lesson },
           { label: 'Reschedule history', value: 'No recent changes' },
         ] },
@@ -554,7 +576,7 @@ function getDrawerContent(section: AdminSection, row: GenericRow, notify: (messa
       sections: [
         { title: 'Attendance Record', items: [
           { label: 'Student', value: row.student },
-          { label: 'Class', value: row.className },
+          { label: 'Class', value: classTitle(row) },
           { label: 'Teacher', value: row.teacher },
           { label: 'Status', value: <StatusBadge label={String(row.status)} tone={statusTone(String(row.status))} /> },
           { label: 'Notes', value: row.notes },
@@ -2147,12 +2169,12 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
   const columns = useMemo<Array<DataTableColumn<GenericRow>>>(() => {
     if (section === 'students') {
       return [
-        { header: 'Student', accessor: (row) => <DetailCell primary={row.name} secondary={row.setupReady ? 'Enrollment ready' : 'Setup incomplete'} /> },
+        { header: 'Student', accessor: (row) => <DetailCell primary={row.name} secondary={t(row.setupReady ? 'Enrollment ready' : 'Setup incomplete')} /> },
         { header: 'Program', accessor: 'program' },
         { header: 'Teacher', accessor: 'teacher' },
         { header: 'Level', accessor: 'level' },
         statusColumn(),
-        { header: 'Next Class', accessor: 'nextClass' },
+        { header: 'Next Class', accessor: (row) => t(String(row.nextClass || '')) },
         createActionsColumn('Student', primaryAction, actions),
       ];
     }
@@ -2160,10 +2182,10 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
     if (section === 'teachers') {
       return [
         { header: 'Teacher', accessor: (row) => <DetailCell primary={row.name} secondary={row.email ? <LtrText>{row.email}</LtrText> : null} /> },
-        { header: 'Specialization', accessor: 'specialization' },
+        { header: 'Specialization', accessor: (row) => t(String(row.specialization || '')) },
         { header: 'Students', accessor: 'students' },
         { header: 'Trials', accessor: 'trials' },
-        { header: 'Availability', accessor: 'availability' },
+        { header: 'Availability', accessor: (row) => t(String(row.availability || '')) },
         statusColumn(),
         createActionsColumn('Teacher', primaryAction, actions),
       ];
@@ -2183,10 +2205,10 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
     if (section === 'classes') {
       return [
         { header: 'Time', accessor: 'time' },
-        { header: 'Class', accessor: 'className' },
+        { header: 'Class', accessor: (row) => classTitle(row) },
         { header: 'Teacher', accessor: 'teacher' },
-        { header: 'Students', accessor: 'students' },
-        { header: 'Teacher report?', accessor: (row) => <StatusBadge label={String(row.reportSubmitted)} tone={statusTone(String(row.reportSubmitted))} /> },
+        { header: 'Students', accessor: (row) => (row.classProgram && !row.classStudent ? <StatusBadge label="Student not assigned" tone="warning" /> : t(String(row.students || ''))) },
+        { header: 'Teacher report?', accessor: (row) => <StatusBadge label={row.reportSubmitted ? String(row.reportSubmitted) : 'Not recorded'} tone={statusTone(String(row.reportSubmitted || 'pending'))} /> },
         statusColumn(),
         createActionsColumn('Class', primaryAction, actions),
       ];
@@ -2199,7 +2221,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
         { header: 'Teacher', accessor: 'teacher' },
         { header: 'Class', accessor: 'className' },
         statusColumn(),
-        { header: 'Parent Follow-up', accessor: (row) => (row.status === 'absent' || row.status === 'late' ? <StatusBadge label="Needs parent follow-up" tone="warning" /> : 'Not required') },
+        { header: 'Parent Follow-up', accessor: (row) => (row.status === 'absent' || row.status === 'late' ? <StatusBadge label="Needs parent follow-up" tone="warning" /> : t('Not required')) },
         createActionsColumn('Attendance', primaryAction, actions),
       ];
     }
@@ -2208,7 +2230,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
       return [
         { header: 'Student', accessor: 'student' },
         { header: 'Program', accessor: 'program' },
-        { header: 'Package', accessor: 'packageName' },
+        { header: 'Package', accessor: (row) => t(String(row.packageName || '')) },
         { header: 'Amount', accessor: 'amount' },
         { header: 'Currency', accessor: 'currency' },
         statusColumn(),
@@ -2292,7 +2314,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
           <div className="dashboard-page-actions">
             {section === 'payments' && <ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', status: 'pending', currency: 'USD' }); setActiveAction('record_payment'); }}><DashboardText>Record Payment</DashboardText></ActionButton>}
             {section === 'teachers' && (role === 'super_admin' || role === 'admin') && <ActionButton variant="copper" onClick={() => navigate('/dashboard/admin/teachers/new')}><Icon name="plus" size={17} /><DashboardText>Add Teacher</DashboardText></ActionButton>}
-            {section === 'settings' && <ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', area: activeSettingsTab, value: '{\n  "enabled": true\n}' }); setActiveAction(activeSettingsTab === 'Programs' ? 'edit_program' : 'save_setting'); }}>{activeSettingsTab === 'Programs' ? 'Add Program' : 'Save Setting'}</ActionButton>}
+            {section === 'settings' && <ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', area: activeSettingsTab, value: '{\n  "enabled": true\n}' }); setActiveAction(activeSettingsTab === 'Programs' ? 'edit_program' : 'save_setting'); }}>{t(activeSettingsTab === 'Programs' ? 'Add Program' : 'Save Setting')}</ActionButton>}
             {section !== 'reports' && (
               <ActionButton variant="secondary" onClick={() => exportRows(section, visibleRows)}>
                 <Icon name="download" size={18} />
@@ -2321,10 +2343,10 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
         <SectionCard
           title={activeSettingsTab}
           subtitle="Persist non-secret academy defaults. Secrets remain in Supabase Edge Function settings."
-          action={<ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', area: activeSettingsTab, value: '{\n  "enabled": true\n}' }); setActiveAction(activeSettingsTab === 'Programs' ? 'edit_program' : 'save_setting'); }}>{activeSettingsTab === 'Programs' ? 'Add Program' : 'Save Setting'}</ActionButton>}
+          action={<ActionButton variant="copper" onClick={() => { setSelectedRow({ id: '', area: activeSettingsTab, value: '{\n  "enabled": true\n}' }); setActiveAction(activeSettingsTab === 'Programs' ? 'edit_program' : 'save_setting'); }}>{t(activeSettingsTab === 'Programs' ? 'Add Program' : 'Save Setting')}</ActionButton>}
         >
           <div className="admin-settings-panel">
-            <p className="dashboard-empty-copy"><DashboardText>Use the action button to save</DashboardText> {activeSettingsTab === 'Programs' ? 'program records' : 'non-secret JSON configuration'} <DashboardText>to Supabase.</DashboardText></p>
+            <p className="dashboard-empty-copy">{t(activeSettingsTab === 'Programs' ? 'Use the action button to save program records.' : 'Use the action button to save non-secret settings.')}</p>
             {activeSettingsTab === 'Integrations' && <p className="dashboard-inline-error"><DashboardText>Email and WhatsApp secrets are intentionally not stored here. Configure them as Edge Function secrets.</DashboardText></p>}
           </div>
         </SectionCard>

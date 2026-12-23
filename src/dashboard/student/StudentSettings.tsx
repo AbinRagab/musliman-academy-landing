@@ -31,12 +31,13 @@ function SettingToggle({ label, description, enabled, name, onChange }: { label:
 }
 
 export default function StudentSettings() {
-  const { t } = useDashboardLanguage();
+  const { t, language } = useDashboardLanguage();
   const [settings, setSettings] = useState<StudentSettingsData>(emptyStudentSettings);
   const [saved, setSaved] = useState(false);
   const [securityMessage, setSecurityMessage] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     fetchStudentDashboardData().then((data) => {
       setSettings({
@@ -47,7 +48,7 @@ export default function StudentSettings() {
         timezone: data.profile.timezone,
       });
     });
-  }, []);
+  }, [language]);
 
   async function handlePasswordReset() {
     if (!supabase || !settings.email) {

@@ -54,7 +54,7 @@ function valueOf(record: Record<string, unknown> | null, key: string) {
 function DebugLine({ label, value }: { label: string; value: unknown }) {
   return (
     <span>
-      {label}
+      <DashboardText>{label}</DashboardText>
       <strong>{value === null || value === undefined || value === '' ? '-' : String(value)}</strong>
     </span>
   );

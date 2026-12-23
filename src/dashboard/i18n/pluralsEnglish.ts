@@ -1,6 +1,7 @@
 /** English singular forms, keyed `<English text>|one`. Other counts use the text as written. */
 export const englishPlurals: Record<string, string> = {
   '{{count}} minutes|one': '{{count}} minute',
+  '{{count}} days|one': '{{count}} day',
   '{{count}} records|one': '{{count}} record',
   '{{count}} leads|one': '{{count}} lead',
   '{{count}} students|one': '{{count}} student',

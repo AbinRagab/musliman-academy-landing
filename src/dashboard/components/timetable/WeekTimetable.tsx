@@ -126,7 +126,7 @@ export default function WeekTimetable({ appointments, weekStart, zone, onOpen, e
 
   return (
     <div className="timetable">
-      <div className="timetable-grid" style={{ ['--timetable-height' as string]: `${height}px`, gridTemplateColumns: `56px ${columns.join(' ')}` }}>
+      <div className="timetable-grid" tabIndex={0} role="region" aria-label={t('Weekly timetable')} style={{ ['--timetable-height' as string]: `${height}px`, gridTemplateColumns: `56px ${columns.join(' ')}` }}>
         <div className="timetable-grid__corner" aria-hidden="true" />
         {days.map((day) => {
           const header = formatDayHeader(day, locale);

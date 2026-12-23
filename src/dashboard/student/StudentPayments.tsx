@@ -12,12 +12,13 @@ import { openExternalLink, type StudentPayment } from '../services/studentServic
 import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 export default function StudentPayments() {
-  const { t } = useDashboardLanguage();
+  const { t, language } = useDashboardLanguage();
   const [payments, setPayments] = useState<StudentPayment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [compose, setCompose] = useState<{ to: string; subject: string } | null>(null);
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     fetchStudentPaymentsData()
       .then((data) => {
@@ -31,7 +32,7 @@ export default function StudentPayments() {
         setError('Unable to load payment records.');
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [language]);
 
   const currentPackage = payments[0];
   const totals = useMemo(() => ({

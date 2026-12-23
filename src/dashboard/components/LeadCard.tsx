@@ -34,17 +34,11 @@ export default function LeadCard({
   const assignmentLabel = isTeacherTraining ? (lead.assignedOwnerName || t('No reviewer')) : (lead.assignedTeacherName || t('Unassigned'));
 
   return (
+    // The whole card opens the lead on click; keyboard and screen-reader users use its Details button,
+    // so the card is not a second interactive control around that button (axe nested-interactive).
     <article
       className="lead-card lead-card--compact"
-      role="button"
-      tabIndex={0}
       onClick={() => onOpen(lead)}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onOpen(lead);
-        }
-      }}
     >
       <div className="lead-card__top">
         <div>

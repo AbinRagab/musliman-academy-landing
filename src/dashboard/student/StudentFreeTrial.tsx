@@ -12,15 +12,16 @@ import { fetchStudentDashboardData, openExternalLink, type StudentTrial } from '
 import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 export default function StudentFreeTrial() {
-  const { t } = useDashboardLanguage();
+  const { t, language } = useDashboardLanguage();
   const navigate = useNavigate();
   const [trial, setTrial] = useState<StudentTrial | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [compose, setCompose] = useState<{ to: string; subject: string } | null>(null);
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     fetchStudentDashboardData().then((data) => setTrial(data.trial));
-  }, []);
+  }, [language]);
 
   if (!trial) {
     return (
@@ -69,7 +70,7 @@ export default function StudentFreeTrial() {
 
       <SectionCard title="Trial / Enrollment Status" action={<StatusBadge label={trial.status} />}>
         <div className="dashboard-stats-grid">
-          <StudentStatCard label="Program" value={trial.program} trend="Trial program" icon="quran" />
+          <StudentStatCard label="Program" value={t(trial.program)} trend="Trial program" icon="quran" />
           <StudentStatCard label="Assigned Teacher" value={trial.teacher.replace('Ust. ', '').replace('Sh. ', '')} trend={trial.teacher} icon="teacher" />
           <StudentStatCard label="Trial Date" value={trial.date} trend={`${trial.time} ${trial.timezone}`} icon="calendar" />
           <StudentStatCard label="Result" value={trial.result} trend={trial.recommendedLevel} icon="award" />
@@ -122,7 +123,7 @@ export default function StudentFreeTrial() {
           <SectionCard title="Enrollment Active" subtitle="You are now enrolled">
             <div className="student-info-grid">
               <span><DashboardText>Start date</DashboardText> <strong>{trial.enrollmentDate || t('Confirmed by academy')}</strong></span>
-              <span><DashboardText>Current program</DashboardText> <strong>{trial.program}</strong></span>
+              <span><DashboardText>Current program</DashboardText> <strong>{t(trial.program)}</strong></span>
               <span><DashboardText>Level</DashboardText> <strong><DashboardText>{trial.recommendedLevel}</DashboardText></strong></span>
               <span><DashboardText>Teacher</DashboardText> <strong>{trial.teacher}</strong></span>
             </div>

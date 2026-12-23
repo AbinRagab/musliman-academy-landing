@@ -42,7 +42,7 @@ const quickActions: { label: string; path: string; icon: string; primary?: boole
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
-  const { t } = useDashboardLanguage();
+  const { t, language } = useDashboardLanguage();
   const { state: kpiState, reload: reloadKpis } = useDashboardKpis();
   const { role: authRole } = useAuth();
   const [todayClasses, setTodayClasses] = useState<ListState<RecentClass>>({ status: 'loading' });
@@ -70,10 +70,11 @@ export default function AdminDashboard() {
       });
   }
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     loadTodayClasses();
     loadRecentActivity();
-  }, []);
+  }, [language]);
 
   function notify(message: string, type: ToastMessage['type'] = 'info') {
     setToast({ type, message });
