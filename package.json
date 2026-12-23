@@ -29,6 +29,8 @@
     "test:timetable-browser": "node scripts/test-timetable-browser.mjs",
     "test:teacher-onboarding-browser": "node scripts/test-teacher-onboarding-browser.mjs",
     "test:account-access-browser": "node scripts/test-account-access-browser.mjs",
+    "test:navigation-browser": "node scripts/test-navigation-browser.mjs",
+    "test:accessibility-browser": "node scripts/test-accessibility-browser.mjs",
     "email:capture": "node scripts/local-email-capture.mjs"
   },
   "dependencies": {
@@ -55,6 +57,7 @@
     "@types/node": "22.12.0",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
+    "axe-core": "^4.14.1",
     "eslint": "9.17.0",
     "eslint-plugin-react-hooks": "5.1.0",
     "eslint-plugin-react-refresh": "0.4.16",

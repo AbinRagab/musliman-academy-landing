@@ -110,6 +110,7 @@ async function joinClass(classItem: ClassRow, setToast: (toast: ToastMessage) =>
 }
 
 function TeacherEvaluationModal({ evaluation, onClose, onSubmit }: { evaluation: EvaluationRow; onClose: () => void; onSubmit: (formData: FormData) => void }) {
+  const { t } = useDashboardLanguage();
   return (
     <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label={`Evaluate ${evaluation.student}`}>
       <div className="dashboard-modal__panel dashboard-modal__panel--wide">
@@ -118,7 +119,7 @@ function TeacherEvaluationModal({ evaluation, onClose, onSubmit }: { evaluation:
             <h2><DashboardText>Evaluate Student</DashboardText></h2>
             <p>{evaluation.student} - {evaluation.program}</p>
           </div>
-          <button type="button" className="dashboard-icon-button" aria-label="Close evaluation" onClick={onClose}><Icon name="x" /></button>
+          <button type="button" className="dashboard-icon-button" aria-label={t('Close evaluation')} onClick={onClose}><Icon name="x" /></button>
         </div>
         <form className="dashboard-form" onSubmit={(event) => { event.preventDefault(); onSubmit(new FormData(event.currentTarget)); }}>
           <div className="teacher-form-grid">
@@ -144,12 +145,13 @@ function TeacherEvaluationModal({ evaluation, onClose, onSubmit }: { evaluation:
 }
 
 function ClassReportModal({ classItem, onClose, onSubmit }: { classItem: ClassRow; onClose: () => void; onSubmit: (formData: FormData) => void }) {
+  const { t } = useDashboardLanguage();
   return (
     <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label={`Report for ${classItem.student}`}>
       <div className="dashboard-modal__panel">
         <div className="dashboard-card__header">
           <div><h2><DashboardText>Add Class Report</DashboardText></h2><p>{classItem.student} - {classItem.dateTime}</p></div>
-          <button type="button" className="dashboard-icon-button" aria-label="Close report" onClick={onClose}><Icon name="x" /></button>
+          <button type="button" className="dashboard-icon-button" aria-label={t('Close report')} onClick={onClose}><Icon name="x" /></button>
         </div>
         <form className="dashboard-form" onSubmit={(event) => { event.preventDefault(); onSubmit(new FormData(event.currentTarget)); }}>
           <label><span><DashboardText>Lesson covered</DashboardText></span><input name="lessonCovered" defaultValue={classItem.lessonCovered === 'Planned lesson' ? '' : classItem.lessonCovered} required /></label>
@@ -171,7 +173,7 @@ function ClassDetailsModal({ classItem, onClose }: { classItem: ClassRow; onClos
       <div className="dashboard-modal__panel">
         <div className="dashboard-card__header">
           <div><h2><DashboardText>Class Details</DashboardText></h2><p>{classItem.student} - {classItem.dateTime}</p></div>
-          <button type="button" className="dashboard-icon-button" aria-label="Close class details" onClick={onClose}><Icon name="x" /></button>
+          <button type="button" className="dashboard-icon-button" aria-label={t('Close class details')} onClick={onClose}><Icon name="x" /></button>
         </div>
         <div className="student-info-grid">
           <span><DashboardText>Program</DashboardText><strong>{classItem.program}</strong></span>
@@ -203,12 +205,13 @@ function ComposeModal({
   onClose: () => void;
   onSubmit: (formData: FormData) => void;
 }) {
+  const { t } = useDashboardLanguage();
   return (
-    <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label="New message">
+    <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label={t('New message')}>
       <div className="dashboard-modal__panel">
         <div className="dashboard-card__header">
           <div><h2><DashboardText>New Message</DashboardText></h2><p><DashboardText>Messages to parents are routed through the academy when direct messaging is restricted.</DashboardText></p></div>
-          <button type="button" className="dashboard-icon-button" aria-label="Close message" onClick={onClose}><Icon name="x" /></button>
+          <button type="button" className="dashboard-icon-button" aria-label={t('Close message')} onClick={onClose}><Icon name="x" /></button>
         </div>
         <form className="dashboard-form" onSubmit={(event) => { event.preventDefault(); onSubmit(new FormData(event.currentTarget)); }}>
           <label><span><DashboardText>Route</DashboardText></span><select name="category" defaultValue={selectedMessage ? 'teacher_reply' : 'teacher_message'}><option value="teacher_message"><DashboardText>Message academy/admin</DashboardText></option><option value="parent_note_review"><DashboardText>Send parent note for admin review</DashboardText></option><option value="teacher_reply"><DashboardText>Reply</DashboardText></option></select></label>
@@ -225,7 +228,7 @@ function ComposeModal({
 
 export default function TeacherSectionPage({ section }: { section: TeacherSection }) {
   const navigate = useNavigate();
-  const { t } = useDashboardLanguage();
+  const { t, language } = useDashboardLanguage();
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [search, setSearch] = useState('');
   const [activeClassTab, setActiveClassTab] = useState('Today');
@@ -253,6 +256,7 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
   const [attendanceNotes, setAttendanceNotes] = useState('');
   const [savingAction, setSavingAction] = useState<string | null>(null);
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     loadTeacherOperations();
 
@@ -267,7 +271,7 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
     if (section === 'profile' || section === 'settings') {
       loadTeacherProfile();
     }
-  }, [section]);
+  }, [section, language]);
 
   async function loadTeacherOperations() {
     setLoadingOperations(true);
@@ -663,15 +667,15 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
           </SectionCard>
         </div>
         {trialDetails && (
-          <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label="Trial details">
+          <div className="dashboard-modal" role="dialog" aria-modal="true" aria-label={t('Trial details')}>
             <div className="dashboard-modal__panel">
-              <div className="dashboard-card__header"><div><h2>{String(('lead' in trialDetails && typeof trialDetails.lead === 'object' ? (trialDetails.lead as { full_name?: string }).full_name : (trialDetails as TrialRow).lead) || 'Trial student')}</h2><p><DashboardText>Trial details and academy contact policy.</DashboardText></p></div><button type="button" className="dashboard-icon-button" aria-label="Close trial details" onClick={() => setTrialDetails(null)}><Icon name="x" /></button></div>
+              <div className="dashboard-card__header"><div><h2>{String(('lead' in trialDetails && typeof trialDetails.lead === 'object' ? (trialDetails.lead as { full_name?: string }).full_name : (trialDetails as TrialRow).lead) || 'Trial student')}</h2><p><DashboardText>Trial details and academy contact policy.</DashboardText></p></div><button type="button" className="dashboard-icon-button" aria-label={t('Close trial details')} onClick={() => setTrialDetails(null)}><Icon name="x" /></button></div>
               <div className="student-info-grid">
                 <span><DashboardText>Program interest</DashboardText><strong><ProgramName name={String((trialDetails as TrialRow).program || ((trialDetails.lead as { programName?: string } | undefined)?.programName) || '') || null} /></strong></span>
-                <span><DashboardText>Trial time</DashboardText><strong>{String((trialDetails as TrialRow).dateTime || `${(trialDetails as Record<string, unknown>).trial_date || 'Date pending'} ${(trialDetails as Record<string, unknown>).trial_time || ''}`)}</strong></span>
+                <span><DashboardText>Trial time</DashboardText><strong>{String((trialDetails as TrialRow).dateTime || `${(trialDetails as Record<string, unknown>).trial_date || t('Date pending')} ${(trialDetails as Record<string, unknown>).trial_time || ''}`)}</strong></span>
                 <span><DashboardText>Status</DashboardText><strong><StatusBadge label={String(trialDetails.status || 'scheduled')} /></strong></span>
                 <span><DashboardText>Admin owner</DashboardText><strong>{String((trialDetails as TrialRow).adminOwner || 'Admissions Team')}</strong></span>
-                <span><DashboardText>Meeting link</DashboardText><strong>{String((trialDetails as Record<string, unknown>).meeting_link || 'Available from schedule when assigned')}</strong></span>
+                <span><DashboardText>Meeting link</DashboardText><strong>{String((trialDetails as Record<string, unknown>).meeting_link || t('Available from schedule when assigned'))}</strong></span>
                 <span><DashboardText>Parent contact policy</DashboardText><strong><DashboardText>Message via Academy</DashboardText></strong></span>
               </div>
             </div>
@@ -694,11 +698,13 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
   }
 
   if (section === 'schedule') {
+    // The service labels today's classes "Today …" (also used to filter them); only the display is translated.
+    const when = (value: string) => (value.startsWith('Today') ? `${t('Today')}${value.slice(5)}` : t(value));
     const scheduleColumns: Array<DataTableColumn<ClassRow>> = [
-      { header: 'Time', accessor: 'dateTime' },
-      { header: 'Student', accessor: 'student' },
-      { header: 'Program', accessor: 'program' },
-      { header: 'Platform', accessor: 'platform' },
+      { header: 'Time', accessor: (row) => when(row.dateTime) },
+      { header: 'Student', accessor: (row) => t(row.student) },
+      { header: 'Program', accessor: (row) => t(row.program) },
+      { header: 'Platform', accessor: (row) => t(row.platform) },
       { header: 'Status', accessor: (row) => <StatusBadge label={row.status} /> },
       {
         header: 'Action',
@@ -734,9 +740,9 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
           <div className="teacher-week-grid">
             {classRows.filter((row) => ['Live', 'Upcoming', 'Scheduled'].includes(row.status)).map((row) => (
               <article key={row.id}>
-                <span>{row.dateTime}</span>
-                <strong>{row.student}</strong>
-                <p>{row.program} - {row.platform}</p>
+                <span>{when(row.dateTime)}</span>
+                <strong>{t(row.student)}</strong>
+                <p>{t(row.program)} - {t(row.platform)}</p>
                 <StatusBadge label={row.status} />
                 <div className="teacher-action-row">
                   <DashboardActionMenu
@@ -803,7 +809,7 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
       <div className="dashboard-page dashboard-page--management">
         <Toast toast={toast} onClose={() => setToast(null)} />
         {commonHeader}
-        <div className="student-message-tabs" role="tablist" aria-label="Class record filters">
+        <div className="student-message-tabs" role="tablist" aria-label={t('Class record filters')}>
           {['Today', 'Upcoming', 'Completed', 'Needs Report', 'Cancelled / Rescheduled'].map((tab) => <button key={tab} type="button" className={activeClassTab === tab ? 'is-active' : ''} onClick={() => setActiveClassTab(tab)}><DashboardText>{tab}</DashboardText></button>)}
         </div>
         <SectionCard title="Class Records" subtitle="Schedule shows when classes happen. My Classes records what happened in class.">
@@ -1024,7 +1030,7 @@ export default function TeacherSectionPage({ section }: { section: TeacherSectio
               <label><span><DashboardText>Specialization</DashboardText></span><input name="specialization" defaultValue={teacherProfile?.specialization || ''} /></label>
               <label><span><DashboardText>Languages</DashboardText></span><input name="languages" defaultValue={teacherProfile?.languages.join(', ') || ''} placeholder={t('Arabic, English')} /></label>
               <label><span><DashboardText>Bio</DashboardText></span><textarea name="bio" rows={4} defaultValue={teacherProfile?.bio || ''} /></label>
-              <label><span><DashboardText>Profile photo</DashboardText></span><input type="file" disabled title="Profile photo storage is not configured for teacher images yet." /></label>
+              <label><span><DashboardText>Profile photo</DashboardText></span><input type="file" disabled title={t('Profile photo storage is not configured for teacher images yet.')} /></label>
               <div className="teacher-checklist">
                 <span><Icon name="certificate" size={16} /><DashboardText>Ijazah document on file</DashboardText></span>
                 <span><Icon name="document" size={16} /><DashboardText>Identity document verified</DashboardText></span>

@@ -15,28 +15,11 @@
 // runner can drive the same steps against a staging build with staging accounts.
 import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
 import { chromium } from 'playwright-core';
+import { arabicDictionary } from './dashboard-arabic.mjs';
 import { addDays, localClients, must, nextSunday, seedTimetableFixtures, signIn } from './timetable-local-fixtures.mjs';
 
-// Arabic labels come from the dashboard's own dictionary.
-export function arabicDictionary() {
-  const providerFile = 'src/dashboard/i18n/DashboardLanguageProvider.tsx';
-  const source = ts.createSourceFile(providerFile, fs.readFileSync(providerFile, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const arabic = new Map();
-  (function collect(node) {
-    if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'arabic' && node.initializer && ts.isObjectLiteralExpression(node.initializer)) {
-      node.initializer.properties.forEach((property) => {
-        if (ts.isPropertyAssignment(property) && ts.isStringLiteral(property.initializer)) arabic.set(property.name.text, property.initializer.text);
-      });
-    }
-    ts.forEachChild(node, collect);
-  })(source);
-  return (key) => {
-    if (!arabic.has(key)) throw new Error(`No Arabic text for "${key}"`);
-    return arabic.get(key);
-  };
-}
+export { arabicDictionary };
 
 // ctx: { base, shots, browser, newPage(email, language) -> page, api: { asStaff(email) -> supabase client, countTeachersByEmail(email) },
 //        staff: { admin, admissions, manager } emails, programs: { quran, islamic } ids and names, lead(name) -> id, sunday, stamp, check,

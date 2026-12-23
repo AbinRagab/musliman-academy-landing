@@ -1,0 +1,64 @@
+/*
+ * Phase 2C: area tabs, the links between the pages of one navigation area
+ * (e.g. Sessions: Timetable · Classes · Trials · Attendance). Tokens only.
+ */
+.dashboard-area-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+  width: min(100%, 1320px);
+  margin: 0 auto var(--space-5);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-border);
+  scrollbar-width: none;
+}
+
+.dashboard-area-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.dashboard-area-tabs__link {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.dashboard-area-tabs__link:hover {
+  color: var(--color-heading);
+}
+
+.dashboard-area-tabs__link[aria-current] {
+  color: var(--color-heading);
+  border-bottom-color: var(--color-accent);
+}
+
+.dashboard-area-tabs__link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+
+/* A shortcut to a page in another area (Admissions → Trials): set apart after the tabs. */
+.dashboard-area-tabs__link--related {
+  margin-inline-start: auto;
+  font-weight: 600;
+}
+
+@media (max-width: 1023.98px) {
+  .dashboard-area-tabs {
+    margin-bottom: var(--space-4);
+  }
+
+  .dashboard-area-tabs__link {
+    padding-inline: var(--space-3);
+  }
+}

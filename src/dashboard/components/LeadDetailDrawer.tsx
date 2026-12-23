@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Icon from '../../components/Icon';
 import ActionButton from './ActionButton';
 import LeadStatusBadge from './LeadStatusBadge';
@@ -8,10 +8,13 @@ import LeadOperationsPanel from './academy/LeadOperationsPanel';
 import NotesBox from './NotesBox';
 import ProgramSelect from './ProgramSelect';
 import StatusBadge from './StatusBadge';
+import { DismissConfirm } from './DashboardModal';
+import { useModalBehaviour } from './useModalBehaviour';
 import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { ProgramName, SourceName } from '../i18n/CatalogText';
 import type { LeadActivity, LeadRecord, LeadStatus, LeadType, TeacherOption, UpdateLeadPayload } from '../services/leadsService';
 import { getMarketingAttributionDisplayItems, hasMarketingAttribution } from '../services/leadAttribution';
+import LtrText from './ui/LtrText';
 
 type ProgramOption = { id: string; name: string };
 type OwnerOption = { id: string; full_name: string; role?: string };
@@ -102,6 +105,8 @@ export default function LeadDetailDrawer({
   onNotify?: (message: string, type?: 'success' | 'error' | 'info') => void;
 }) {
   const { language, t } = useDashboardLanguage();
+  const panelRef = useRef<HTMLElement>(null);
+  const { requestDismiss, confirmingDismiss, keepEditing } = useModalBehaviour(panelRef, onClose);
   const [editLeadType, setEditLeadType] = useState<LeadType>(lead.lead_type || 'student');
   const isTeacherTraining = (mode === 'edit' ? editLeadType : lead.lead_type) === 'teacher_training';
   const marketingAttributionItems = getMarketingAttributionDisplayItems(lead);
@@ -140,8 +145,9 @@ export default function LeadDetailDrawer({
 
   return (
     <div className="lead-drawer" role="dialog" aria-modal="true" aria-label={`${t(mode === 'edit' ? 'Edit' : 'Lead details for')} ${lead.full_name}`}>
-      <button className="lead-drawer__backdrop" type="button" aria-label={t('Close lead details')} onClick={onClose} />
-      <aside className="lead-drawer__panel">
+      <button className="lead-drawer__backdrop" type="button" aria-label={t('Close lead details')} onClick={requestDismiss} />
+      <aside ref={panelRef} tabIndex={-1} className="lead-drawer__panel">
+        {confirmingDismiss && <DismissConfirm onKeep={keepEditing} onDiscard={onClose} />}
         <div className="lead-drawer__header">
           <div>
             <span className="dashboard-eyebrow">{t(mode === 'edit' ? 'EDIT LEAD' : 'LEAD DETAIL')}</span>
@@ -205,7 +211,7 @@ export default function LeadDetailDrawer({
           <>
             <div className="lead-drawer__section">
               <div className="lead-summary-grid">
-                <span><DashboardText>WhatsApp</DashboardText> <strong>{lead.whatsapp || '-'}</strong></span>
+                <span><DashboardText>WhatsApp</DashboardText> <strong><LtrText>{lead.whatsapp || '-'}</LtrText></strong></span>
                 <span>{t('Age')} <strong>{lead.student_age || '-'}</strong></span>
                 <span>{t('Preferred Time')} <strong>{lead.preferred_time || '-'}</strong></span>
                 <span>{t('Source')} <strong><SourceName code={lead.source} /></strong></span>
@@ -235,7 +241,7 @@ export default function LeadDetailDrawer({
                 </div>
               </div>
               <div className="lead-summary-grid">
-                <span>{t(isTeacherTraining ? 'Reviewer' : 'Admissions owner')} <strong>{lead.assignedOwnerName || t('Unassigned')}</strong></span>
+                <span>{t(isTeacherTraining ? 'Reviewer' : 'Admissions owner')} <strong>{t(lead.assignedOwnerName || 'Unassigned')}</strong></span>
                 {!isTeacherTraining && <span>{t('Assigned teacher')} <strong>{t(lead.assignedTeacherName || 'Unassigned')}</strong></span>}
               </div>
             </div>

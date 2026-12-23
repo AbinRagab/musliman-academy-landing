@@ -1,5 +1,6 @@
 import type { StatusTone } from '../types';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import Badge from './ui/Badge';
 
 const toneByStatus: Record<string, StatusTone> = {
   active: 'success',
@@ -31,11 +32,13 @@ const toneByStatus: Record<string, StatusTone> = {
 };
 
 export default function StatusBadge({ label, tone }: { label: string; tone?: StatusTone }) {
-  const { t } = useDashboardLanguage();
+  const { t, language } = useDashboardLanguage();
   const normalizedLabel = label.toLowerCase().replace(/_/g, ' ');
   const resolvedTone = tone || toneByStatus[label.toLowerCase()] || toneByStatus[normalizedLabel] || 'neutral';
 
   // Prefer the label as written ("Calculated by System"); fall back to the normalised status key ("in_progress").
   const text = t(label) !== label ? t(label) : t(normalizedLabel);
-  return <span className={`dashboard-status dashboard-status--${resolvedTone}`}>{text}</span>;
+  // Sentence case in English ("Trial scheduled", not "trial scheduled"); Arabic has no letter case.
+  const display = language === 'en' && text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+  return <Badge tone={resolvedTone}>{display}</Badge>;
 }

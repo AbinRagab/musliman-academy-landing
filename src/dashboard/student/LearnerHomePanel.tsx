@@ -7,6 +7,7 @@ import SessionTimeText from '../components/academy/SessionTimeText';
 import { getMyLearnersOverview, toAcademyError, type LearnerOverview } from '../services/academyOpsService';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { readSelectedLearner, selectedLearnerKey } from '../components/academy/academyOptions';
+import { formatDate, formatDateTime } from '../i18n/format';
 
 // Student or guardian home: next session in local time, teacher, Join,
 // recent schedule changes, latest summary and homework, balance and next due.
@@ -55,7 +56,7 @@ export default function LearnerHomePanel({ onLearnerChange }: { onLearnerChange?
           {learner.recent_changes.length > 0 && (
             <ul className="academy-list">
               {learner.recent_changes.map((change, index) => (
-                <li key={index}>{t(change.event_type === 'cancelled' ? 'A session was cancelled' : 'A session was moved')} · {new Date(change.created_at).toLocaleDateString()}{change.new_starts_at ? ` · ${t('new time')}: ${new Date(change.new_starts_at).toLocaleString()}` : ''}</li>
+                <li key={index}>{t(change.event_type === 'cancelled' ? 'A session was cancelled' : 'A session was moved')} · {formatDate(change.created_at)}{change.new_starts_at ? ` · ${t('new time')}: ${formatDateTime(change.new_starts_at)}` : ''}</li>
               ))}
             </ul>
           )}

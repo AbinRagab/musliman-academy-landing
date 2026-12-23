@@ -1,0 +1,185 @@
+/*
+ * Phase 2D: calm visual layer for the dashboard.
+ * Loaded after every other dashboard stylesheet and uses tokens only. The older rules it
+ * supersedes stay in dashboard.css until the Phase 10 clean-up.
+ */
+
+/* Canvas: flat, no pattern or glow behind the content. */
+.dashboard-shell {
+  background: var(--color-canvas);
+}
+
+/* Surfaces: one border, one light shadow. */
+.dashboard-stat,
+.dashboard-card,
+.dashboard-side-panel,
+.dashboard-greeting-card {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Page header: compact title, short supporting line. */
+.dashboard-page-header h1 {
+  font-size: 28px;
+  line-height: 1.15;
+}
+
+.dashboard-page-header p {
+  max-width: 640px;
+}
+
+@media (max-width: 1023.98px) {
+  .dashboard-page-header h1 {
+    font-size: 24px;
+  }
+}
+
+/* Metric tiles: smaller, so the numbers lead and the data below stays in view. */
+.dashboard-stat,
+.dashboard-stats-grid--leads .dashboard-stat,
+.dashboard-stats-grid--accounts .dashboard-stat {
+  min-height: 0;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.dashboard-stat__icon {
+  width: 36px;
+  height: 36px;
+}
+
+.dashboard-stat strong {
+  font-size: 1.6rem;
+}
+
+/* Phones: two tiles per row instead of one long column. */
+@media (max-width: 767.98px) {
+  .dashboard-stats-grid,
+  .dashboard-stats-grid--leads,
+  .dashboard-stats-grid--accounts,
+  .dashboard-stats-grid--record {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .dashboard-stat {
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+  }
+
+  .dashboard-stat__icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .dashboard-stat strong {
+    font-size: 1.35rem;
+  }
+}
+
+/* Tables: calmer column headings. */
+.dashboard-table th {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Status badges: lighter weight; long statuses wrap instead of being cut. */
+.dashboard-status {
+  font-weight: 700;
+  white-space: normal;
+}
+
+/* The top bar names the current area, so page-header eyebrows only repeated it. */
+.dashboard-page-header .dashboard-eyebrow {
+  display: none;
+}
+
+/* Operations: a list with nothing waiting is one quiet line, not a full card. */
+.operations-clear {
+  display: flex;
+  align-items: center;
+  align-self: start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.operations-clear svg {
+  flex: 0 0 auto;
+  color: var(--c-green-23);
+}
+
+.operations-clear strong {
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+/* Drawers: one shadow, cast towards the page (mirrored in Arabic, where drawers open from the left). */
+.lead-drawer__panel,
+.dashboard-drawer__panel,
+.account-drawer__panel {
+  box-shadow: -24px 0 56px rgb(var(--c-navy-rgb) / 0.18);
+}
+
+.dashboard-language-root[dir='rtl'] .lead-drawer__panel,
+.dashboard-language-root[dir='rtl'] .dashboard-drawer__panel,
+.dashboard-language-root[dir='rtl'] .account-drawer__panel {
+  box-shadow: 24px 0 56px rgb(var(--c-navy-rgb) / 0.18);
+}
+
+/* Overview dashboard: six KPI tiles as two rows of three. */
+@media (min-width: 1024px) {
+  .dashboard-stats-grid--six {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Phones: the main action keeps the full width; the others share rows of two instead of stacking. */
+@media (max-width: 767.98px) {
+  .dashboard-page-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .dashboard-page-actions .dashboard-action {
+    width: 100%;
+  }
+
+  .dashboard-page-actions > .dashboard-action--copper:first-child,
+  .dashboard-page-actions > .dashboard-action--primary:first-child,
+  .dashboard-page-actions > .dashboard-action:only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Search: the field has no border of its own, so its box shows the focus ring. */
+.dashboard-topbar-search:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Touch targets (Phase 2 R2): every control is at least 44 x 44 px below the desktop layout. */
+@media (max-width: 1023.98px) {
+  .dashboard-language-root :is(main, [role='dialog'], .dashboard-topbar) :is(button, select, input:not([type='checkbox']):not([type='radio']):not([type='hidden']), .dashboard-action) {
+    min-height: 44px;
+  }
+
+  .dashboard-area-tabs__link,
+  .dashboard-menu-toggle,
+  .topbar-notification-button,
+  .dashboard-icon-button,
+  .dashboard-action-menu__trigger {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

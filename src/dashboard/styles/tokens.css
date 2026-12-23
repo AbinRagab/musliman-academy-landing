@@ -6,13 +6,16 @@
 :root {
   /* brand */
   --c-copper: #b87333;
+  /* copper for text and for white text on copper: 4.5:1 or better on every dashboard surface (WCAG AA) */
+  --c-copper-text: #965a24;
   --c-ink: #10243f;
   --c-navy: #0b1f3a;
   --c-navy-deep: #06182d;
   --c-navy-deeper: #07172c;
   --c-off-white: #f8f7f3;
   --c-paper: #fbfaf7;
-  --c-slate: #66748a;
+  /* muted text: 5:1 or better on every dashboard surface (was #66748a, 4.4:1 on the canvas) */
+  --c-slate: #58657a;
   --c-white: #ffffff;
   /* neutral */
   --c-neutral-0: #000000;

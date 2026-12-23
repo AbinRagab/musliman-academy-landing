@@ -6,6 +6,7 @@ import {
 } from './classSchedulesService';
 import { getAcademyTodayDate } from './dateUtils';
 import { getStudentDisplayName } from './displayNameUtils';
+import { formatDate } from '../i18n/format';
 
 export type TeacherContext = {
   authUserId: string;
@@ -505,7 +506,7 @@ function formatTime(value?: string | null) {
 
   const date = new Date();
   date.setHours(hours, minutes, 0, 0);
-  return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  return formatDate(date, { hour: '2-digit', minute: '2-digit' });
 }
 
 function toTitleStatus(value: string) {
