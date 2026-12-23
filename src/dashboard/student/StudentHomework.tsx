@@ -19,7 +19,7 @@ const homeworkTabs = ['Pending', 'Submitted', 'Reviewed', 'Overdue'] as const;
 type HomeworkTab = (typeof homeworkTabs)[number];
 
 export default function StudentHomework() {
-  const { t } = useDashboardLanguage();
+  const { t, language } = useDashboardLanguage();
   const [homework, setHomework] = useState<StudentHomeworkItem[]>([]);
   const [profile, setProfile] = useState<StudentPortalProfile | null>(null);
   const [activeTab, setActiveTab] = useState<HomeworkTab>('Pending');
@@ -29,12 +29,13 @@ export default function StudentHomework() {
   const [uploadError, setUploadError] = useState('');
   const [fileViewError, setFileViewError] = useState('');
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     Promise.all([resolveCurrentStudentProfile(), fetchStudentHomeworkData()]).then(([studentProfile, data]) => {
       setProfile(studentProfile);
       setHomework(data.homework);
     });
-  }, []);
+  }, [language]);
 
   async function refreshHomework() {
     const data = await fetchStudentHomeworkData();

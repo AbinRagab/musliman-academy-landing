@@ -6,6 +6,7 @@ import {
   type StudentClassSession,
 } from './studentService';
 import { resolveTeacherNamesById } from './teachersService';
+import { formatDate as formatLocalized } from '../i18n/format';
 
 function normalizeClassStatus(status?: string | null): StudentClassSession['status'] {
   if (status === 'live' || status === 'completed' || status === 'cancelled' || status === 'rescheduled' || status === 'student_absent' || status === 'teacher_absent') {
@@ -102,7 +103,7 @@ function formatDate(value?: string | null) {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime())
     ? value
-    : parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    : formatLocalized(parsed, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 function formatTime(value?: string | null) {
@@ -114,13 +115,13 @@ function formatTime(value?: string | null) {
     const [hours, minutes] = value.split(':').map(Number);
     const parsed = new Date();
     parsed.setHours(hours, minutes, 0, 0);
-    return parsed.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    return formatLocalized(parsed, { hour: '2-digit', minute: '2-digit' });
   }
 
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime())
     ? value
-    : parsed.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    : formatLocalized(parsed, { hour: '2-digit', minute: '2-digit' });
 }
 
 export async function submitRescheduleRequest(payload: { classId: string; preferredDateTime: string; reason: string }) {

@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import type { DashboardRole } from '../types';
+import '../styles/tokens.css';
 import '../styles/dashboard.css';
+import '../styles/navigation.css';
 import Sidebar from '../components/Sidebar';
 import Topbar from '../components/Topbar';
+import AreaTabs from '../navigation/AreaTabs';
 
 type DashboardLayoutProps = {
   role: DashboardRole;
@@ -66,7 +69,10 @@ export default function DashboardLayout({ role, children }: DashboardLayoutProps
       <Sidebar role={role} isDrawer={isDrawer} isOpen={sidebarOpen} onClose={() => closeSidebar()} onNavigate={() => closeSidebar(false)} />
       <div className="dashboard-main" inert={sidebarOpen || undefined}>
         <Topbar role={role} onOpenSidebar={() => setRequestedOpen(true)} menuButtonRef={menuButtonRef} menuOpen={sidebarOpen} />
-        <main className="dashboard-content">{children || <Outlet />}</main>
+        <main className="dashboard-content">
+          <AreaTabs role={role} />
+          {children || <Outlet />}
+        </main>
       </div>
     </div>
   );

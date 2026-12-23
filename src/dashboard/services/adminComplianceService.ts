@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabaseClient';
+import { formatDateTime as formatLocalizedDateTime } from '../i18n/format';
 
 export type ComplianceCheckinRow = {
   id: string;
@@ -260,5 +261,5 @@ function formatDateTime(value?: string | null) {
   }
 
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
+  return Number.isNaN(parsed.getTime()) ? value : formatLocalizedDateTime(parsed);
 }

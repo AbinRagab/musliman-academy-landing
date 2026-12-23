@@ -59,7 +59,7 @@ export default function LoginPage() {
       <section className="dashboard-login-brand-panel" aria-label={t('Musliman Academy dashboard access')}>
         <div className="dashboard-login-pattern" aria-hidden="true" />
         <div className="dashboard-login-brand-panel__content">
-          <img src="/assets/musliman-logo-dark-bg-transparent.png" alt="Musliman Academy" />
+          <img src="/assets/musliman-logo-dark-bg-transparent.png" alt={t('Musliman Academy')} />
           <div className="dashboard-login-welcome">
             <span>{t('Welcome to')}</span>
             <h1>{t('Musliman Academy Portal')}</h1>
@@ -109,7 +109,7 @@ export default function LoginPage() {
           <img
             className="dashboard-login-card__mobile-logo"
             src="/assets/musliman-logo-light-bg-transparent.png"
-            alt="Musliman Academy"
+            alt={t('Musliman Academy')}
           />
           <span className="dashboard-eyebrow">{t('Secure Academy Access')}</span>
           <h1 id="dashboard-login-title">{t('Sign In')}</h1>

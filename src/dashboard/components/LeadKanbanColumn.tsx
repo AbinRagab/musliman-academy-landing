@@ -60,7 +60,7 @@ export default function LeadKanbanColumn({
             )}
           </>
         ) : (
-          <div className="lead-kanban__empty"><DashboardText>No</DashboardText> {column.label.toLowerCase()} <DashboardText>leads</DashboardText></div>
+          <div className="lead-kanban__empty"><DashboardText>No leads in this stage</DashboardText></div>
         )}
       </div>
     </section>

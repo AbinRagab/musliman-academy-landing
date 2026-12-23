@@ -32,6 +32,7 @@ import SelectedValueHint from '../components/SelectedValueHint';
 import { getClassTeachingLanguage } from '../services/timetableService';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { useCatalogLabels } from '../i18n/catalogLabels';
+import { formatDateTime } from '../i18n/format';
 
 type Panel = 'reschedule' | 'cancel' | 'reassign' | 'link' | 'outcome' | 'decision' | null;
 
@@ -40,6 +41,24 @@ const eventLabels: Record<string, string> = {
   'academy.session_reminder': 'Reminder',
   'academy.session_rescheduled': 'Change notice',
 };
+
+/** Session history event codes (academy_log_class_event) shown as plain labels. */
+const historyLabels: Record<string, string> = {
+  booked: 'Session booked',
+  cancelled: 'Session cancelled',
+  rescheduled: 'Session moved',
+  outcome_recorded: 'Outcome recorded',
+  teacher_reassigned: 'Teacher changed',
+  link_changed: 'Meeting link changed',
+  invitation_queued: 'Invitation prepared',
+  shared_via_whatsapp: 'Shared through WhatsApp',
+  email_retried: 'Email retried',
+  email_dismissed: 'Email dismissed',
+};
+
+function historyLabel(eventType: string) {
+  return historyLabels[eventType] || eventType.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
+}
 
 function Fact({ label, value, tone }: { label: string; value: string; tone?: 'success' | 'warning' | 'danger' | 'info' | 'neutral' }) {
   const { t } = useDashboardLanguage();
@@ -212,7 +231,7 @@ export default function SessionDetailPage() {
             <span>{t('Session notes')} <strong>{detail.trial.session_notes || '-'}</strong></span>
             <span>{t('Family decision')} <strong>{t(detail.trial.family_decision ? detail.trial.family_decision.replace(/_/g, ' ') : 'Not recorded')}{detail.trial.decline_reason ? ` (${t(detail.trial.decline_reason.replace(/_/g, ' '))})` : ''}</strong></span>
             {detail.trial.decision_note && <span>{t('Decision note')} <strong>{detail.trial.decision_note}</strong></span>}
-            {detail.trial.follow_up_at && <span>{t('Follow up')} <strong>{new Date(detail.trial.follow_up_at).toLocaleString()} · {detail.trial.follow_up_owner || '-'}</strong></span>}
+            {detail.trial.follow_up_at && <span>{t('Follow up')} <strong>{formatDateTime(detail.trial.follow_up_at)} · {detail.trial.follow_up_owner || '-'}</strong></span>}
           </div>
         </SectionCard>
       )}
@@ -241,8 +260,8 @@ export default function SessionDetailPage() {
                     <td>{t(eventLabels[item.event_type] || item.event_type)}{item.offset_minutes ? ` (${t('{{count}} min before', { count: item.offset_minutes })})` : ''}</td>
                     <td>{t(item.recipient)}</td>
                     <td><StatusBadge label={item.status} tone={item.status === 'sent' ? 'success' : item.status === 'failed' ? 'danger' : item.status === 'cancelled' ? 'neutral' : 'warning'} /></td>
-                    <td>{item.scheduled_for ? new Date(item.scheduled_for).toLocaleString() : '-'}</td>
-                    <td className="academy-muted">{item.last_error || item.cancel_reason || (item.sent_at ? t('Sent {{time}}', { time: new Date(item.sent_at).toLocaleString() }) : t('Attempts {{count}}/{{max}}', { count: item.attempt_count, max: item.max_attempts }))}</td>
+                    <td>{item.scheduled_for ? formatDateTime(item.scheduled_for) : '-'}</td>
+                    <td className="academy-muted">{item.last_error || item.cancel_reason || (item.sent_at ? t('Sent {{time}}', { time: formatDateTime(item.sent_at) }) : t('Attempts {{count}}/{{max}}', { count: item.attempt_count, max: item.max_attempts }))}</td>
                     <td>{item.status === 'failed' && detail.can.change && <ActionButton variant="secondary" onClick={() => run(() => retryAcademyNotification(item.id), 'Email queued again.')}>{t('Retry')}</ActionButton>}</td>
                   </tr>
                 ))}
@@ -269,7 +288,7 @@ export default function SessionDetailPage() {
           {detail.manual_deliveries.length > 0 && (
             <ul className="academy-history">
               {detail.manual_deliveries.map((item) => (
-                <li key={item.id}>{t('Version {{version}}', { version: item.class_version })} · <SessionTimeText startsAt={item.shared_starts_at} timezone={item.shared_timezone} compact /> · {item.recorded_by || t('staff')} · {new Date(item.recorded_at).toLocaleString()}{item.note ? ` · ${item.note}` : ''}</li>
+                <li key={item.id}>{t('Version {{version}}', { version: item.class_version })} · <SessionTimeText startsAt={item.shared_starts_at} timezone={item.shared_timezone} compact /> · {item.recorded_by || t('staff')} · {formatDateTime(item.recorded_at)}{item.note ? ` · ${item.note}` : ''}</li>
               ))}
             </ul>
           )}
@@ -278,7 +297,7 @@ export default function SessionDetailPage() {
         <SectionCard title="Join clicks" subtitle="Evidence that someone pressed Join in time. Not proof of attendance.">
           {detail.joins.length === 0 ? <p className="academy-note">{t('No Join clicks yet.')}</p> : (
             <ul className="academy-list">
-              {detail.joins.map((join, index) => <li key={index}>{t(join.role)} · {t(join.via === 'guest_link' ? 'guest link' : 'dashboard')} · {new Date(join.clicked_at).toLocaleString()}</li>)}
+              {detail.joins.map((join, index) => <li key={index}>{t(join.role)} · {t(join.via === 'guest_link' ? 'guest link' : 'dashboard')} · {formatDateTime(join.clicked_at)}</li>)}
             </ul>
           )}
           {detail.teacher_checkin && <p className="academy-note">{t('Teacher check-in')}: {detail.teacher_checkin.status}{detail.teacher_checkin.late_minutes ? ` · ${t('{{count}} min late', { count: detail.teacher_checkin.late_minutes })}` : ''}</p>}
@@ -289,7 +308,7 @@ export default function SessionDetailPage() {
             {detail.package_usage && (detail.package_usage.length === 0 ? <p className="academy-note">{t('No package session used.')}</p> : (
               <ul className="academy-list">
                 {detail.package_usage.map((usage, index) => (
-                  <li key={index}>{t(usage.reversed_at ? 'Reversed' : 'Deducted')} · {usage.reason} · {new Date(usage.reversed_at || usage.created_at).toLocaleString()}{usage.reversal_reason ? ` · ${usage.reversal_reason}` : ''} · {t('{{count}} left', { count: usage.sessions_remaining ?? 0 })}</li>
+                  <li key={index}>{t(usage.reversed_at ? 'Reversed' : 'Deducted')} · {usage.reason} · {formatDateTime(usage.reversed_at || usage.created_at)}{usage.reversal_reason ? ` · ${usage.reversal_reason}` : ''} · {t('{{count}} left', { count: usage.sessions_remaining ?? 0 })}</li>
                 ))}
               </ul>
             ))}
@@ -308,8 +327,8 @@ export default function SessionDetailPage() {
         <ul className="academy-history">
           {detail.history.map((item, index) => (
             <li key={index}>
-              <strong>{t(item.event_type.replace(/_/g, ' '))}</strong> · {new Date(item.created_at).toLocaleString()} · {item.actor || t('System')}
-              {item.event_type === 'rescheduled' && item.old?.starts_at ? <div className="academy-muted">{t('From {{from}} to {{to}}', { from: `${new Date(String(item.old.starts_at)).toLocaleString()} (${String(item.old.timezone || '')})`, to: `${new Date(String(item.new?.starts_at)).toLocaleString()} (${String(item.new?.timezone || '')})` })}</div> : null}
+              <strong>{t(historyLabel(item.event_type))}</strong> · {formatDateTime(item.created_at)} · {item.actor || t('System')}
+              {item.event_type === 'rescheduled' && item.old?.starts_at ? <div className="academy-muted">{t('From {{from}} to {{to}}', { from: `${formatDateTime(String(item.old.starts_at))} (${String(item.old.timezone || '')})`, to: `${formatDateTime(String(item.new?.starts_at))} (${String(item.new?.timezone || '')})` })}</div> : null}
               {item.reason && <div className="academy-muted">{t('Reason')}: {item.reason}</div>}
             </li>
           ))}

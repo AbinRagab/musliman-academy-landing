@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import Icon from '../../components/Icon';
 import type { InAppNotification } from '../services/notificationsService';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { formatDateTime } from '../i18n/format';
 
 type TopbarAccountMenuProps = {
   userName: string;
@@ -37,7 +38,7 @@ export default function TopbarAccountMenu({
   onMarkAllNotificationsRead,
   onSignOut,
 }: TopbarAccountMenuProps) {
-  const { t, language } = useDashboardLanguage();
+  const { t } = useDashboardLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -212,7 +213,7 @@ export default function TopbarAccountMenu({
                     </span>
                     <p>{notification.message}</p>
                     <small>
-                      {new Date(notification.created_at).toLocaleString(language === 'ar' ? 'ar-EG' : 'en')}
+                      {formatDateTime(notification.created_at)}
                     </small>
                   </button>
                 ))
@@ -229,18 +230,18 @@ export default function TopbarAccountMenu({
           ref={accountButtonRef}
           className="topbar-account-button"
           type="button"
-          aria-label={t('Account menu')}
           aria-expanded={accountOpen}
           onClick={() => {
             setAccountOpen((current) => !current);
             setNotificationsOpen(false);
           }}
         >
-          <span className="topbar-account-avatar">{userAvatarUrl ? <img src={userAvatarUrl} alt="" /> : initials}</span>
+          <span className="topbar-account-avatar" aria-hidden="true">{userAvatarUrl ? <img src={userAvatarUrl} alt="" /> : initials}</span>
           <span className="topbar-account-text">
             <strong>{userName}</strong>
             <small>{roleLabel}</small>
           </span>
+          <span className="dashboard-sr-only">{t('Account menu')}</span>
           <Icon name="chevronDown" size={16} className="topbar-account-chevron" />
         </button>
 

@@ -13,6 +13,7 @@ export type ZonedParts = { date: string; time: string; year: number; month: numb
 function safeZone(zone: string | null | undefined) {
   if (!zone) return 'UTC';
   try {
+    // machine-format: only checks that the zone name is valid.
     new Intl.DateTimeFormat('en-US', { timeZone: zone }).format(new Date(0));
     return zone;
   } catch {
@@ -24,6 +25,7 @@ const weekdayIndex: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, T
 
 export function zonedParts(instant: Date | string, zone: string): ZonedParts {
   const date = typeof instant === 'string' ? new Date(instant) : instant;
+  // machine-format: en-US parts feed time-zone arithmetic, never shown to people.
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: safeZone(zone), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23',
   }).formatToParts(date);

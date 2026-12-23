@@ -1,0 +1,176 @@
+/* Musliman dashboard design tokens (Phase 2).
+   Primitive palette: every colour the dashboard uses, named by family and HSL lightness.
+   Brand identity: navy and copper. Use the semantic tokens below in new code;
+   the primitives exist so the stylesheets contain no colour literals (check:dashboard-css).
+   Channel tokens (-rgb) hold "R G B" for translucent colours: rgb(var(--c-navy-rgb) / 0.1). */
+:root {
+  /* brand */
+  --c-copper: #b87333;
+  /* copper for text and for white text on copper: 4.5:1 or better on every dashboard surface (WCAG AA) */
+  --c-copper-text: #965a24;
+  --c-ink: #10243f;
+  --c-navy: #0b1f3a;
+  --c-navy-deep: #06182d;
+  --c-navy-deeper: #07172c;
+  --c-off-white: #f8f7f3;
+  --c-paper: #fbfaf7;
+  /* muted text: 5:1 or better on every dashboard surface (was #66748a, 4.4:1 on the canvas) */
+  --c-slate: #58657a;
+  --c-white: #ffffff;
+  /* neutral */
+  --c-neutral-0: #000000;
+  --c-neutral-38: #5d6563;
+  --c-neutral-39: #5d6a66;
+  --c-neutral-43: #66736f;
+  --c-neutral-74: #b9c0bd;
+  --c-neutral-89: #dfe5e2;
+  --c-neutral-91: #e6e8e7;
+  --c-neutral-92: #e9edeb;
+  --c-neutral-93: #eceff0;
+  --c-neutral-94: #eef1f0;
+  --c-neutral-95: #f1f2f2;
+  --c-neutral-96: #f5f7f6;
+  --c-neutral-97: #f4faf7;
+  --c-neutral-97-b: #fffaf0;
+  --c-neutral-97-c: #fef3f2;
+  --c-neutral-97-d: #fff1f1;
+  --c-neutral-98: #fcfbf7;
+  --c-neutral-98-b: #f8fafc;
+  --c-neutral-99: #fffdf8;
+  --c-neutral-99-b: #fffafa;
+  /* red */
+  --c-red-33: #8a1c1c;
+  --c-red-39: #9b2c2c;
+  --c-red-40: #a23b2a;
+  --c-red-40-b: #b42318;
+  --c-red-95: #fde9e9;
+  --c-red-96: #fdecec;
+  /* amber */
+  --c-amber-11: #231b13;
+  --c-amber-18: #5c4100;
+  --c-amber-21: #6b4a00;
+  --c-amber-22: #6b3d06;
+  --c-amber-24: #7a5200;
+  --c-amber-29: #7a3418;
+  --c-amber-29-b: #8a4b08;
+  --c-amber-29-c: #7a461a;
+  --c-amber-30: #9a5a00;
+  --c-amber-31: #8a5a13;
+  --c-amber-33: #8a4f1d;
+  --c-amber-34: #9a4f13;
+  --c-amber-35: #8f5321;
+  --c-amber-37: #9f4f1d;
+  --c-amber-37-b: #7c6241;
+  --c-amber-39: #9f5f28;
+  --c-amber-40: #9d642d;
+  --c-amber-41: #a7652b;
+  --c-amber-55: #c48a54;
+  --c-amber-57: #d3a84f;
+  --c-amber-59: #d3985c;
+  --c-amber-62: #e3a45a;
+  --c-amber-63: #d6a16b;
+  --c-amber-63-b: #d8a36b;
+  --c-amber-68: #e2b078;
+  --c-amber-72: #e3c98a;
+  --c-amber-77: #f0d49b;
+  --c-amber-79: #f1d4a4;
+  --c-amber-87: #e7dfd3;
+  --c-amber-88: #e7e2d8;
+  --c-amber-90: #fbefd2;
+  --c-amber-92: #f6eadf;
+  --c-amber-92-b: #fff1d6;
+  --c-amber-92-c: #fff3d8;
+  --c-amber-93: #f3efe8;
+  --c-amber-94: #fff0df;
+  --c-amber-95: #f4f2ee;
+  --c-amber-95-b: #fff4e5;
+  --c-amber-95-c: #f6f3ee;
+  --c-amber-95-d: #fff7e6;
+  --c-amber-95-e: #fff6e8;
+  --c-amber-96: #fff8eb;
+  /* gold */
+  --c-gold-27: #6b5a1f;
+  --c-gold-90: #f7efd6;
+  --c-gold-94: #f2f1ed;
+  /* green */
+  --c-green-11: #102822;
+  --c-green-14: #1d2b28;
+  --c-green-18: #17463a;
+  --c-green-21: #0f5c4d;
+  --c-green-23: #0f6841;
+  --c-green-24: #1d5b3c;
+  --c-green-26: #0b7a46;
+  --c-green-27: #35574b;
+  --c-green-31: #2f6f58;
+  --c-green-44: #4f8f78;
+  --c-green-78: #b9d6ca;
+  --c-green-85: #cfe3dc;
+  --c-green-92: #e3f1ea;
+  --c-green-93: #e8f3ef;
+  --c-green-93-b: #e6f6ee;
+  --c-green-96: #f1f7f4;
+  --c-green-96-b: #f3f8f6;
+  /* blue */
+  --c-blue-21: #12345a;
+  --c-blue-23: #14375f;
+  --c-blue-28: #174a77;
+  --c-blue-32: #155e8f;
+  --c-blue-39: #526074;
+  --c-blue-94: #e9f0f6;
+  --c-blue-94-b: #e6f2fb;
+  --c-blue-95: #eef1f5;
+  /* purple */
+  --c-purple-33: #5a3278;
+  --c-purple-38: #6d3a8a;
+  --c-purple-94: #f1e8f8;
+  /* channels for translucent colours */
+  --c-amber-11-rgb: 35 27 19;
+  --c-amber-37-b-rgb: 124 98 65;
+  --c-amber-55-rgb: 196 138 84;
+  --c-amber-63-b-rgb: 216 163 107;
+  --c-amber-87-rgb: 231 223 211;
+  --c-blue-28-rgb: 23 74 119;
+  --c-copper-rgb: 184 115 51;
+  --c-green-11-rgb: 16 40 34;
+  --c-green-23-rgb: 15 104 65;
+  --c-ink-rgb: 16 36 63;
+  --c-navy-deep-rgb: 6 24 45;
+  --c-navy-rgb: 11 31 58;
+  --c-neutral-0-rgb: 0 0 0;
+  --c-off-white-rgb: 248 247 243;
+  --c-paper-rgb: 251 250 247;
+  --c-purple-33-rgb: 90 50 120;
+  --c-red-39-rgb: 155 44 44;
+  --c-red-40-b-rgb: 180 35 24;
+  --c-white-rgb: 255 255 255;
+
+  /* semantic colours */
+  --color-text: var(--c-ink);
+  --color-text-muted: var(--c-slate);
+  --color-heading: var(--c-navy);
+  --color-surface: var(--c-white);
+  --color-surface-muted: var(--c-paper);
+  --color-canvas: var(--c-off-white);
+  --color-border: rgb(var(--c-navy-rgb) / 0.1);
+  --color-border-strong: rgb(var(--c-navy-rgb) / 0.18);
+  --color-brand: var(--c-navy);
+  --color-accent: var(--c-copper);
+  --color-accent-soft: rgb(var(--c-copper-rgb) / 0.12);
+  --color-focus: var(--c-copper);
+
+  /* spacing (4 px scale) */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-7: 32px; --space-8: 40px;
+  /* radius */
+  --radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px; --radius-pill: 999px;
+  /* shadow */
+  --shadow-sm: 0 1px 2px rgb(var(--c-navy-rgb) / 0.06);
+  --shadow-md: 0 8px 24px rgb(var(--c-navy-rgb) / 0.08);
+  /* type */
+  --font-heading: Georgia, 'Times New Roman', serif;
+  --font-arabic: 'Tajawal', 'Noto Sans Arabic', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* breakpoints (reference only; media queries cannot read variables).
+     Allowed: max-width 479/767/1023/1279/1439 px (or .98 below the next step), min-width 480/768/1024/1280/1440 px. */
+  --bp-sm: 480px; --bp-md: 768px; --bp-lg: 1024px; --bp-xl: 1280px; --bp-2xl: 1440px;
+}

@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabaseClient';
 import { resolveCurrentStudentProfile, type StudentPayment } from './studentService';
 import { getSignedFileUrl, PAYMENT_DOCUMENTS_BUCKET } from './storageService';
+import { currentLanguage, formatDate as formatLocalized, localeFor } from '../i18n/format';
 
 type PaymentPackageRow = {
   name?: string | null;
@@ -102,11 +103,12 @@ export async function getStudentPaymentReceiptUrl(payment: StudentPayment) {
 }
 
 function formatMoney(amount: number, currency: string) {
-  return new Intl.NumberFormat('en-US', {
+  return new Intl.NumberFormat(localeFor(currentLanguage()), {
     style: 'currency',
     currency,
     maximumFractionDigits: 2,
-  }).format(amount);
+    numberingSystem: 'latn',
+  } as Intl.NumberFormatOptions).format(amount);
 }
 
 function formatDate(value?: string | null) {
@@ -117,5 +119,5 @@ function formatDate(value?: string | null) {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime())
     ? value
-    : parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    : formatLocalized(parsed, { month: 'short', day: 'numeric', year: 'numeric' });
 }

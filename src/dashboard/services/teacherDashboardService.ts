@@ -7,6 +7,7 @@ import {
 import { getAcademyTodayDate } from './dateUtils';
 import { getStudentDisplayName } from './displayNameUtils';
 import { applyTeacherIdFilter, getCurrentTeacherContext } from './teacherOperationsService';
+import { formatDate } from '../i18n/format';
 
 export type TeacherDashboardClass = {
   id: string;
@@ -252,11 +253,11 @@ function formatTime(value?: string | null) {
     const [hours, minutes] = value.split(':').map(Number);
     const parsed = new Date();
     parsed.setHours(hours, minutes, 0, 0);
-    return parsed.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    return formatDate(parsed, { hour: '2-digit', minute: '2-digit' });
   }
 
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime())
     ? value
-    : parsed.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    : formatDate(parsed, { hour: '2-digit', minute: '2-digit' });
 }

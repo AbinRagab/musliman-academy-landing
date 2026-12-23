@@ -23,12 +23,12 @@
   min-width: 92px;
   height: 38px;
   padding: 0 30px 0 12px;
-  color: #0b1f3a;
+  color: var(--c-navy);
   font: inherit;
   font-size: 13px;
   font-weight: 800;
-  background: #fff;
-  border: 1px solid rgba(11, 31, 58, 0.14);
+  background: var(--c-white);
+  border: 1px solid rgb(var(--c-navy-rgb) / 0.14);
   border-radius: 10px;
   cursor: pointer;
 }
@@ -42,7 +42,7 @@
 }
 
 .dashboard-language-select--topbar select {
-  background-color: #f8fafc;
+  background-color: var(--c-neutral-98-b);
 }
 
 .dashboard-language-root[dir='rtl'] {
@@ -54,30 +54,35 @@
 .dashboard-language-root[dir='rtl'] .dashboard-login-screen,
 .dashboard-language-root[dir='rtl'] .dashboard-notification-dropdown,
 .dashboard-language-root[dir='rtl'] .topbar-account-dropdown {
-  text-align: right;
-}
-
-.dashboard-language-root[dir='rtl'] .dashboard-topbar__actions {
-  margin-right: auto;
-  margin-left: 0;
+  text-align: start;
 }
 
 .dashboard-language-root[dir='rtl'] input,
 .dashboard-language-root[dir='rtl'] textarea,
 .dashboard-language-root[dir='rtl'] select {
-  text-align: right;
+  text-align: start;
 }
 
 .dashboard-language-root[dir='rtl'] input[type='email'],
 .dashboard-language-root[dir='rtl'] input[type='tel'],
 .dashboard-language-root[dir='rtl'] input[name='whatsapp'] {
   direction: ltr;
-  text-align: right;
+  /* Latin contact values read left-to-right but sit at the reading-start edge (the right) in Arabic. */
+  text-align: end;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .dashboard-language-select--topbar select {
     min-width: 76px;
     max-width: 88px;
   }
+}
+
+/* Directional motion that logical properties cannot express: mirror it in right-to-left layouts. */
+.dashboard-language-root[dir='rtl'] .availability-switch input:checked + span::after {
+  transform: translateX(-18px);
+}
+
+.dashboard-language-root[dir='rtl'] .dashboard-icon--directional {
+  transform: scaleX(-1);
 }

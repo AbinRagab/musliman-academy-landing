@@ -15,6 +15,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:dashboard-i18n": "node scripts/check-dashboard-i18n.mjs",
+    "check:dashboard-css": "node scripts/check-dashboard-css.mjs",
+    "screens:capture": "node scripts/capture-dashboard-screens.mjs",
+    "screens:compare": "node scripts/compare-dashboard-screens.mjs",
     "check:migration-plan": "node scripts/replay-migrations.mjs --check",
     "test:migration-replay": "node scripts/replay-migrations.mjs",
     "test": "vitest run",
@@ -26,6 +29,8 @@
     "test:timetable-browser": "node scripts/test-timetable-browser.mjs",
     "test:teacher-onboarding-browser": "node scripts/test-teacher-onboarding-browser.mjs",
     "test:account-access-browser": "node scripts/test-account-access-browser.mjs",
+    "test:navigation-browser": "node scripts/test-navigation-browser.mjs",
+    "test:accessibility-browser": "node scripts/test-accessibility-browser.mjs",
     "email:capture": "node scripts/local-email-capture.mjs"
   },
   "dependencies": {
@@ -52,6 +57,7 @@
     "@types/node": "22.12.0",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
+    "axe-core": "^4.14.1",
     "eslint": "9.17.0",
     "eslint-plugin-react-hooks": "5.1.0",
     "eslint-plugin-react-refresh": "0.4.16",

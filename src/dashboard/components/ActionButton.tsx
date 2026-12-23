@@ -1,24 +1,12 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import Button, { type ButtonVariant } from './ui/Button';
 
 type ActionButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   children: ReactNode;
-  variant?: 'primary' | 'secondary' | 'copper' | 'danger' | 'ghost';
+  variant?: ButtonVariant;
 };
 
-export default function ActionButton({
-  children,
-  className = '',
-  variant = 'primary',
-  type = 'button',
-  ...props
-}: ActionButtonProps) {
-  const { t } = useDashboardLanguage();
-  const content = typeof children === 'string' ? t(children) : children;
-
-  return (
-    <button className={`dashboard-action dashboard-action--${variant} ${className}`.trim()} type={type} {...props}>
-      {content}
-    </button>
-  );
+/** Kept for existing call sites; new code uses ui/Button directly. */
+export default function ActionButton({ children, variant = 'primary', ...props }: ActionButtonProps) {
+  return <Button variant={variant} {...props}>{children}</Button>;
 }
