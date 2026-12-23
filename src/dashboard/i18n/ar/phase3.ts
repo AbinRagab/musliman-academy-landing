@@ -50,6 +50,10 @@ const phase3: Record<string, string> = {
   '{{count}} sessions cannot be priced until the academy chooses a pay policy': 'لا يمكن تسعير {{count}} حصة حتى تختار الأكاديمية سياسة الأجور',
   'Open lead': 'فتح العميل المحتمل',
   blocked: 'محظور',
+  'Loading…': 'جارٍ التحميل…',
+  'Load more': 'تحميل المزيد',
+  '{{count}} tasks': '{{count}} مهمة',
+  "Couldn't load more.": 'تعذّر تحميل المزيد.',
 };
 
 export default phase3;

@@ -7,6 +7,7 @@
 //     de-duplication, grouped issues with every action (Retry), priority order, collapsed groups,
 //     list-limit notes, "Show all", English and Arabic.
 //  C. Section error state with Retry.   D. Not-found page heading.   E. Phone width.
+//  F. Phase 3B: exact enrollment total and "Load more" (needs migration 20261223100000 on the local DB).
 //
 // Usage: DASHBOARD_URL=http://127.0.0.1:<port> node scripts/test-today-browser.mjs
 import { chromium } from 'playwright-core';
@@ -235,6 +236,83 @@ for (const language of ['en', 'ar']) {
     .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && el.tagName !== 'A' && (r.height < 43.5 || r.width < 43.5); })
     .map((el) => el.textContent.trim().slice(0, 30)));
   check(`${language} 390: buttons are at least 44px`, small.length === 0, small);
+  await context.close();
+}
+
+// ---------------------------------------------------------------------------
+console.log('F. Enrollment list: exact total and Load more');
+{
+  // Real local data: the overview now returns the exact total next to the first 100 rows.
+  let body = null;
+  const { context } = await open('ops.admin@demo.test', A, { setup: (p) => p.on('response', async (r) => {
+    if (r.url().includes('/rpc/academy_ops_overview') && r.ok()) body = await r.json().catch(() => null);
+  }) });
+  const rows = body?.enrollment_incomplete;
+  check('real overview returns an exact enrollment_incomplete_total with at most 100 rows',
+    Array.isArray(rows) && typeof body.enrollment_incomplete_total === 'number' && rows.length <= 100 && body.enrollment_incomplete_total >= rows.length,
+    body && { rows: rows?.length, total: body.enrollment_incomplete_total });
+  await context.close();
+}
+for (const language of ['en', 'ar']) {
+  const first = Array.from({ length: 100 }, (_, i) => ({ student_id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, student_name: `Setup Student ${i}`, missing: ['teacher'] }));
+  const rest = Array.from({ length: 57 }, (_, i) => ({ student_id: `00000000-0000-4000-8000-${String(100 + i).padStart(12, '0')}`, student_name: `Setup Student ${100 + i}`, missing: ['schedule'] }));
+  let asked = null;
+  let failMore = false;
+  const { context, page } = await open('ops.admin@demo.test', A, { language, setup: async (p) => {
+    await p.route('**/rest/v1/rpc/academy_ops_overview*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enrollment_incomplete: first, enrollment_incomplete_total: 157 }) }));
+    await p.route('**/rest/v1/rpc/academy_enrollment_incomplete*', (route) => {
+      asked = JSON.parse(route.request().postData() || '{}');
+      if (failMore) return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: 'not found' }) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ total: 157, limit: 100, offset: 100, rows: rest }) });
+    });
+  } });
+  const ar = language === 'ar';
+  const notes = (await snapshot(page)).notes;
+  check(`${language}: the note shows the exact total (100 of 157)`, notes.length === 1 && notes[0].includes('100') && notes[0].includes('157'), notes);
+  const more = page.locator('.today-notes button.today-more');
+  check(`${language}: the note offers Load more`, (await more.innerText()).trim() === (ar ? 'تحميل المزيد' : 'Load more'));
+
+  failMore = true;
+  await more.click();
+  await page.locator('.today-notes [role="alert"]').waitFor();
+  check(`${language}: a failed load says so and keeps the 100 rows`, (await page.locator('.today-notes [role="alert"]').innerText()).trim() === (ar ? 'تعذّر تحميل المزيد.' : "Couldn't load more.")
+    && (await snapshot(page)).notes[0].includes('157'));
+
+  failMore = false;
+  await more.click();
+  await page.locator('.today-notes').waitFor({ state: 'detached' });
+  check(`${language}: Load more asks for the next page (offset 100, 100 rows)`, asked && asked.p_offset === 100 && asked.p_limit === 100, asked);
+  const toggle = page.locator('.today-group .today-more');
+  check(`${language}: all 157 students are listed after loading`, (await toggle.innerText()).includes('157'), await toggle.innerText());
+  await toggle.click();
+  const ids = await page.locator('[data-task]').evaluateAll((els) => els.map((el) => el.getAttribute('data-task')));
+  check(`${language}: each student appears once`, ids.length === 157 && new Set(ids).size === 157, ids.length);
+  await context.close();
+}
+
+// ---------------------------------------------------------------------------
+console.log('G. No task in two sections; every count is labelled');
+for (const [user, language] of [['ops.admin@demo.test', 'en'], ['ops.admin@demo.test', 'ar'], ['sara.admissions@demo.test', 'en'], ['fatima.finance@demo.test', 'en'], ['omar.manager@demo.test', 'en']]) {
+  const { context, page } = await open(user, `${A}/operations`, { language });
+  const cards = await page.locator('.today-group').evaluateAll((els) => els.map((card) => ({
+    priority: card.classList.contains('today-group--priority'),
+    badge: card.querySelector(':scope > .dashboard-card__header > .dashboard-status')?.textContent.trim(),
+    more: card.querySelector('.today-more')?.textContent.trim() ?? null,
+    ids: [...card.querySelectorAll('[data-task]')].map((el) => el.getAttribute('data-task')),
+    grouped: [...card.querySelectorAll('[data-task]')].every((el) => el.querySelector('.today-task__group')),
+    ungrouped: [...card.querySelectorAll('[data-task]')].every((el) => !el.querySelector('.today-task__group')),
+  })));
+  const label = `${user.split('@')[0]} ${language}`;
+  const all = cards.flatMap((card) => card.ids);
+  check(`${label}: no task appears in two sections`, all.length === new Set(all).size, all.length);
+  const word = language === 'ar' ? /^(مهمة واحدة|مهمتان|\d+ (مهام|مهمة))$/ : /^\d+ tasks?$/;
+  const counts = cards.map((card) => {
+    const n = card.badge?.match(/\d+/) ? Number(card.badge.match(/\d+/)[0]) : (/واحدة/.test(card.badge) ? 1 : /مهمتان/.test(card.badge) ? 2 : NaN);
+    const shown = card.more && /\d/.test(card.more) ? Number(card.more.match(/\d+/)[0]) : card.ids.length;
+    return { badge: card.badge, ok: word.test(card.badge || '') && n === shown };
+  });
+  check(`${label}: each section count says what it counts and matches its tasks`, counts.every((c) => c.ok), counts);
+  check(`${label}: urgent tasks name their group; group tasks do not`, cards.every((card) => (card.priority ? card.grouped : card.ungrouped)));
   await context.close();
 }
 

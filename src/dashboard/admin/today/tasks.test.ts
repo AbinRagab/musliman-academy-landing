@@ -118,12 +118,35 @@ describe('Today task model', () => {
   it('notes lists cut by their row limit, with exact totals when known', () => {
     const leads = Array.from({ length: 25 }, (_, i) => ({ lead_id: `l${i}`, full_name: `L${i}`, created_at: inHours(-i) }));
     const withTotal = buildTodayModel({ ...emptyAdmin, new_leads: leads }, { new_leads: 40 }, NOW);
-    expect(withTotal.notes).toEqual([{ group: 'admissions', label: 'New leads', shown: 25, total: 40, href: '/dashboard/admin/leads' }]);
+    expect(withTotal.notes).toEqual([{ key: 'new_leads', group: 'admissions', label: 'New leads', shown: 25, total: 40, href: '/dashboard/admin/leads' }]);
     const exact = buildTodayModel({ ...emptyAdmin, new_leads: leads }, { new_leads: 25 }, NOW);
     expect(exact.notes).toEqual([]);
     const setup = Array.from({ length: 100 }, (_, i) => ({ student_id: `s${i}`, student_name: `S${i}`, missing: ['teacher'] }));
     const capped = buildTodayModel({ ...emptyAdmin, enrollment_incomplete: setup }, {}, NOW);
     expect(capped.notes[0]).toMatchObject({ label: 'Enrollment setup still incomplete', shown: 100, total: null });
+  });
+
+  it('uses the exact enrollment total from the overview (Phase 3B), and drops the note when all rows are loaded', () => {
+    const setup = Array.from({ length: 100 }, (_, i) => ({ student_id: `s${i}`, student_name: `S${i}`, missing: ['teacher'] }));
+    const exact = buildTodayModel({ ...emptyAdmin, enrollment_incomplete: setup, enrollment_incomplete_total: 157 }, {}, NOW);
+    expect(exact.notes).toEqual([{ key: 'enrollment_incomplete', group: 'students', label: 'Enrollment setup still incomplete', shown: 100, total: 157, href: '/dashboard/admin/students' }]);
+    const more = Array.from({ length: 57 }, (_, i) => ({ student_id: `t${i}`, student_name: `T${i}`, missing: ['teacher'] }));
+    const all = buildTodayModel({ ...emptyAdmin, enrollment_incomplete: [...setup, ...more], enrollment_incomplete_total: 157 }, {}, NOW);
+    expect(all.notes).toEqual([]);
+    expect(all.groups.find((group) => group.id === 'students')?.tasks).toHaveLength(157);
+  });
+
+  it('never lists a task both under urgent/overdue and in its group; counts add up to the total', () => {
+    const rows = Array.from({ length: 8 }, (_, i) => ({ payment_id: `p${i}`, student_id: `s${i}`, student_name: `S${i}`, amount: 10, currency: 'EGP',
+      due_date: new Date(NOW + (i % 2 ? -3 : 3) * 86400000).toISOString().slice(0, 10), status: i % 2 ? 'overdue' : 'pending' }));
+    const model = buildTodayModel({ ...emptyAdmin, payments_due: rows, enrollment_incomplete: [{ student_id: 's0', student_name: 'S0', missing: ['teacher'] }] }, {}, NOW);
+    const priorityIds = model.priority.map((task) => task.id);
+    const groupIds = model.groups.flatMap((group) => group.tasks.map((task) => task.id));
+    expect(priorityIds.length).toBeGreaterThan(0);
+    expect(groupIds.length).toBeGreaterThan(0);
+    expect(priorityIds.filter((id) => groupIds.includes(id))).toEqual([]);
+    expect(new Set([...priorityIds, ...groupIds]).size).toBe(model.total);
+    expect(priorityIds.length + groupIds.length).toBe(model.total);
   });
 
   it('links only to pages the role may open', () => {

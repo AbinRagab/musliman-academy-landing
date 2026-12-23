@@ -17,7 +17,7 @@ import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
 import { formatDate } from '../../i18n/format';
 import { TODAY_KPIS } from '../../kpi/definitions';
 import { useDashboardKpis } from '../../kpi/useDashboardKpis';
-import { academyOpsOverview, retryAcademyNotification, toAcademyError } from '../../services/academyOpsService';
+import { academyEnrollmentIncomplete, academyOpsOverview, retryAcademyNotification, toAcademyError } from '../../services/academyOpsService';
 import { fetchAdminRecentActivity, fetchAdminTodayClasses, type AdminDashboardClass } from '../../services/adminDashboardService';
 import { formatMoney, minutesToHours } from '../../services/sessionTime';
 import EmailBacklogReview from '../EmailBacklogReview';
@@ -95,7 +95,7 @@ function IssueLine({ issue, task, role, onRetry }: { issue: Issue; task: Task; r
   );
 }
 
-function TaskItem({ task, role, onRetry }: { task: Task; role: AuthRole | null; onRetry: (eventId: string) => void }) {
+function TaskItem({ task, role, onRetry, showGroup }: { task: Task; role: AuthRole | null; onRetry: (eventId: string) => void; showGroup?: boolean }) {
   const { t } = useDashboardLanguage();
   const badge = URGENCY_BADGE[task.urgency];
   const title = t(task.title || 'Unnamed');
@@ -105,6 +105,7 @@ function TaskItem({ task, role, onRetry }: { task: Task; role: AuthRole | null; 
         {canOpen(role, task.href) ? <Link className="today-task__title" to={task.href!}>{title}</Link> : <strong className="today-task__title">{title}</strong>}
         {task.context.map((detail, index) => <span key={index} className="today-task__context"><Detail detail={detail} /></span>)}
         {badge && <StatusBadge label={badge.label} tone={badge.tone} />}
+        {showGroup && <span className="today-task__group">{t(GROUP_LABELS[task.group])}</span>}
       </div>
       <ul className="today-task__issues">
         {task.issues.map((issue) => <IssueLine key={issue.type} issue={issue} task={task} role={role} onRetry={onRetry} />)}
@@ -113,13 +114,13 @@ function TaskItem({ task, role, onRetry }: { task: Task; role: AuthRole | null; 
   );
 }
 
-function TaskList({ tasks, role, onRetry, limit }: { tasks: Task[]; role: AuthRole | null; onRetry: (eventId: string) => void; limit?: number }) {
+function TaskList({ tasks, role, onRetry, limit, showGroup }: { tasks: Task[]; role: AuthRole | null; onRetry: (eventId: string) => void; limit?: number; showGroup?: boolean }) {
   const { t } = useDashboardLanguage();
   const [expanded, setExpanded] = useState(false);
   const shown = limit && !expanded ? tasks.slice(0, limit) : tasks;
   return (
     <>
-      <ul className="today-task-list">{shown.map((task) => <TaskItem key={task.id} task={task} role={role} onRetry={onRetry} />)}</ul>
+      <ul className="today-task-list">{shown.map((task) => <TaskItem key={task.id} task={task} role={role} onRetry={onRetry} showGroup={showGroup} />)}</ul>
       {limit && tasks.length > limit && (
         <button type="button" className="today-more" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
           {expanded ? t('Show fewer') : t('Show all {{count}}', { count: tasks.length })}
@@ -139,6 +140,7 @@ export default function TodayWorkspace() {
   const [activity, setActivity] = useState<ListState<ActivityItem[]>>({ status: 'loading' });
   const [selectedClass, setSelectedClass] = useState<AdminDashboardClass | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [more, setMore] = useState<'idle' | 'loading' | 'error'>('idle');
   const notify = useCallback((message: string, type: ToastMessage['type'] = 'info') => setToast({ type, message }), []);
 
   // Today's sessions and Recent Activity stay with the roles that could open the old Dashboard.
@@ -146,6 +148,7 @@ export default function TodayWorkspace() {
 
   const loadOverview = useCallback(() => {
     setOverview({ status: 'loading' });
+    setMore('idle');
     academyOpsOverview().then((data) => setOverview({ status: 'ready', data })).catch((error) => setOverview({ status: 'error', message: toAcademyError(error).message }));
   }, []);
   const loadToday = useCallback(() => {
@@ -167,6 +170,22 @@ export default function TodayWorkspace() {
     loadOverview();
     reloadKpis();
     if (seesSchedule) { loadToday(); loadActivity(); }
+  }
+
+  // Next page of incomplete enrollments, appended to the overview rows (the model merges them per student).
+  async function loadMoreEnrollment() {
+    if (overview.status !== 'ready') return;
+    const current = (overview.data.enrollment_incomplete as Row[] | undefined) ?? [];
+    setMore('loading');
+    try {
+      const page = await academyEnrollmentIncomplete(100, current.length);
+      const seen = new Set(current.map((row) => row.student_id));
+      const rows = [...current, ...page.rows.filter((row) => !seen.has(row.student_id))];
+      setOverview({ status: 'ready', data: { ...overview.data, enrollment_incomplete: rows, enrollment_incomplete_total: page.total } });
+      setMore('idle');
+    } catch {
+      setMore('error');
+    }
   }
 
   async function retryEmail(eventId: string) {
@@ -252,13 +271,13 @@ export default function TodayWorkspace() {
           )}
 
           {model.priority.length > 0 && (
-            <SectionCard title="Urgent and overdue" className="today-group today-group--priority" action={<StatusBadge label={String(model.priority.length)} tone="danger" />}>
-              <TaskList tasks={model.priority} role={role} onRetry={retryEmail} />
+            <SectionCard title="Urgent and overdue" className="today-group today-group--priority" action={<StatusBadge label={t('{{count}} tasks', { count: model.priority.length })} tone="danger" />}>
+              <TaskList tasks={model.priority} role={role} onRetry={retryEmail} showGroup />
             </SectionCard>
           )}
 
           {model.groups.map((group) => (
-            <SectionCard key={group.id} title={GROUP_LABELS[group.id]} className="today-group" action={<StatusBadge label={String(group.tasks.length)} tone="warning" />}>
+            <SectionCard key={group.id} title={GROUP_LABELS[group.id]} className="today-group" action={<StatusBadge label={t('{{count}} tasks', { count: group.tasks.length })} tone="warning" />}>
               <TaskList tasks={group.tasks} role={role} onRetry={retryEmail} limit={GROUP_PREVIEW} />
             </SectionCard>
           ))}
@@ -277,6 +296,12 @@ export default function TodayWorkspace() {
                   {note.total !== null
                     ? t('{{list}}: showing {{shown}} of {{total}}.', { list: t(note.label), shown: note.shown, total: note.total })
                     : t('{{list}}: showing the first {{shown}}. More may be waiting.', { list: t(note.label), shown: note.shown })}
+                  {note.key === 'enrollment_incomplete' && note.total !== null && note.total > note.shown && (
+                    <> <button type="button" className="today-more" onClick={loadMoreEnrollment} disabled={more === 'loading'}>
+                      {more === 'loading' ? t('Loading…') : t('Load more')}
+                    </button></>
+                  )}
+                  {note.key === 'enrollment_incomplete' && more === 'error' && <> <span role="alert">{t("Couldn't load more.")}</span></>}
                   {canOpen(role, note.href) && <> <Link to={note.href}>{t('Open the full list')}</Link></>}
                 </li>
               ))}

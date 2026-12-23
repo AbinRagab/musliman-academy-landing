@@ -530,6 +530,9 @@ export async function provideStudentAccess(studentId: string, temporaryPassword?
 // ---------------------------------------------------------------------------
 
 export const academyOpsOverview = () => rpc<Record<string, unknown>>('academy_ops_overview');
+/** One page of students whose enrollment setup is incomplete, with the exact total (page size 1..100). */
+export const academyEnrollmentIncomplete = (limit: number, offset: number) =>
+  rpc<{ total: number; limit: number; offset: number; rows: Array<Record<string, unknown>> }>('academy_enrollment_incomplete', { p_limit: limit, p_offset: offset });
 export const teacherOperationalMetrics = (teacherId: string, month: string) =>
   rpc<TeacherMetrics>('teacher_operational_metrics', { p_teacher_id: teacherId, p_month: month });
 export const getTeacherStatement = (teacherId: string, month: string) =>
