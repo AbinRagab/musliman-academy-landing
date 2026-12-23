@@ -24,6 +24,7 @@ import {
 } from '../services/studentService';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { DashboardText } from '../i18n/DashboardLanguageProvider';
+import { formatDate } from '../i18n/format';
 
 type ScheduleData = {
   profile: StudentPortalProfile;
@@ -35,11 +36,11 @@ const dayOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 
 function weekdayFromDate(dateLabel: string) {
   const parsed = new Date(dateLabel);
-  return Number.isNaN(parsed.getTime()) ? 'Scheduled' : parsed.toLocaleDateString('en-US', { weekday: 'long' });
+  return Number.isNaN(parsed.getTime()) ? 'Scheduled' : formatDate(parsed, { weekday: 'long' });
 }
 
 export default function StudentSchedule() {
-  const { t } = useDashboardLanguage();
+  const { t, language } = useDashboardLanguage();
   const [data, setData] = useState<ScheduleData | null>(null);
   const [rescheduleClass, setRescheduleClass] = useState<StudentClassSession | null>(null);
   const [selectedClassForDetails, setSelectedClassForDetails] = useState<StudentClassSession | null>(null);
@@ -49,9 +50,10 @@ export default function StudentSchedule() {
   const [isHomeworkModalOpen, setIsHomeworkModalOpen] = useState(false);
   const [compose, setCompose] = useState<{ to: string; subject: string } | null>(null);
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     fetchStudentClassesData().then(setData);
-  }, []);
+  }, [language]);
 
   const weekly = useMemo(() => {
     const upcoming = data?.upcomingClasses || [];
@@ -179,9 +181,9 @@ export default function StudentSchedule() {
 
       <div className="dashboard-stats-grid">
         <StudentStatCard label="Upcoming Sessions" value={data.upcomingClasses.length} trend="Confirmed schedule" icon="calendar" />
-        <StudentStatCard label="Teacher" value={data.profile.teacher.replace('Ust. ', '').replace('Sh. ', '')} trend={data.profile.program} icon="teacher" />
+        <StudentStatCard label="Teacher" value={data.profile.teacher.replace('Ust. ', '').replace('Sh. ', '')} trend={t(data.profile.program)} icon="teacher" />
         <StudentStatCard label="Timezone" value={data.profile.timezone} trend="Student preference" icon="globe" />
-        <StudentStatCard label="Program" value={data.profile.program} trend={data.profile.level} icon="quran" />
+        <StudentStatCard label="Program" value={t(data.profile.program)} trend={t(data.profile.level)} icon="quran" />
       </div>
 
       <SectionCard title="Weekly Timetable" subtitle="Confirmed upcoming classes by day">

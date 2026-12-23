@@ -49,7 +49,7 @@ export default function GuestJoinPage() {
     <main className="academy-guest">
       <div className="academy-guest__card">
         <div className="academy-guest__brand">
-          <img src="/assets/musliman-logo-dark-bg-transparent.png" alt="Musliman Academy" />
+          <img src="/assets/musliman-logo-dark-bg-transparent.png" alt={t('Musliman Academy')} />
           <DashboardLanguageSelect />
         </div>
         {!session ? <p role="status">{t('Loading your class')}</p> : session.state === 'not_found' ? (

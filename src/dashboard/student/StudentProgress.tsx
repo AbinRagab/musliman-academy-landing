@@ -7,7 +7,7 @@ import StatusBadge from '../components/StatusBadge';
 import { ProgressSkillCard, StudentPageHeader, StudentStatCard } from '../components/student/StudentPortalComponents';
 import { fetchStudentProgressData } from '../services/studentProgressService';
 import { type StudentPortalProfile, type StudentProgressTopic, type StudentSkillRating } from '../services/studentService';
-import { DashboardText } from '../i18n/DashboardLanguageProvider';
+import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 type ProgressData = {
   profile: StudentPortalProfile;
@@ -23,11 +23,13 @@ type ProgressData = {
 };
 
 export default function StudentProgress() {
+  const { t, language } = useDashboardLanguage();
   const [data, setData] = useState<ProgressData | null>(null);
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     fetchStudentProgressData().then(setData);
-  }, []);
+  }, [language]);
 
   if (!data) {
     return (
@@ -47,7 +49,7 @@ export default function StudentProgress() {
       />
 
       <div className="dashboard-stats-grid">
-        <StudentStatCard label="Current Course" value={data.profile.program} trend={data.profile.level} icon="quran" />
+        <StudentStatCard label="Current Course" value={t(data.profile.program)} trend={t(data.profile.level)} icon="quran" />
         <StudentStatCard label="Overall Progress" value={`${data.profile.overallProgress}%`} trend="From evaluations and completed lessons" icon="chart" />
         <StudentStatCard label="Completed Lessons" value={data.profile.completedLessons} trend="Teacher-recorded lessons" icon="book" />
         <StudentStatCard label="Attendance Contribution" value={`${data.attendanceContribution}%`} trend="Present and late records" icon="clipboard" />
@@ -67,17 +69,17 @@ export default function StudentProgress() {
             <article>
               <Icon name="star" size={17} />
               <span><DashboardText>Next focus area</DashboardText></span>
-              <p>{data.recommendations.focusArea}</p>
+              <p>{t(data.recommendations.focusArea)}</p>
             </article>
             <article>
               <Icon name="book" size={17} />
               <span><DashboardText>Revision advice</DashboardText></span>
-              <p>{data.recommendations.revisionAdvice}</p>
+              <p>{t(data.recommendations.revisionAdvice)}</p>
             </article>
             <article>
               <Icon name="document" size={17} />
               <span><DashboardText>Homework advice</DashboardText></span>
-              <p>{data.recommendations.homeworkAdvice}</p>
+              <p>{t(data.recommendations.homeworkAdvice)}</p>
             </article>
           </div>
         </SectionCard>

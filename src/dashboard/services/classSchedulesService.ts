@@ -1,5 +1,7 @@
 import { supabase } from '../../lib/supabaseClient';
 import { getAcademyTodayDate } from './dateUtils';
+import { currentLanguage, formatDate } from '../i18n/format';
+import { translate } from '../i18n/translate';
 
 export const weekDays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 
@@ -57,7 +59,7 @@ export function formatScheduleTime(value?: string | null) {
 
   return Number.isNaN(parsed.getTime())
     ? value
-    : parsed.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    : formatDate(parsed, { hour: '2-digit', minute: '2-digit' });
 }
 
 export function normalizeScheduleTime(value: string) {
@@ -66,6 +68,7 @@ export function normalizeScheduleTime(value: string) {
 }
 
 function getTimePartsForZone(timezone: string) {
+  // machine-format: en-US parts feed time-zone arithmetic, never shown to people.
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: timezone || 'Africa/Cairo',
     weekday: 'long',
@@ -122,7 +125,8 @@ export function getNextClass(scheduleRows: ClassScheduleRow[], timezone = 'Afric
   }
 
   return {
-    label: `${next.row.day_of_week} ${formatScheduleTime(next.row.start_time)}`,
+    // Display label in the dashboard language (weekday name and time).
+    label: `${translate(currentLanguage(), String(next.row.day_of_week))} ${formatScheduleTime(next.row.start_time)}`,
     dayOfWeek: next.row.day_of_week,
     startTime: next.row.start_time,
     timezone: next.row.timezone || timezone,

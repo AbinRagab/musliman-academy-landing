@@ -121,7 +121,7 @@ async function worker() {
         await page.goto(`${base}${screen.path}`);
         await page.locator('.dashboard-main').waitFor();
         // Some lists render their empty state before the data arrives: wait for the real content.
-        if (screen.ready) await page.locator(screen.ready).first().waitFor({ timeout: 15000 });
+        if (screen.ready) await page.locator(screen.ready).first().waitFor({ state: 'attached', timeout: 15000 });
         await settle(page);
         if (screen.step) await screen.step(page);
         await settle(page);

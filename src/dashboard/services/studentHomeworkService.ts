@@ -5,6 +5,7 @@ import {
   type StudentHomeworkItem,
 } from './studentService';
 import { resolveTeacherNamesById } from './teachersService';
+import { formatDate } from '../i18n/format';
 
 export function getHomeworkSummary(homework: StudentHomeworkItem[]) {
   return {
@@ -136,7 +137,7 @@ function buildHomeworkFromAssignment(
 
 function formatSubmissionDate(dateTime: string) {
   const parsed = new Date(dateTime);
-  return Number.isNaN(parsed.getTime()) ? dateTime : parsed.toLocaleDateString('en-US', {
+  return Number.isNaN(parsed.getTime()) ? dateTime : formatDate(parsed, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',

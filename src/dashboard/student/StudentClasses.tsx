@@ -21,7 +21,7 @@ const classTabs = ['Upcoming', 'Completed', 'Missed', 'Cancelled / Rescheduled']
 type ClassTab = (typeof classTabs)[number];
 
 export default function StudentClasses() {
-  const { t } = useDashboardLanguage();
+  const { t, language } = useDashboardLanguage();
   const [classes, setClasses] = useState<StudentClassSession[]>([]);
   const [activeTab, setActiveTab] = useState<ClassTab>('Upcoming');
   const [selectedClassForDetails, setSelectedClassForDetails] = useState<StudentClassSession | null>(null);
@@ -32,9 +32,10 @@ export default function StudentClasses() {
   const [issueClass, setIssueClass] = useState<StudentClassSession | null>(null);
   const [compose, setCompose] = useState<{ to: string; subject: string } | null>(null);
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     fetchStudentClassesData().then((data) => setClasses(data.classes));
-  }, []);
+  }, [language]);
 
   const filteredClasses = useMemo(() => {
     if (activeTab === 'Upcoming') {

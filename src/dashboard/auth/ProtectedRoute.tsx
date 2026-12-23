@@ -5,8 +5,10 @@ import AccessDeniedPage from './pages/AccessDeniedPage';
 import SupabaseSetupPage from './pages/SupabaseSetupPage';
 import { useAuth, type AuthRole } from './AuthProvider';
 import { DashboardText } from '../i18n/DashboardLanguageProvider';
+import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 export default function ProtectedRoute({ allowedRoles, children }: { allowedRoles: AuthRole[]; children: ReactNode }) {
+  const { t } = useDashboardLanguage();
   const { user, profile, role, isReady, isConfigured } = useAuth();
   const location = useLocation();
 
@@ -18,7 +20,7 @@ export default function ProtectedRoute({ allowedRoles, children }: { allowedRole
     return (
       <div className="dashboard-auth-screen">
         <div className="dashboard-auth-card dashboard-auth-card--compact">
-          <img src="/assets/musliman-logo-light-bg-transparent.png" alt="Musliman Academy" />
+          <img src="/assets/musliman-logo-light-bg-transparent.png" alt={t('Musliman Academy')} />
           <h1>
             <DashboardText>Loading dashboard</DashboardText>
           </h1>

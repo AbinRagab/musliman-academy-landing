@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { DashboardText } from '../i18n/DashboardLanguageProvider';
+import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 type DebugState = {
   loading: boolean;
@@ -53,13 +54,14 @@ function valueOf(record: Record<string, unknown> | null, key: string) {
 function DebugLine({ label, value }: { label: string; value: unknown }) {
   return (
     <span>
-      {label}
+      <DashboardText>{label}</DashboardText>
       <strong>{value === null || value === undefined || value === '' ? '-' : String(value)}</strong>
     </span>
   );
 }
 
 export default function TeacherLinkingDebugPanel({ route }: { route: string }) {
+  const { t } = useDashboardLanguage();
   const [debugState, setDebugState] = useState<DebugState>(emptyDebugState);
 
   useEffect(() => {
@@ -188,7 +190,7 @@ export default function TeacherLinkingDebugPanel({ route }: { route: string }) {
   }
 
   return (
-    <section className="teacher-link-debug-panel" aria-label="Teacher linking debug panel">
+    <section className="teacher-link-debug-panel" aria-label={t('Teacher linking debug panel')}>
       <div className="teacher-link-debug-panel__header">
         <div>
           <span className="dashboard-eyebrow"><DashboardText>DEV ONLY</DashboardText></span>

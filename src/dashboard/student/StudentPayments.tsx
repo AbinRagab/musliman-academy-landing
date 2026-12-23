@@ -9,14 +9,16 @@ import { ComposeMessageModal, PaymentSummaryCard, StudentPageHeader, StudentStat
 import { sendStudentMessage } from '../services/studentMessagesService';
 import { fetchStudentPaymentsData, getStudentPaymentReceiptUrl } from '../services/studentPaymentsService';
 import { openExternalLink, type StudentPayment } from '../services/studentService';
-import { DashboardText } from '../i18n/DashboardLanguageProvider';
+import { DashboardText, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 export default function StudentPayments() {
+  const { t, language } = useDashboardLanguage();
   const [payments, setPayments] = useState<StudentPayment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [compose, setCompose] = useState<{ to: string; subject: string } | null>(null);
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     fetchStudentPaymentsData()
       .then((data) => {
@@ -30,15 +32,15 @@ export default function StudentPayments() {
         setError('Unable to load payment records.');
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [language]);
 
   const currentPackage = payments[0];
   const totals = useMemo(() => ({
-    paidAmount: currentPackage?.paidAmount || 'Not provided',
-    dueAmount: currentPackage?.dueAmount || 'Not provided',
-    nextDueDate: currentPackage?.nextDueDate || 'Not scheduled',
+    paidAmount: currentPackage?.paidAmount || t('Not provided'),
+    dueAmount: currentPackage?.dueAmount || t('Not provided'),
+    nextDueDate: currentPackage?.nextDueDate || t('Not scheduled'),
     status: currentPackage?.status || 'pending',
-  }), [currentPackage]);
+  }), [currentPackage, t]);
 
   async function openReceipt(row: StudentPayment) {
     try {

@@ -26,6 +26,7 @@ import {
   type ProfileRow,
 } from '../services/accountsService';
 import { ACCOUNT_REASON_MIN_LENGTH, isMeaningfulAccountReason } from '../services/accountReason';
+import LtrText from '../components/ui/LtrText';
 
 type PermissionRow = {
   permission: string;
@@ -111,11 +112,11 @@ function formatDate(value: string | undefined, locale: string) {
   }).format(new Date(value));
 }
 
-function AccountCell({ primary, secondary }: { primary: string; secondary?: string | null }) {
+function AccountCell({ primary, secondary, ltr }: { primary: string; secondary?: string | null; ltr?: 'primary' | 'secondary' }) {
   return (
     <div className="account-table-cell">
-      <strong>{primary}</strong>
-      {secondary && <span title={secondary}>{secondary}</span>}
+      <strong>{ltr === 'primary' ? <LtrText>{primary}</LtrText> : primary}</strong>
+      {secondary && <span title={secondary}>{ltr === 'secondary' ? <LtrText>{secondary}</LtrText> : secondary}</span>}
     </div>
   );
 }
@@ -250,8 +251,8 @@ export default function AccountsRolesPage() {
   ], [profiles]);
 
   const userColumns: Array<DataTableColumn<ProfileRow>> = [
-    { header: 'User', accessor: (row) => <AccountCell primary={row.full_name} secondary={row.email} /> },
-    { header: 'Contact', accessor: (row) => <AccountCell primary={row.phone || '-'} secondary={t('Created {{date}}', { date: formatDate(row.created_at, language) })} /> },
+    { header: 'User', accessor: (row) => <AccountCell primary={row.full_name} secondary={row.email} ltr="secondary" /> },
+    { header: 'Contact', accessor: (row) => <AccountCell ltr="primary" primary={row.phone || '-'} secondary={t('Created {{date}}', { date: formatDate(row.created_at, language) })} /> },
     { header: 'Role', accessor: (row) => <RoleBadge role={row.role} /> },
     { header: 'Status', accessor: (row) => <StatusBadge label={row.status} tone={getStatusTone(row.status)} /> },
     { header: 'Permissions', accessor: (row) => <span className="account-permission-summary">{t(getPermissionSummary(row.role))}</span> },
@@ -620,8 +621,8 @@ export default function AccountsRolesPage() {
               </button>
             </div>
             <div className="dashboard-profile-details">
-              <span>{t('Email')} <strong>{viewProfile.email}</strong></span>
-              <span>{t('Phone')} <strong>{viewProfile.phone || '-'}</strong></span>
+              <span>{t('Email')} <strong><LtrText>{viewProfile.email}</LtrText></strong></span>
+              <span>{t('Phone')} <strong><LtrText>{viewProfile.phone || '-'}</LtrText></strong></span>
               <span>{t('Role')} <RoleBadge role={viewProfile.role} /></span>
               <span>{t('Status')} <StatusBadge label={viewProfile.status} tone={getStatusTone(viewProfile.status)} /></span>
               <span>{t('Created')} <strong>{formatDate(viewProfile.created_at, language)}</strong></span>

@@ -16,6 +16,7 @@ import {
   type StudentSettings as StudentSettingsData,
 } from '../services/studentService';
 import { DashboardText } from '../i18n/DashboardLanguageProvider';
+import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 function SettingToggle({ label, description, enabled, name, onChange }: { label: string; description: string; enabled: boolean; name: string; onChange: (checked: boolean) => void }) {
   return (
@@ -30,11 +31,13 @@ function SettingToggle({ label, description, enabled, name, onChange }: { label:
 }
 
 export default function StudentSettings() {
+  const { t, language } = useDashboardLanguage();
   const [settings, setSettings] = useState<StudentSettingsData>(emptyStudentSettings);
   const [saved, setSaved] = useState(false);
   const [securityMessage, setSecurityMessage] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     fetchStudentDashboardData().then((data) => {
       setSettings({
@@ -45,7 +48,7 @@ export default function StudentSettings() {
         timezone: data.profile.timezone,
       });
     });
-  }, []);
+  }, [language]);
 
   async function handlePasswordReset() {
     if (!supabase || !settings.email) {
@@ -146,8 +149,8 @@ export default function StudentSettings() {
         <SectionCard title="Privacy & Security">
           <div className="student-security-list">
             <button type="button" onClick={handlePasswordReset}><Icon name="lock" size={17} /><span><DashboardText>Change password</DashboardText></span><Icon name="chevronRight" size={16} /></button>
-            <button type="button" disabled title="This feature requires database setup."><Icon name="laptop" size={17} /><span><DashboardText>Active sessions require setup</DashboardText></span><Icon name="chevronRight" size={16} /></button>
-            <button type="button" disabled title="This feature requires database setup."><Icon name="shieldCheck" size={17} /><span><DashboardText>Two-factor authentication requires setup</DashboardText></span><Icon name="chevronRight" size={16} /></button>
+            <button type="button" disabled title={t('This feature requires database setup.')}><Icon name="laptop" size={17} /><span><DashboardText>Active sessions require setup</DashboardText></span><Icon name="chevronRight" size={16} /></button>
+            <button type="button" disabled title={t('This feature requires database setup.')}><Icon name="shieldCheck" size={17} /><span><DashboardText>Two-factor authentication requires setup</DashboardText></span><Icon name="chevronRight" size={16} /></button>
           </div>
         </SectionCard>
 
