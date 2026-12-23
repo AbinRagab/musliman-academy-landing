@@ -18,6 +18,7 @@ import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { ProgramName } from '../i18n/CatalogText';
 import { DASHBOARD_KPIS, OPERATIONS_KPIS, cappedListNote } from '../kpi/definitions';
 import { useDashboardKpis } from '../kpi/useDashboardKpis';
+import { formatDate } from '../i18n/format';
 
 type Row = Record<string, any>;
 
@@ -108,7 +109,7 @@ export default function OperationsPage() {
           <List title="Trials awaiting teacher feedback" rows={data.awaiting_feedback} empty="All trial reports are in."
             render={(row) => <>{sessionLink(row.class_id, row.learner)} · {row.teacher} · {row.outcome_recorded ? '' : <StatusBadge label="outcome missing" tone="warning" />}</>} />
           <List title="Families awaiting a decision" rows={data.awaiting_decision} empty="No pending decisions."
-            render={(row) => <><Link to={`/dashboard/admin/leads?lead=${row.lead_id}`}>{row.learner}</Link> · {t('Teacher recommendation')}: {t(String(row.recommendation || 'not submitted yet').replace(/_/g, ' '))}{row.follow_up_at ? ` · ${t('Follow up')} ${new Date(row.follow_up_at).toLocaleDateString()}` : ''}{row.owner ? ` · ${row.owner}` : ''}</>} />
+            render={(row) => <><Link to={`/dashboard/admin/leads?lead=${row.lead_id}`}>{row.learner}</Link> · {t('Teacher recommendation')}: {t(String(row.recommendation || 'not submitted yet').replace(/_/g, ' '))}{row.follow_up_at ? ` · ${t('Follow up')} ${formatDate(row.follow_up_at)}` : ''}{row.owner ? ` · ${row.owner}` : ''}</>} />
           <List title="No-shows to rebook" rows={data.no_shows_to_rebook} empty="No no-shows waiting."
             render={(row) => <><Link to={`/dashboard/admin/leads?lead=${row.lead_id}`}>{row.learner}</Link> · {row.trial_date}</>} />
         </div>

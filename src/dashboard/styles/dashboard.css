@@ -11,6 +11,7 @@
   --dashboard-midnight: var(--c-navy);
   --dashboard-midnight-deep: var(--c-navy-deep);
   --dashboard-copper: var(--c-copper);
+  --dashboard-copper-text: var(--c-copper-text);
   --dashboard-copper-soft: rgb(var(--c-copper-rgb) / 0.16);
   --dashboard-off-white: var(--c-off-white);
   --dashboard-white: var(--c-white);
@@ -331,7 +332,7 @@
 }
 
 .dashboard-signout-button {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   background: rgb(var(--c-copper-rgb) / 0.08);
   border-color: rgb(var(--c-copper-rgb) / 0.18);
 }
@@ -357,7 +358,7 @@
 .dashboard-eyebrow {
   display: inline-flex;
   margin-bottom: 8px;
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   font-size: 0.78rem;
   font-weight: 800;
   text-transform: uppercase;
@@ -422,7 +423,7 @@
 
 .dashboard-action--copper {
   color: var(--dashboard-white);
-  background: linear-gradient(135deg, var(--dashboard-copper), var(--c-amber-40));
+  background: linear-gradient(135deg, var(--dashboard-copper-text), var(--c-amber-40));
   border-color: rgb(var(--c-copper-rgb) / 0.4);
   box-shadow: 0 10px 24px rgb(var(--c-copper-rgb) / 0.18);
 }
@@ -437,7 +438,7 @@
 .dashboard-action--ghost {
   min-height: 34px;
   padding: 7px 10px;
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   background: rgb(var(--c-copper-rgb) / 0.08);
   border-color: rgb(var(--c-copper-rgb) / 0.16);
   box-shadow: none;
@@ -472,7 +473,7 @@
   place-items: center;
   width: 46px;
   height: 46px;
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   background: var(--dashboard-copper-soft);
   border-radius: 8px;
 }
@@ -495,7 +496,7 @@
 .dashboard-stat small {
   display: block;
   margin-top: 9px;
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   font-weight: 700;
 }
 
@@ -528,7 +529,7 @@
 .dashboard-stat__retry {
   min-height: 32px;
   padding: 2px 10px;
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   font: inherit;
   background: transparent;
   border: 1px solid currentColor;
@@ -806,7 +807,7 @@
 }
 
 .lead-card__meta svg {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
 }
 
 .lead-card__actions,
@@ -1673,7 +1674,7 @@
 }
 
 .dashboard-progress__top strong {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
 }
 
 .dashboard-progress__track {
@@ -1724,7 +1725,7 @@
 }
 
 .dashboard-quick-links svg {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
 }
 
 .dashboard-attendance-list {
@@ -1767,7 +1768,7 @@
 }
 
 .dashboard-stars .is-filled {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   fill: currentColor;
 }
 
@@ -2172,7 +2173,7 @@
 }
 
 .dashboard-schedule-card__time {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   font-weight: 900;
 }
 
@@ -2206,7 +2207,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
 }
 
 .dashboard-evaluation-card h3 {
@@ -2256,7 +2257,7 @@
   width: 58px;
   height: 58px;
   margin-bottom: 12px;
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   background: var(--dashboard-copper-soft);
   border-radius: 50%;
 }
@@ -2349,7 +2350,7 @@
   display: inline-flex;
   margin-top: 16px;
   padding: 0;
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   font: inherit;
   font-weight: 800;
   background: transparent;
@@ -2408,7 +2409,7 @@
 }
 
 .dashboard-toast--info svg {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
 }
 
 .dashboard-toast span {
@@ -3281,7 +3282,7 @@
 }
 
 .dashboard-action-menu-trigger:hover {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   border-color: rgb(var(--c-copper-rgb) / 0.28);
 }
 
@@ -3936,7 +3937,7 @@
 
 .dashboard-login-welcome h1 {
   margin: 0;
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   font-family: Georgia, 'Times New Roman', serif;
   font-size: clamp(2.45rem, 4vw, 3rem);
   line-height: 1;
@@ -4096,7 +4097,7 @@
 }
 
 .dashboard-login-input:focus-within {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   border-color: rgb(var(--c-copper-rgb) / 0.48);
   box-shadow: 0 0 0 4px rgb(var(--c-copper-rgb) / 0.12);
 }
@@ -4127,7 +4128,7 @@
 }
 
 .dashboard-login-input button:hover {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   background: rgb(var(--c-copper-rgb) / 0.08);
 }
 
@@ -4213,7 +4214,7 @@
 
 .dashboard-login-admin-note button {
   padding: 0;
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   font: inherit;
   font-weight: 850;
   background: transparent;
@@ -4236,7 +4237,7 @@
 }
 
 .dashboard-login-security svg {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
 }
 
 @media (max-width: 1023px) {
@@ -4798,6 +4799,7 @@
   --dashboard-midnight: var(--c-navy);
   --dashboard-midnight-deep: var(--c-navy-deeper);
   --dashboard-copper: var(--c-copper);
+  --dashboard-copper-text: var(--c-copper-text);
   --dashboard-off-white: var(--c-off-white);
   --dashboard-white: var(--c-white);
   --dashboard-ink: var(--c-ink);
@@ -5645,7 +5647,7 @@
 }
 
 .student-message-detail__header span {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   font-size: 0.75rem;
   font-weight: 900;
   text-transform: uppercase;
@@ -5748,7 +5750,7 @@
 }
 
 .student-security-list svg {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
 }
 
 @media (max-width: 1279px) {
@@ -5912,7 +5914,7 @@
 }
 
 .student-record-fields em {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   font-style: normal;
   font-size: 0.7rem;
 }
@@ -6119,7 +6121,7 @@
 .student-timetable-preview strong {
   display: block;
   margin: 5px 0;
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   font-size: 1.05rem;
 }
 
@@ -6167,7 +6169,7 @@
 }
 
 .student-week-grid strong {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
 }
 
 .student-week-grid span,
@@ -6306,7 +6308,7 @@
 }
 
 .student-recommendation-list svg {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   grid-row: span 2;
 }
 
@@ -6388,7 +6390,7 @@
 }
 
 .dashboard-notification-dropdown__header button {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   font: inherit;
   font-size: 0.78rem;
   font-weight: 800;
@@ -6632,7 +6634,7 @@
 }
 
 .topbar-account-dropdown .topbar-account-dropdown__signout:hover {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   background: rgb(var(--c-copper-rgb) / 0.09);
 }
 
@@ -6712,7 +6714,7 @@
 }
 
 .dashboard-action-menu-item:hover {
-  color: var(--c-copper);
+  color: var(--dashboard-copper-text);
   background: var(--c-off-white);
 }
 
@@ -6834,7 +6836,7 @@ body,
 }
 
 .student-checklist svg {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
 }
 
 .student-empty-state {
@@ -6845,7 +6847,7 @@ body,
 }
 
 .student-empty-state svg {
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
 }
 
 .student-empty-state h3 {
@@ -6988,7 +6990,7 @@ body,
 
 .teacher-checklist svg {
   flex: 0 0 auto;
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
 }
 
 .teacher-form-grid {
@@ -7689,7 +7691,7 @@ body,
 .dashboard-eyebrow,
 .dashboard-page-header .dashboard-eyebrow {
   margin-bottom: 7px;
-  color: var(--dashboard-copper);
+  color: var(--dashboard-copper-text);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -7928,7 +7930,7 @@ body,
 }
 
 .dashboard-table th {
-  color: rgb(var(--c-navy-rgb) / 0.62);
+  color: var(--dashboard-muted);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -8260,7 +8262,7 @@ body,
 
   .dashboard-mobile-record-card__subtitle > span {
     flex: 0 0 auto;
-    color: rgb(var(--c-navy-rgb) / 0.58);
+    color: var(--dashboard-muted);
     font-size: 11px;
     font-weight: 800;
     letter-spacing: 0.04em;
@@ -8287,7 +8289,7 @@ body,
   }
 
   .dashboard-mobile-record-card__fields dt {
-    color: rgb(var(--c-navy-rgb) / 0.58);
+    color: var(--dashboard-muted);
     font-size: 11px;
     font-weight: 800;
     letter-spacing: 0.04em;
@@ -9004,7 +9006,7 @@ body,
 }
 
 .teacher-link-debug-panel__header > strong {
-  color: var(--c-copper);
+  color: var(--dashboard-copper-text);
   font-size: 12px;
 }
 

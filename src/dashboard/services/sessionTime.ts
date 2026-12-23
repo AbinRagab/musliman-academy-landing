@@ -1,3 +1,5 @@
+import { currentLanguage, localeFor } from '../i18n/format';
+
 // Time-zone aware formatting for academy sessions. Every session is stored as a
 // UTC instant (starts_at) plus the IANA zone it was booked in; screens show it
 // in the session zone and, when different, in the viewer's own zone, always
@@ -104,7 +106,9 @@ export function shiftMonth(month: string, delta: number) {
 export function minutesToHours(minutes: number) {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+  // Short units in the dashboard language: "1 h 30 min" / "1 س 30 د" (Latin digits in both).
+  const [h, m] = currentLanguage() === 'ar' ? ['س', 'د'] : ['h', 'min'];
+  return rest ? `${hours} ${h} ${rest} ${m}` : `${hours} ${h}`;
 }
 
 // Money comes from the database as exact decimals; display only, never compute.
@@ -112,7 +116,8 @@ export function formatMoney(amount: number | string | null | undefined, currency
   if (amount === null || amount === undefined || amount === '' || !currency) return '—';
   const value = typeof amount === 'string' ? Number(amount) : amount;
   try {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency, minimumFractionDigits: 2 }).format(value);
+    // Language-aware, always Latin digits (Phase 2 decision): "$120.00" in English, "‏120.00 US$" in Arabic.
+    return new Intl.NumberFormat(localeFor(currentLanguage()), { style: 'currency', currency, minimumFractionDigits: 2, numberingSystem: 'latn' } as Intl.NumberFormatOptions).format(value);
   } catch {
     return `${currency} ${value.toFixed(2)}`;
   }

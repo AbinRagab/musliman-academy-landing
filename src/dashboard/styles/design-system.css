@@ -161,3 +161,25 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Search: the field has no border of its own, so its box shows the focus ring. */
+.dashboard-topbar-search:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Touch targets (Phase 2 R2): every control is at least 44 x 44 px below the desktop layout. */
+@media (max-width: 1023.98px) {
+  .dashboard-language-root :is(main, [role='dialog'], .dashboard-topbar) :is(button, select, input:not([type='checkbox']):not([type='radio']):not([type='hidden']), .dashboard-action) {
+    min-height: 44px;
+  }
+
+  .dashboard-area-tabs__link,
+  .dashboard-menu-toggle,
+  .topbar-notification-button,
+  .dashboard-icon-button,
+  .dashboard-action-menu__trigger {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

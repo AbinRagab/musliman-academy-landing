@@ -10,31 +10,16 @@
 // Start the dev server with VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY set to the same local stack.
 import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
 import { chromium } from 'playwright-core';
 import { addDays, localClients, must, seedTimetableFixtures, signIn } from './timetable-local-fixtures.mjs';
+import { arabicDictionary } from './dashboard-arabic.mjs';
 
 const base = process.env.DASHBOARD_URL || 'http://127.0.0.1:5199';
 if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(base)) throw new Error('DASHBOARD_URL must be a local dev server.');
 const shots = path.resolve(process.env.SCREENSHOT_DIR || '../timetable-local/evidence/screens');
 fs.mkdirSync(shots, { recursive: true });
 
-// Arabic labels come from the dashboard's own dictionary.
-const providerFile = 'src/dashboard/i18n/DashboardLanguageProvider.tsx';
-const source = ts.createSourceFile(providerFile, fs.readFileSync(providerFile, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const arabic = new Map();
-(function collect(node) {
-  if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'arabic' && node.initializer && ts.isObjectLiteralExpression(node.initializer)) {
-    node.initializer.properties.forEach((property) => {
-      if (ts.isPropertyAssignment(property) && ts.isStringLiteral(property.initializer)) arabic.set(property.name.text, property.initializer.text);
-    });
-  }
-  ts.forEachChild(node, collect);
-})(source);
-const ar = (key) => {
-  if (!arabic.has(key)) throw new Error(`No Arabic text for "${key}"`);
-  return arabic.get(key);
-};
+const ar = arabicDictionary();
 
 const env = localClients();
 let passed = 0;
