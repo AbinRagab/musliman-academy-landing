@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabaseClient';
 import { resolveCurrentStudentProfile, type StudentMessage } from './studentService';
 import { resolveTeacherProfileId } from './teachersService';
+import { formatDate } from '../i18n/format';
 
 export type StudentMessageCategory = 'All' | StudentMessage['senderRole'];
 
@@ -136,7 +137,7 @@ function formatDateTime(value?: string | null) {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime())
     ? value
-    : parsed.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    : formatDate(parsed, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 export async function sendStudentMessage(payload: { to: string; subject: string; message: string }) {

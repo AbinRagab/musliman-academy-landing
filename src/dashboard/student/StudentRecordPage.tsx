@@ -28,6 +28,7 @@ import { updateStudentPayment } from '../services/paymentsService';
 import { DashboardText } from '../i18n/DashboardLanguageProvider';
 import BookingWizard from '../components/scheduling/BookingWizard';
 import LearnerAvailabilityEditor from '../components/scheduling/LearnerAvailabilityEditor';
+import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 const isUuidLike = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
@@ -102,6 +103,7 @@ export default function StudentRecordPage({
   portalRole: 'admin' | 'teacher' | 'student';
   initialTab?: StudentRecordTab;
 }) {
+  const { t, language } = useDashboardLanguage();
   const { studentId } = useParams();
   const { role } = useAuth();
   const [record, setRecord] = useState<StudentRecord | null>(null);
@@ -110,6 +112,7 @@ export default function StudentRecordPage({
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [bookingMode, setBookingMode] = useState<'regular' | 'recurring' | null>(null);
 
+  // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
     async function loadStudentRecord() {
       try {
@@ -129,7 +132,7 @@ export default function StudentRecordPage({
     }
 
     loadStudentRecord();
-  }, [portalRole, studentId]);
+  }, [portalRole, studentId, language]);
 
   const visibleTabs = useMemo(() => {
     if (portalRole === 'student') {
@@ -264,7 +267,7 @@ export default function StudentRecordPage({
           <div className="student-avatar-large">{currentRecord.name.split(' ').map((part) => part[0]).join('').slice(0, 2)}</div>
           <div>
             <h2>{currentRecord.name}</h2>
-            <p>{currentRecord.program} - {currentRecord.level}</p>
+            <p>{t(currentRecord.program)} - {t(currentRecord.level)}</p>
             <StatusBadge label={currentRecord.status} />
           </div>
         </div>
@@ -296,7 +299,7 @@ export default function StudentRecordPage({
         <BookingWizard mode={bookingMode} studentId={currentRecord.id} onClose={() => setBookingMode(null)} onDone={() => setBookingMode(null)} />
       )}
 
-      <div className="student-record-tabs" role="tablist" aria-label="Student record sections">
+      <div className="student-record-tabs" role="tablist" aria-label={t('Student record sections')}>
         {visibleTabs.map((tab) => (
           <button
             key={tab.id}

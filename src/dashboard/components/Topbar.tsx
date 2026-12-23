@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Icon from '../../components/Icon';
 import { useAuth } from '../auth/AuthProvider';
 import { supabase } from '../../lib/supabaseClient';
@@ -12,6 +12,7 @@ import {
 } from '../services/notificationsService';
 import { searchDashboard, type GlobalSearchResult } from '../services/globalSearchService';
 import TopbarAccountMenu from './TopbarAccountMenu';
+import { locate, visibleAreas } from '../navigation/navigation';
 import { DashboardLanguageSelect, useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 type TopbarProps = {
@@ -25,6 +26,9 @@ export default function Topbar({ role, onOpenSidebar, menuButtonRef, menuOpen = 
   const { t } = useDashboardLanguage();
   const navigate = useNavigate();
   const { isConfigured, profile, role: authRole, signOut } = useAuth();
+  const { pathname } = useLocation();
+  // The top bar names the current area (e.g. "Sessions"), so pages need no repeated eyebrow.
+  const currentArea = locate(visibleAreas(role, authRole), pathname)?.area.label ?? 'Dashboard';
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [search, setSearch] = useState('');
   const [searchResults, setSearchResults] = useState<GlobalSearchResult[]>([]);
@@ -170,7 +174,7 @@ export default function Topbar({ role, onOpenSidebar, menuButtonRef, menuOpen = 
       </button>
       <div className="dashboard-topbar__title">
         <span>{t('Musliman Academy')}</span>
-        <strong>{t('Role Based Dashboard')}</strong>
+        <strong>{t(currentArea)}</strong>
       </div>
       <div className="dashboard-topbar-search">
         <Icon name="search" size={17} />

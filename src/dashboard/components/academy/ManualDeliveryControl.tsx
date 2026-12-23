@@ -4,6 +4,7 @@ import StatusBadge from '../StatusBadge';
 import { markSessionSharedManually, toAcademyError, type ManualDeliveryStatus } from '../../services/academyOpsService';
 import { formatInZone } from '../../services/sessionTime';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
+import { formatDateTime } from '../../i18n/format';
 
 const labels: Record<ManualDeliveryStatus, { text: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
   not_shared: { text: 'WhatsApp: not recorded', tone: 'neutral' },
@@ -48,7 +49,7 @@ export default function ManualDeliveryControl({ classId, status, lastShared, upc
       {lastShared && (
         <small className="academy-muted">
           {t('Last shared {{when}} by {{name}} for {{time}}', {
-            when: new Date(lastShared.recorded_at).toLocaleString(),
+            when: formatDateTime(lastShared.recorded_at),
             name: lastShared.recorded_by || t('staff'),
             time: formatInZone(lastShared.shared_starts_at, lastShared.shared_timezone).label,
           })}

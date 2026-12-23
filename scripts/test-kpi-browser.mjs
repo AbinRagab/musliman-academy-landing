@@ -51,14 +51,14 @@ if (sibling) {
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 
-async function session({ language = 'en', setup } = {}) {
+async function session({ language = 'en', setup, email = 'ops.admin@demo.test' } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, timezoneId: 'Africa/Cairo' });
   await context.addInitScript((lang) => window.localStorage.setItem('musliman-dashboard-language', lang), language);
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   if (setup) await setup(page);
   await page.goto(`${base}/dashboard/login`);
-  await page.locator('input[type="email"]').fill('ops.admin@demo.test');
+  await page.locator('input[type="email"]').fill(email);
   await page.locator('input[type="password"]').fill('local-test-password-1');
   await page.locator('button[type="submit"]').click();
   await page.waitForURL((url) => !url.pathname.endsWith('/login'));
@@ -121,11 +121,22 @@ const waitReady = (page, count) => page.waitForFunction((n) => document.querySel
 {
   const { context, page } = await session();
   await page.goto(`${base}/dashboard/admin/operations`);
-  await waitReady(page, 4);
+  await waitReady(page, 3);
   const data = await kpis();
   check('Operations A3 (unassigned) matches dashboard_kpis', (await cardValue(page, 'A3')).replace(/[^\d]/g, '') === String(data.admissions.A3_unassigned));
-  check('Operations O1 matches dashboard_kpis', (await cardValue(page, 'O1')).replace(/[^\d]/g, '') === String(data.operations.O1_sessions_today));
+  // Phase 2 (owner decision): KPIs identical to the Overview dashboard are shown there only, for people who can open it.
+  const adminIds = await page.locator('[data-kpi]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-kpi')));
+  check('Operations does not repeat Dashboard KPIs for an admin', JSON.stringify(adminIds) === JSON.stringify(['A3', 'F4', 'F5']), adminIds);
   await context.close();
+
+  // Admissions staff cannot open the Overview dashboard, so Operations keeps every KPI for them.
+  const admissions = await session({ email: 'sara.admissions@demo.test' });
+  await admissions.page.goto(`${base}/dashboard/admin/operations`);
+  await admissions.page.waitForSelector('[data-kpi="A2"][data-state="ready"]');
+  const admissionsIds = await admissions.page.locator('[data-kpi]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-kpi')));
+  check('Operations keeps A2 and A5 for admissions staff', ['A2', 'A5'].every((id) => admissionsIds.includes(id)), admissionsIds);
+  check('Operations A2 matches dashboard_kpis for admissions staff', (await cardValue(admissions.page, 'A2')).replace(/[^\d]/g, '') === String(data.admissions.A2_awaiting_first_contact));
+  await admissions.context.close();
 }
 
 // ---------------------------------------------------------------------------

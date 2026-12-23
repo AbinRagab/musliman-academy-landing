@@ -25,13 +25,16 @@ export default function LeadKanbanCard({
   const style = {
     transform: CSS.Translate.toString(transform),
   };
+  // Dragging is pointer-only (keyboard users change the stage in the lead details), so the wrapper
+  // must not become a second focusable "button" around the card's own button (axe nested-interactive).
+  const { role: _role, tabIndex: _tabIndex, 'aria-roledescription': _roleDescription, 'aria-describedby': _describedBy, ...dragAttributes } = attributes;
 
   return (
     <div
       ref={setNodeRef}
       className={`lead-kanban-card${isDragging ? ' is-dragging' : ''}${canDrag ? ' is-draggable' : ''}`}
       style={style}
-      {...attributes}
+      {...dragAttributes}
       {...listeners}
     >
       <LeadCard lead={lead} signal={signal} onOpen={onOpen} onQuickStatus={onQuickStatus} />

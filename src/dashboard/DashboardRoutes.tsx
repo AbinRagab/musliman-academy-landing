@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { lazy, Suspense, type ReactNode } from 'react';
 import {
   AuthProvider,
@@ -13,7 +13,6 @@ import ProtectedRoute from './auth/ProtectedRoute';
 import { adminAreaAccess } from './auth/accessControl';
 import DashboardLayout from './layouts/DashboardLayout';
 import EmptyState from './components/EmptyState';
-import ActionButton from './components/ActionButton';
 import type { DashboardRole } from './types';
 import { DashboardText, DashboardLanguageProvider, useDashboardLanguage } from './i18n/DashboardLanguageProvider';
 import './styles/tokens.css';
@@ -22,6 +21,7 @@ import './styles/dashboard-i18n.css';
 import './styles/academy-ops.css';
 import './styles/timetable.css';
 import './styles/navigation.css';
+import './styles/design-system.css';
 
 const AccountsRolesPage = lazy(() => import('./admin/AccountsRolesPage'));
 const AdminCompliancePage = lazy(() => import('./admin/AdminCompliancePage'));
@@ -64,15 +64,16 @@ function DashboardPageFallback() {
   );
 }
 
+// Unknown section URL inside a portal: a plain not-found state with a way back (audit B-6.9f).
 function SectionUnavailable({ role }: { role: DashboardRole }) {
   return (
     <EmptyState
-      title="Dashboard section unavailable"
-      description={`This ${role} dashboard section is not enabled for the current configuration.`}
+      title="Page not found"
+      description="This page does not exist or has moved. Use the menu, or go back to your home page."
       action={
-        <ActionButton variant="secondary" disabled>
-          <DashboardText>Requires Database Setup</DashboardText>
-        </ActionButton>
+        <Link className="dashboard-action dashboard-action--secondary" to={getDashboardPath(role)}>
+          <DashboardText>Go to home page</DashboardText>
+        </Link>
       }
     />
   );

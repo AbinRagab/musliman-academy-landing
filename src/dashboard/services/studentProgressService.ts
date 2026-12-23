@@ -15,6 +15,7 @@ import {
 } from './studentService';
 import { resolveTeacherNamesById } from './teachersService';
 import type { Evaluation } from '../types';
+import { formatDate as formatLocalized } from '../i18n/format';
 
 export async function fetchStudentProgressData() {
   const profile = await resolveCurrentStudentProfile();
@@ -161,5 +162,5 @@ function formatDate(value?: string | null) {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime())
     ? value
-    : parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    : formatLocalized(parsed, { month: 'short', day: 'numeric', year: 'numeric' });
 }

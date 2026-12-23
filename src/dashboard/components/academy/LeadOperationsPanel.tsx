@@ -18,6 +18,7 @@ import {
 import { guestJoinUrl } from '../../services/sessionTime';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
 import { ProgramName } from '../../i18n/CatalogText';
+import { formatDateTime } from '../../i18n/format';
 
 const stageTone: Record<LeadTrial['stage'], 'success' | 'info' | 'warning' | 'danger' | 'neutral'> = {
   scheduled: 'info',
@@ -142,7 +143,7 @@ export default function LeadOperationsPanel({ leadId, learnerName, refreshKey, o
             <span>{t('Learner pressed Join')}: <strong>{t(trial.learner_joined ? 'Yes' : 'No')}</strong></span>
             {trial.recommendation && <span>{t('Teacher recommendation')}: <strong>{t(trial.recommendation.replace(/_/g, ' '))}</strong></span>}
             {trial.family_decision && <span>{t('Family decision')}: <strong>{t(trial.family_decision.replace(/_/g, ' '))}{trial.decline_reason ? ` (${t(trial.decline_reason.replace(/_/g, ' '))})` : ''}</strong></span>}
-            {trial.follow_up_at && <span>{t('Follow up')}: <strong>{new Date(trial.follow_up_at).toLocaleString()}</strong></span>}
+            {trial.follow_up_at && <span>{t('Follow up')}: <strong>{formatDateTime(trial.follow_up_at)}</strong></span>}
           </div>
           {trial.class_id && (trial.manual_status !== 'not_shared' || trial.stage === 'scheduled') && (
             <ManualDeliveryControl

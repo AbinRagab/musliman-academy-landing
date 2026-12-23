@@ -31,6 +31,9 @@ jobs:
       - name: Dashboard CSS rules (tokens, breakpoints, logical properties)
         run: npm run check:dashboard-css
 
+      - name: Dashboard translations (every visible string has Arabic; files under 800 lines)
+        run: npm run check:dashboard-i18n
+
       - name: Test
         run: npm test
 

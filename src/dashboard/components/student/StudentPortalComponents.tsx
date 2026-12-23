@@ -150,7 +150,7 @@ export function NextClassCard({
       <div className="student-next-class">
         <div>
           <h3>{t(classSession.title)}</h3>
-          <p>{classSession.teacher} - {classSession.platform}</p>
+          <p>{t(classSession.teacher)} - {t(classSession.platform)}</p>
           <span>{t(classSession.program)} / {t(classSession.level)}</span>
         </div>
         <ActionButton
@@ -442,7 +442,7 @@ export function PaymentSummaryCard({ payment, onContact, onReceipt }: { payment:
     <SectionCard title="Current Package" subtitle="View-only package and renewal summary" action={<StatusBadge label={payment.status} />}>
       <div className="student-payment-package">
         <div>
-          <h3>{payment.packageName}</h3>
+          <h3>{t(payment.packageName)}</h3>
           <p>{t('{{sessions}} sessions - {{remaining}} remaining', { sessions: payment.sessions, remaining: payment.remainingSessions })}</p>
         </div>
         <div className="student-payment-meter" style={{ '--sessions-left': `${Math.max(0, Math.min(100, (payment.remainingSessions / payment.sessions) * 100))}%` } as CSSProperties}>
@@ -484,7 +484,7 @@ export function StudentTabs<T extends string>({
   return (
     <div className="student-message-tabs" role="tablist">
       {tabs.map((tab) => (
-        <button key={tab} className={activeTab === tab ? 'is-active' : ''} type="button" onClick={() => onChange(tab)}>
+        <button key={tab} className={activeTab === tab ? 'is-active' : ''} type="button" role="tab" aria-selected={activeTab === tab} onClick={() => onChange(tab)}>
           {t(tab)}
         </button>
       ))}

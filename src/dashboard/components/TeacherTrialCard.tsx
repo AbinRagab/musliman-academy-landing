@@ -3,6 +3,7 @@ import DashboardActionMenu from './DashboardActionMenu';
 import StatusBadge from './StatusBadge';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { ProgramName } from '../i18n/CatalogText';
+import LtrText from './ui/LtrText';
 
 export default function TeacherTrialCard({
   trial,
@@ -44,7 +45,7 @@ export default function TeacherTrialCard({
       </div>
       <div className="teacher-trial-card__meta">
         <span><Icon name="calendar" size={15} /> {trial.trial_date || t('Date pending')} {trial.trial_time || ''}</span>
-        <span><Icon name="phone" size={15} /> {trial.lead?.whatsapp || '-'}</span>
+        <span><Icon name="phone" size={15} /> <LtrText>{trial.lead?.whatsapp || '-'}</LtrText></span>
       </div>
       <StatusBadge label={trial.status || 'scheduled'} />
       <div className="teacher-trial-card__actions">
