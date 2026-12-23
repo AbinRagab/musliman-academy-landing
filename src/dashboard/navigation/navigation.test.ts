@@ -4,7 +4,8 @@ import type { AuthRole } from '../auth/AuthProvider';
 import { areaHref, legacySidebarPaths, locate, navigation, visibleAreas } from './navigation';
 
 const staffRoles: AuthRole[] = ['super_admin', 'admin', 'academic_manager', 'admissions', 'finance', 'viewer'];
-const allTabPaths = (role: 'admin' | 'teacher' | 'student') => navigation[role].flatMap((area) => area.tabs.map((tab) => tab.path));
+// Every URL a tab opens, including aliases (Phase 3: /operations opens the Today tab).
+const allTabPaths = (role: 'admin' | 'teacher' | 'student') => navigation[role].flatMap((area) => area.tabs.flatMap((tab) => [tab.path, ...(tab.aliases ?? [])]));
 
 describe('navigation model', () => {
   it('N1: at most 10 visible top-level items per role; one schedule area each', () => {
@@ -27,7 +28,7 @@ describe('navigation model', () => {
 
   it('N3: each staff role sees exactly the admin pages it could open before', () => {
     for (const role of staffRoles) {
-      const visible = visibleAreas('admin', role).flatMap((area) => area.tabs.map((tab) => tab.path)).sort();
+      const visible = visibleAreas('admin', role).flatMap((area) => area.tabs.flatMap((tab) => [tab.path, ...(tab.aliases ?? [])])).filter((path) => canAccessAdminPath(role, path)).sort();
       const before = legacySidebarPaths.admin.filter((path) => canAccessAdminPath(role, path)).sort();
       expect(visible, role).toEqual(before);
     }
@@ -35,9 +36,9 @@ describe('navigation model', () => {
 
   it('N3: the expected areas per role', () => {
     const ids = (role: AuthRole) => visibleAreas('admin', role).map((a) => `${a.id}:${a.tabs.map((t) => t.id).join('+')}`);
-    expect(ids('academic_manager')).toEqual(['overview:dashboard+operations', 'students:students', 'teachers:teachers', 'sessions:timetable+classes+attendance', 'reports:reports', 'settings:compliance']);
-    expect(ids('admissions')).toEqual(['overview:operations', 'admissions:leads', 'sessions:timetable+trials']);
-    expect(ids('finance')).toEqual(['overview:operations', 'sessions:timetable', 'finance:payments+payroll', 'reports:reports']);
+    expect(ids('academic_manager')).toEqual(['overview:today', 'students:students', 'teachers:teachers', 'sessions:timetable+classes+attendance', 'reports:reports', 'settings:compliance']);
+    expect(ids('admissions')).toEqual(['overview:today', 'admissions:leads', 'sessions:timetable+trials']);
+    expect(ids('finance')).toEqual(['overview:today', 'sessions:timetable', 'finance:payments+payroll', 'reports:reports']);
     expect(ids('viewer')).toEqual(['reports:reports']);
   });
 
@@ -57,6 +58,15 @@ describe('navigation model', () => {
     expect(navigation.admin.find((a) => a.id === 'training')?.hidden).toBe(true);
   });
 
+  it('Phase 3: one Today tab; each role links to the URL it may open, and no other', () => {
+    for (const role of staffRoles) {
+      const overview = visibleAreas('admin', role).find((a) => a.id === 'overview');
+      if (!overview) { expect(canAccessAdminPath(role, '/dashboard/admin/operations'), role).toBe(false); continue; }
+      expect(overview.tabs.map((tab) => tab.id), role).toEqual(['today']);
+      expect(canAccessAdminPath(role, overview.tabs[0].path), role).toBe(true);
+    }
+  });
+
   it('area links open the first tab the role may open', () => {
     const overview = (role: AuthRole) => areaHref(visibleAreas('admin', role).find((a) => a.id === 'overview')!);
     expect(overview('admin')).toBe('/dashboard/admin');
@@ -69,9 +79,11 @@ describe('navigation model', () => {
     expect(locate(areas, '/dashboard/admin/students/abc')?.tab?.id).toBe('students');
     expect(locate(areas, '/dashboard/admin/teachers/abc')?.area.id).toBe('teachers');
     expect(locate(areas, '/dashboard/admin/free-trials')?.area.id).toBe('sessions');
-    expect(locate(areas, '/dashboard/admin/operations')?.tab?.id).toBe('operations');
-    expect(locate(areas, '/dashboard/admin')?.tab?.id).toBe('dashboard');
-    expect(locate(areas, '/dashboard/admin/')?.tab?.id).toBe('dashboard');
+    expect(locate(areas, '/dashboard/admin/operations')?.tab?.id).toBe('today');
+    expect(locate(areas, '/dashboard/admin')?.tab?.id).toBe('today');
+    expect(locate(areas, '/dashboard/admin/')?.tab?.id).toBe('today');
+    // Roles without the Dashboard page reach Today through the Operations URL.
+    expect(locate(visibleAreas('admin', 'finance'), '/dashboard/admin/operations')?.tab?.path).toBe('/dashboard/admin/operations');
     expect(locate(areas, '/dashboard/admin/unknown')).toBeNull();
     expect(locate(visibleAreas('teacher', 'teacher'), '/dashboard/teacher/sessions/xyz')?.area.id).toBe('schedule');
   });

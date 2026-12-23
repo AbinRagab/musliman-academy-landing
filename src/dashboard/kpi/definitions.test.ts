@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   ADMISSIONS_STUDENT_KPIS,
   ADMISSIONS_TRAINING_KPIS,
-  DASHBOARD_KPIS,
   KPI_DEFINITIONS,
-  OPERATIONS_KPIS,
   PAYMENTS_KPIS,
   REPORT_TABS,
+  TODAY_KPIS,
   cairoDayRange,
   cairoMidnightUtc,
   cappedListNote,
@@ -47,8 +46,8 @@ function sample(overrides: Partial<DashboardKpis> = {}): DashboardKpis {
 
 describe('KPI catalogue', () => {
   it('places the approved cards on each surface', () => {
-    expect(DASHBOARD_KPIS).toEqual(['A2', 'A5', 'O1', 'O2', 'O3', 'F2']);
-    expect(OPERATIONS_KPIS).toEqual(['A2', 'A3', 'A5', 'O1', 'F4', 'F5']);
+    // Today workspace: the other live counts are task-list totals on the same page (Phase 3).
+    expect(TODAY_KPIS).toEqual(['O1', 'A5', 'F2']);
     expect(ADMISSIONS_STUDENT_KPIS).toEqual(['A1', 'A2', 'A3', 'A4', 'A5', 'A8']);
     expect(ADMISSIONS_TRAINING_KPIS).toEqual(['T1', 'T2']);
     expect(PAYMENTS_KPIS).toEqual(['PAY_PAID', 'PAY_PENDING', 'PAY_OVERDUE']);

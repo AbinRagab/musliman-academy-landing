@@ -82,7 +82,7 @@ async function fetchRecentActivity() {
     .from('notification_logs')
     .select('status, template_key, channel, created_at')
     .order('created_at', { ascending: false })
-    .limit(4);
+    .limit(5);
 
   if (error) throw error;
   if (!data?.length) return [];
@@ -91,6 +91,7 @@ async function fetchRecentActivity() {
     title: activityTitle(log.template_key),
     channel: activityChannel(log.channel),
     status: activityStatus(log.status),
+    at: log.created_at as string | null,
     icon: 'bell',
   }));
 }

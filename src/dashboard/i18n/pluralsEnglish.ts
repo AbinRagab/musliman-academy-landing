@@ -2,8 +2,10 @@
 export const englishPlurals: Record<string, string> = {
   '{{count}} minutes|one': '{{count}} minute',
   '{{count}} days|one': '{{count}} day',
+  '{{count}} sessions cannot be priced until the academy chooses a pay policy|one': '1 session cannot be priced until the academy chooses a pay policy',
   '{{count}} records|one': '{{count}} record',
   '{{count}} leads|one': '{{count}} lead',
+  '{{count}} tasks|one': '{{count}} task',
   '{{count}} students|one': '{{count}} student',
   '{{count}} teachers|one': '{{count}} teacher',
   '{{count}} trials|one': '{{count}} trial',

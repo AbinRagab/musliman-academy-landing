@@ -183,3 +183,137 @@
     min-height: 44px;
   }
 }
+
+/* Phase 3: Today workspace. One task per lead, session, student or teacher; issues listed under it. */
+.today-kpis {
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+
+.today-group .dashboard-card__header h2 {
+  font-size: 1.05rem;
+}
+
+.today-task-list,
+.today-task__issues,
+.today-schedule__list,
+.today-activity__list,
+.today-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-task {
+  display: grid;
+  gap: var(--space-1);
+  padding-block: var(--space-3);
+  padding-inline-start: var(--space-3);
+  border-block-end: 1px solid var(--color-border);
+  border-inline-start: 3px solid transparent;
+}
+
+.today-task:last-child {
+  border-block-end: 0;
+}
+
+.today-task[data-urgency="overdue"] {
+  border-inline-start-color: var(--c-red-39);
+}
+
+.today-task[data-urgency="urgent"] {
+  border-inline-start-color: var(--c-amber-55);
+}
+
+.today-task__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.today-task__title {
+  color: var(--color-heading);
+  font-weight: 700;
+}
+
+.today-task__group {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.today-task__context {
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+
+.today-issue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+
+.today-issue__label {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.today-issue__action {
+  font-weight: 600;
+}
+
+.today-more {
+  margin-block-start: var(--space-2);
+  padding: var(--space-2) 0;
+  color: var(--color-accent);
+  font-weight: 600;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.today-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.today-notes {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+
+.today-schedule__list li,
+.today-activity__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.today-schedule__list li:last-child,
+.today-activity__list li:last-child {
+  border-block-end: 0;
+}
+
+.today-activity__list span {
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 1023px) {
+  .today-more,
+  .today-issue__action,
+  a.today-task__title {
+    min-block-size: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}

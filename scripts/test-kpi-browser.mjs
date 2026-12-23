@@ -69,18 +69,18 @@ const cardValue = (page, id) => page.locator(`[data-kpi="${id}"] strong`).first(
 const waitReady = (page, count) => page.waitForFunction((n) => document.querySelectorAll('[data-kpi][data-state="ready"]').length >= n, count);
 
 // ---------------------------------------------------------------------------
-// 1. Dashboard: six cards, same numbers as the RPC, no hardcoded dates
+// 1. Today workspace (Phase 3): three figures, same numbers as the RPC, no hardcoded dates.
+//    A2, A3, O2, O3, F4 and F5 are task-list counts on the same page, not cards.
 // ---------------------------------------------------------------------------
 {
   const { context, page } = await session();
   await page.goto(`${base}/dashboard/admin`);
-  await waitReady(page, 6);
+  await waitReady(page, 3);
   const ids = await page.locator('[data-kpi]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-kpi')));
-  check('Dashboard shows the six approved cards in order', JSON.stringify(ids) === JSON.stringify(['A2', 'A5', 'O1', 'O2', 'O3', 'F2']), ids);
+  check('Today shows the three approved figures in order', JSON.stringify(ids) === JSON.stringify(['O1', 'A5', 'F2']), ids);
   const data = await kpis();
-  for (const [id, value] of [['A2', data.admissions.A2_awaiting_first_contact], ['A5', data.admissions.A5_trials_next_7_days],
-    ['O1', data.operations.O1_sessions_today], ['O2', data.operations.O2_sessions_without_outcome], ['O3', data.operations.O3_reports_overdue]]) {
-    check(`Dashboard ${id} matches dashboard_kpis (${value})`, (await cardValue(page, id)).replace(/[^\d]/g, '') === String(value));
+  for (const [id, value] of [['A5', data.admissions.A5_trials_next_7_days], ['O1', data.operations.O1_sessions_today]]) {
+    check(`Today ${id} matches dashboard_kpis (${value})`, (await cardValue(page, id)).replace(/[^\d]/g, '') === String(value));
   }
   const text = await page.locator('.dashboard-page').innerText();
   check('the hardcoded "Upcoming Focus" dates and health counters are gone', !/Upcoming Focus|Operational Health|Jul\s*29/.test(text));
@@ -96,12 +96,12 @@ const waitReady = (page, count) => page.waitForFunction((n) => document.querySel
     setup: (p) => p.route('**/rest/v1/rpc/dashboard_kpis*', (route) => (fail ? route.abort('failed') : route.continue())),
   });
   await page.goto(`${base}/dashboard/admin`);
-  await page.waitForSelector('[data-kpi="A2"][data-state="error"]');
-  check('a failed KPI request shows an error state on the card', (await page.locator('[data-kpi="A2"]').innerText()).includes("Couldn't load"));
-  check('a failed KPI request never shows a misleading zero', (await cardValue(page, 'A2')) === '—');
+  await page.waitForSelector('[data-kpi="A5"][data-state="error"]');
+  check('a failed KPI request shows an error state on the card', (await page.locator('[data-kpi="A5"]').innerText()).includes("Couldn't load"));
+  check('a failed KPI request never shows a misleading zero', (await cardValue(page, 'A5')) === '—');
   fail = false;
-  await page.locator('[data-kpi="A2"] .dashboard-stat__retry').click();
-  await page.waitForSelector('[data-kpi="A2"][data-state="ready"]');
+  await page.locator('[data-kpi="A5"] .dashboard-stat__retry').click();
+  await page.waitForSelector('[data-kpi="A5"][data-state="ready"]');
   check('Retry recovers the cards', true);
   await context.close();
 
@@ -109,33 +109,31 @@ const waitReady = (page, count) => page.waitForFunction((n) => document.querySel
     setup: (p) => p.route('**/rest/v1/rpc/dashboard_kpis*', async (route) => { await new Promise((resolve) => setTimeout(resolve, 2500)); await route.continue(); }),
   });
   await slow.page.goto(`${base}/dashboard/admin`);
-  await slow.page.waitForSelector('[data-kpi="A2"][data-state="loading"] .dashboard-stat__skeleton');
+  await slow.page.waitForSelector('[data-kpi="A5"][data-state="loading"] .dashboard-stat__skeleton');
   check('a slow KPI request shows a loading skeleton', true);
-  await slow.page.waitForSelector('[data-kpi="A2"][data-state="ready"]');
+  await slow.page.waitForSelector('[data-kpi="A5"][data-state="ready"]');
   await slow.context.close();
 }
 
 // ---------------------------------------------------------------------------
-// 3. Operations: exact counts from the RPC
+// 3. The Operations URL opens the same Today workspace; figures follow each role's access.
 // ---------------------------------------------------------------------------
 {
   const { context, page } = await session();
   await page.goto(`${base}/dashboard/admin/operations`);
   await waitReady(page, 3);
-  const data = await kpis();
-  check('Operations A3 (unassigned) matches dashboard_kpis', (await cardValue(page, 'A3')).replace(/[^\d]/g, '') === String(data.admissions.A3_unassigned));
-  // Phase 2 (owner decision): KPIs identical to the Overview dashboard are shown there only, for people who can open it.
   const adminIds = await page.locator('[data-kpi]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-kpi')));
-  check('Operations does not repeat Dashboard KPIs for an admin', JSON.stringify(adminIds) === JSON.stringify(['A3', 'F4', 'F5']), adminIds);
+  check('the Operations URL shows the same figures as Today for an admin', JSON.stringify(adminIds) === JSON.stringify(['O1', 'A5', 'F2']), adminIds);
+  check('the Operations URL opens the Today workspace', (await page.locator('h1').innerText()).trim() === 'Today');
   await context.close();
 
-  // Admissions staff cannot open the Overview dashboard, so Operations keeps every KPI for them.
+  const data = await kpis();
   const admissions = await session({ email: 'sara.admissions@demo.test' });
   await admissions.page.goto(`${base}/dashboard/admin/operations`);
-  await admissions.page.waitForSelector('[data-kpi="A2"][data-state="ready"]');
+  await admissions.page.waitForSelector('[data-kpi="A5"][data-state="ready"]');
   const admissionsIds = await admissions.page.locator('[data-kpi]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-kpi')));
-  check('Operations keeps A2 and A5 for admissions staff', ['A2', 'A5'].every((id) => admissionsIds.includes(id)), admissionsIds);
-  check('Operations A2 matches dashboard_kpis for admissions staff', (await cardValue(admissions.page, 'A2')).replace(/[^\d]/g, '') === String(data.admissions.A2_awaiting_first_contact));
+  check('admissions staff see only the admissions figure', JSON.stringify(admissionsIds) === JSON.stringify(['A5']), admissionsIds);
+  check('Today A5 matches dashboard_kpis for admissions staff', (await cardValue(admissions.page, 'A5')).replace(/[^\d]/g, '') === String(data.admissions.A5_trials_next_7_days));
   await admissions.context.close();
 }
 
@@ -289,8 +287,8 @@ const waitReady = (page, count) => page.waitForFunction((n) => document.querySel
 
   const arabic = await session({ language: 'ar' });
   await arabic.page.goto(`${base}/dashboard/admin`);
-  await waitReady(arabic.page, 6);
-  check('KPI labels are translated in Arabic', (await arabic.page.locator('[data-kpi="A2"] span').first().innerText()).includes('بانتظار التواصل الأول'));
+  await waitReady(arabic.page, 3);
+  check('KPI labels are translated in Arabic', (await arabic.page.locator('[data-kpi="A5"] span').first().innerText()).includes('الحصص التجريبية خلال 7 أيام'));
   await arabic.context.close();
 }
 

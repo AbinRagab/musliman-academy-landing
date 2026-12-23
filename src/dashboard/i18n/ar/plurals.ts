@@ -16,6 +16,10 @@ const plurals: Record<string, string> = {
   '{{count}} records|one': 'سجل واحد',
   '{{count}} records|two': 'سجلان',
   '{{count}} records|few': '{{count}} سجلات',
+  '{{count}} tasks|one': 'مهمة واحدة',
+  '{{count}} tasks|two': 'مهمتان',
+  '{{count}} tasks|few': '{{count}} مهام',
+  '{{count}} tasks|many': '{{count}} مهمة',
   '{{count}} leads|one': 'عميل واحد',
   '{{count}} leads|two': 'عميلان',
   '{{count}} leads|few': '{{count}} عملاء',
@@ -75,6 +79,9 @@ const plurals: Record<string, string> = {
   '{{count}} days|two': 'يومان',
   '{{count}} days|few': '{{count}} أيام',
   '{{count}} days|many': '{{count}} يومًا',
+  '{{count}} sessions cannot be priced until the academy chooses a pay policy|one': 'لا يمكن تسعير حصة واحدة حتى تختار الأكاديمية سياسة الأجور',
+  '{{count}} sessions cannot be priced until the academy chooses a pay policy|two': 'لا يمكن تسعير حصتين حتى تختار الأكاديمية سياسة الأجور',
+  '{{count}} sessions cannot be priced until the academy chooses a pay policy|few': 'لا يمكن تسعير {{count}} حصص حتى تختار الأكاديمية سياسة الأجور',
 };
 
 export default plurals;
