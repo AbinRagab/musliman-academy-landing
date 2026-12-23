@@ -203,7 +203,7 @@ export async function fetchAdminClassRows(): Promise<AdminOpsRow[]> {
       className: `${nameFromProgram(classRow.programs, 'Class')} with ${nameFromStudent(classRow.students)}`,
       // Display parts of className, so the title can be shown in the dashboard language.
       classProgram: nameFromProgram(classRow.programs, 'Class'),
-      classStudent: nameFromStudent(classRow.students),
+      classStudent: nameFromStudent(classRow.students, ''),
       time: formatDateTime(classRow.class_date, classRow.start_time),
       classDate: classRow.class_date || '',
       startTime: classRow.start_time ? String(classRow.start_time).slice(0, 5) : '',

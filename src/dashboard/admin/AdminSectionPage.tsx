@@ -323,9 +323,11 @@ function DetailDrawer({
 }
 
 // Class title in the dashboard language ("Quran Reading with <student>"); className stays English for search and export.
+// Without an assigned student the title is the program name only; the Students column flags the missing student.
 function classTitle(row: GenericRow) {
   if (!row.classProgram) return String(row.className || '');
   const language = currentLanguage();
+  if (!row.classStudent) return translate(language, String(row.classProgram));
   return translate(language, '{{program}} with {{student}}', {
     program: translate(language, String(row.classProgram)),
     student: translate(language, String(row.classStudent || '')),
@@ -2205,7 +2207,7 @@ export default function AdminSectionPage({ section }: { section: AdminSection })
         { header: 'Time', accessor: 'time' },
         { header: 'Class', accessor: (row) => classTitle(row) },
         { header: 'Teacher', accessor: 'teacher' },
-        { header: 'Students', accessor: (row) => t(String(row.students || '')) },
+        { header: 'Students', accessor: (row) => (row.classProgram && !row.classStudent ? <StatusBadge label="Student not assigned" tone="warning" /> : t(String(row.students || ''))) },
         { header: 'Teacher report?', accessor: (row) => <StatusBadge label={row.reportSubmitted ? String(row.reportSubmitted) : 'Not recorded'} tone={statusTone(String(row.reportSubmitted || 'pending'))} /> },
         statusColumn(),
         createActionsColumn('Class', primaryAction, actions),
