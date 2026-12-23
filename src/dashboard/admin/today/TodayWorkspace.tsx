@@ -95,7 +95,7 @@ function IssueLine({ issue, task, role, onRetry }: { issue: Issue; task: Task; r
   );
 }
 
-function TaskItem({ task, role, onRetry }: { task: Task; role: AuthRole | null; onRetry: (eventId: string) => void }) {
+function TaskItem({ task, role, onRetry, showGroup }: { task: Task; role: AuthRole | null; onRetry: (eventId: string) => void; showGroup?: boolean }) {
   const { t } = useDashboardLanguage();
   const badge = URGENCY_BADGE[task.urgency];
   const title = t(task.title || 'Unnamed');
@@ -105,6 +105,7 @@ function TaskItem({ task, role, onRetry }: { task: Task; role: AuthRole | null; 
         {canOpen(role, task.href) ? <Link className="today-task__title" to={task.href!}>{title}</Link> : <strong className="today-task__title">{title}</strong>}
         {task.context.map((detail, index) => <span key={index} className="today-task__context"><Detail detail={detail} /></span>)}
         {badge && <StatusBadge label={badge.label} tone={badge.tone} />}
+        {showGroup && <span className="today-task__group">{t(GROUP_LABELS[task.group])}</span>}
       </div>
       <ul className="today-task__issues">
         {task.issues.map((issue) => <IssueLine key={issue.type} issue={issue} task={task} role={role} onRetry={onRetry} />)}
@@ -113,13 +114,13 @@ function TaskItem({ task, role, onRetry }: { task: Task; role: AuthRole | null; 
   );
 }
 
-function TaskList({ tasks, role, onRetry, limit }: { tasks: Task[]; role: AuthRole | null; onRetry: (eventId: string) => void; limit?: number }) {
+function TaskList({ tasks, role, onRetry, limit, showGroup }: { tasks: Task[]; role: AuthRole | null; onRetry: (eventId: string) => void; limit?: number; showGroup?: boolean }) {
   const { t } = useDashboardLanguage();
   const [expanded, setExpanded] = useState(false);
   const shown = limit && !expanded ? tasks.slice(0, limit) : tasks;
   return (
     <>
-      <ul className="today-task-list">{shown.map((task) => <TaskItem key={task.id} task={task} role={role} onRetry={onRetry} />)}</ul>
+      <ul className="today-task-list">{shown.map((task) => <TaskItem key={task.id} task={task} role={role} onRetry={onRetry} showGroup={showGroup} />)}</ul>
       {limit && tasks.length > limit && (
         <button type="button" className="today-more" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
           {expanded ? t('Show fewer') : t('Show all {{count}}', { count: tasks.length })}
@@ -270,13 +271,13 @@ export default function TodayWorkspace() {
           )}
 
           {model.priority.length > 0 && (
-            <SectionCard title="Urgent and overdue" className="today-group today-group--priority" action={<StatusBadge label={String(model.priority.length)} tone="danger" />}>
-              <TaskList tasks={model.priority} role={role} onRetry={retryEmail} />
+            <SectionCard title="Urgent and overdue" className="today-group today-group--priority" action={<StatusBadge label={t('{{count}} tasks', { count: model.priority.length })} tone="danger" />}>
+              <TaskList tasks={model.priority} role={role} onRetry={retryEmail} showGroup />
             </SectionCard>
           )}
 
           {model.groups.map((group) => (
-            <SectionCard key={group.id} title={GROUP_LABELS[group.id]} className="today-group" action={<StatusBadge label={String(group.tasks.length)} tone="warning" />}>
+            <SectionCard key={group.id} title={GROUP_LABELS[group.id]} className="today-group" action={<StatusBadge label={t('{{count}} tasks', { count: group.tasks.length })} tone="warning" />}>
               <TaskList tasks={group.tasks} role={role} onRetry={retryEmail} limit={GROUP_PREVIEW} />
             </SectionCard>
           ))}

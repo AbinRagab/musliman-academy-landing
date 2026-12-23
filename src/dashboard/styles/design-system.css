@@ -236,6 +236,12 @@
   font-weight: 700;
 }
 
+.today-task__group {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
 .today-task__context {
   color: var(--color-text-muted);
   font-size: 0.9rem;

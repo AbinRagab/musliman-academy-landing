@@ -136,6 +136,19 @@ describe('Today task model', () => {
     expect(all.groups.find((group) => group.id === 'students')?.tasks).toHaveLength(157);
   });
 
+  it('never lists a task both under urgent/overdue and in its group; counts add up to the total', () => {
+    const rows = Array.from({ length: 8 }, (_, i) => ({ payment_id: `p${i}`, student_id: `s${i}`, student_name: `S${i}`, amount: 10, currency: 'EGP',
+      due_date: new Date(NOW + (i % 2 ? -3 : 3) * 86400000).toISOString().slice(0, 10), status: i % 2 ? 'overdue' : 'pending' }));
+    const model = buildTodayModel({ ...emptyAdmin, payments_due: rows, enrollment_incomplete: [{ student_id: 's0', student_name: 'S0', missing: ['teacher'] }] }, {}, NOW);
+    const priorityIds = model.priority.map((task) => task.id);
+    const groupIds = model.groups.flatMap((group) => group.tasks.map((task) => task.id));
+    expect(priorityIds.length).toBeGreaterThan(0);
+    expect(groupIds.length).toBeGreaterThan(0);
+    expect(priorityIds.filter((id) => groupIds.includes(id))).toEqual([]);
+    expect(new Set([...priorityIds, ...groupIds]).size).toBe(model.total);
+    expect(priorityIds.length + groupIds.length).toBe(model.total);
+  });
+
   it('links only to pages the role may open', () => {
     expect(linkArea('/dashboard/admin/students/s1/payments')).toBe('studentPayments');
     expect(linkArea('/dashboard/admin/leads?lead=x')).toBe('leads');

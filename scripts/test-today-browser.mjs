@@ -290,6 +290,32 @@ for (const language of ['en', 'ar']) {
   await context.close();
 }
 
+// ---------------------------------------------------------------------------
+console.log('G. No task in two sections; every count is labelled');
+for (const [user, language] of [['ops.admin@demo.test', 'en'], ['ops.admin@demo.test', 'ar'], ['sara.admissions@demo.test', 'en'], ['fatima.finance@demo.test', 'en'], ['omar.manager@demo.test', 'en']]) {
+  const { context, page } = await open(user, `${A}/operations`, { language });
+  const cards = await page.locator('.today-group').evaluateAll((els) => els.map((card) => ({
+    priority: card.classList.contains('today-group--priority'),
+    badge: card.querySelector(':scope > .dashboard-card__header > .dashboard-status')?.textContent.trim(),
+    more: card.querySelector('.today-more')?.textContent.trim() ?? null,
+    ids: [...card.querySelectorAll('[data-task]')].map((el) => el.getAttribute('data-task')),
+    grouped: [...card.querySelectorAll('[data-task]')].every((el) => el.querySelector('.today-task__group')),
+    ungrouped: [...card.querySelectorAll('[data-task]')].every((el) => !el.querySelector('.today-task__group')),
+  })));
+  const label = `${user.split('@')[0]} ${language}`;
+  const all = cards.flatMap((card) => card.ids);
+  check(`${label}: no task appears in two sections`, all.length === new Set(all).size, all.length);
+  const word = language === 'ar' ? /^(مهمة واحدة|مهمتان|\d+ (مهام|مهمة))$/ : /^\d+ tasks?$/;
+  const counts = cards.map((card) => {
+    const n = card.badge?.match(/\d+/) ? Number(card.badge.match(/\d+/)[0]) : (/واحدة/.test(card.badge) ? 1 : /مهمتان/.test(card.badge) ? 2 : NaN);
+    const shown = card.more && /\d/.test(card.more) ? Number(card.more.match(/\d+/)[0]) : card.ids.length;
+    return { badge: card.badge, ok: word.test(card.badge || '') && n === shown };
+  });
+  check(`${label}: each section count says what it counts and matches its tasks`, counts.every((c) => c.ok), counts);
+  check(`${label}: urgent tasks name their group; group tasks do not`, cards.every((card) => (card.priority ? card.grouped : card.ungrouped)));
+  await context.close();
+}
+
 await browser.close();
 console.log(`\nToday browser checks: ${passed} passed, ${failed} failed.`);
 process.exit(failed ? 1 : 0);
