@@ -71,7 +71,7 @@ export type Task = {
 };
 
 /** A source list that reached its row limit: the page says how many exist and where to see them all. */
-export type ListNote = { group: GroupId; label: string; shown: number; total: number | null; href: string };
+export type ListNote = { key: keyof ListTotals; group: GroupId; label: string; shown: number; total: number | null; href: string };
 
 export type ListTotals = Partial<Record<'new_leads' | 'upcoming_trials' | 'outcomes_missing' | 'reports_overdue' | 'links_missing' | 'payments_due' | 'statements_awaiting' | 'enrollment_incomplete', number>>;
 
@@ -387,10 +387,12 @@ export function buildTodayModel(data: Row, totals: ListTotals = {}, now: number 
   for (const key of Object.keys(LIST_LABELS) as Array<keyof ListTotals>) {
     const rows = data[key] as Row[] | undefined;
     if (!rows) continue;
-    const total = typeof totals[key] === 'number' ? (totals[key] as number) : null;
+    // Exact totals come from dashboard_kpis(), or from the overview itself (enrollment_incomplete_total).
+    const own = data[`${key}_total`];
+    const total = typeof totals[key] === 'number' ? (totals[key] as number) : typeof own === 'number' ? own : null;
     const cap = LIST_CAPS[key] ?? DEFAULT_CAP;
     if ((total !== null && total > rows.length) || (total === null && rows.length >= cap)) {
-      notes.push({ ...LIST_LABELS[key], shown: rows.length, total });
+      notes.push({ key, ...LIST_LABELS[key], shown: rows.length, total });
     }
   }
 

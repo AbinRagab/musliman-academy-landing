@@ -17,7 +17,7 @@ import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
 import { formatDate } from '../../i18n/format';
 import { TODAY_KPIS } from '../../kpi/definitions';
 import { useDashboardKpis } from '../../kpi/useDashboardKpis';
-import { academyOpsOverview, retryAcademyNotification, toAcademyError } from '../../services/academyOpsService';
+import { academyEnrollmentIncomplete, academyOpsOverview, retryAcademyNotification, toAcademyError } from '../../services/academyOpsService';
 import { fetchAdminRecentActivity, fetchAdminTodayClasses, type AdminDashboardClass } from '../../services/adminDashboardService';
 import { formatMoney, minutesToHours } from '../../services/sessionTime';
 import EmailBacklogReview from '../EmailBacklogReview';
@@ -139,6 +139,7 @@ export default function TodayWorkspace() {
   const [activity, setActivity] = useState<ListState<ActivityItem[]>>({ status: 'loading' });
   const [selectedClass, setSelectedClass] = useState<AdminDashboardClass | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [more, setMore] = useState<'idle' | 'loading' | 'error'>('idle');
   const notify = useCallback((message: string, type: ToastMessage['type'] = 'info') => setToast({ type, message }), []);
 
   // Today's sessions and Recent Activity stay with the roles that could open the old Dashboard.
@@ -146,6 +147,7 @@ export default function TodayWorkspace() {
 
   const loadOverview = useCallback(() => {
     setOverview({ status: 'loading' });
+    setMore('idle');
     academyOpsOverview().then((data) => setOverview({ status: 'ready', data })).catch((error) => setOverview({ status: 'error', message: toAcademyError(error).message }));
   }, []);
   const loadToday = useCallback(() => {
@@ -167,6 +169,22 @@ export default function TodayWorkspace() {
     loadOverview();
     reloadKpis();
     if (seesSchedule) { loadToday(); loadActivity(); }
+  }
+
+  // Next page of incomplete enrollments, appended to the overview rows (the model merges them per student).
+  async function loadMoreEnrollment() {
+    if (overview.status !== 'ready') return;
+    const current = (overview.data.enrollment_incomplete as Row[] | undefined) ?? [];
+    setMore('loading');
+    try {
+      const page = await academyEnrollmentIncomplete(100, current.length);
+      const seen = new Set(current.map((row) => row.student_id));
+      const rows = [...current, ...page.rows.filter((row) => !seen.has(row.student_id))];
+      setOverview({ status: 'ready', data: { ...overview.data, enrollment_incomplete: rows, enrollment_incomplete_total: page.total } });
+      setMore('idle');
+    } catch {
+      setMore('error');
+    }
   }
 
   async function retryEmail(eventId: string) {
@@ -277,6 +295,12 @@ export default function TodayWorkspace() {
                   {note.total !== null
                     ? t('{{list}}: showing {{shown}} of {{total}}.', { list: t(note.label), shown: note.shown, total: note.total })
                     : t('{{list}}: showing the first {{shown}}. More may be waiting.', { list: t(note.label), shown: note.shown })}
+                  {note.key === 'enrollment_incomplete' && note.total !== null && note.total > note.shown && (
+                    <> <button type="button" className="today-more" onClick={loadMoreEnrollment} disabled={more === 'loading'}>
+                      {more === 'loading' ? t('Loading…') : t('Load more')}
+                    </button></>
+                  )}
+                  {note.key === 'enrollment_incomplete' && more === 'error' && <> <span role="alert">{t("Couldn't load more.")}</span></>}
                   {canOpen(role, note.href) && <> <Link to={note.href}>{t('Open the full list')}</Link></>}
                 </li>
               ))}
