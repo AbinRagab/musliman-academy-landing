@@ -40,7 +40,8 @@ export type IssueDetail =
   | { kind: 'time'; startsAt: string; timezone?: string | null; prefix?: string }
   | { kind: 'date'; value: string; prefix?: string }
   | { kind: 'money'; amount: number; currency: string }
-  | { kind: 'hours'; minutes: number };
+  | { kind: 'hours'; minutes: number }
+  | { kind: 'country'; value: string };
 
 export type Issue = {
   /** Same kind of issue on the same task is shown once (e.g. a missing link reported by two lists). */
@@ -147,7 +148,7 @@ function candidates(data: Row, now: number): { list: Candidate[]; upcomingTrials
   for (const row of data.new_leads ?? []) {
     const details: IssueDetail[] = [];
     if (row.program) details.push({ kind: 'text', text: row.program, translate: true });
-    if (row.country) details.push({ kind: 'text', text: row.country });
+    if (row.country) details.push({ kind: 'country', value: row.country });
     if (row.owner) details.push({ kind: 'text', text: row.owner });
     add({ keys: [`lead:${row.lead_id}`], entity: 'lead', title: row.full_name ?? '', href: leadHref(row.lead_id),
       issue: { type: 'new_lead', label: row.owner ? 'New lead: book a trial' : 'New lead: assign an owner and book a trial', urgency: 'open', group: 'admissions', at: row.created_at, details, actions: [open('Open lead', leadHref(row.lead_id))] } });

@@ -18,6 +18,8 @@ import { getMarketingAttributionDisplayItems, hasMarketingAttribution } from '..
 import { followUpState, fromCairoInput, toCairoInput } from '../admin/admissions/followUp';
 import { isOpenStatus, manualStatusChange, QUEUES, queueOfLead, STATUS_LABELS } from '../admin/admissions/queues';
 import { timezoneOptions } from '../services/sessionTime';
+import { countryLabel } from '../i18n/countries';
+import CountrySelect from '../admin/admissions/CountrySelect';
 import LtrText from './ui/LtrText';
 
 type ProgramOption = { id: string; name: string };
@@ -87,7 +89,7 @@ export default function LeadDetailDrawer({
   opsRefreshKey?: number;
   onNotify?: (message: string, type?: 'success' | 'error' | 'info') => void;
 }) {
-  const { t } = useDashboardLanguage();
+  const { language, t } = useDashboardLanguage();
   const panelRef = useRef<HTMLElement>(null);
   const { requestDismiss, confirmingDismiss, keepEditing } = useModalBehaviour(panelRef, onClose);
   const [editLeadType, setEditLeadType] = useState<LeadType>(lead.lead_type || 'student');
@@ -168,7 +170,7 @@ export default function LeadDetailDrawer({
           <div>
             <span className="dashboard-eyebrow">{t(isTeacherTraining ? 'Teacher Training Applications' : 'Student Admissions')}</span>
             <h2><bdi>{lead.full_name}</bdi></h2>
-            <p><ProgramName id={lead.program_id} name={lead.programName} /> · {lead.country || t('Country not set')}</p>
+            <p><ProgramName id={lead.program_id} name={lead.programName} /> · {lead.country ? countryLabel(lead.country, language) : t('Country not set')}</p>
             <p className="lead-drawer__badges"><LeadTypeBadge type={lead.lead_type} /> <LeadStatusBadge status={lead.status} /></p>
           </div>
           <div className="lead-drawer__header-actions">
@@ -184,7 +186,7 @@ export default function LeadDetailDrawer({
             <label><span>{t('Full Name')}</span><input name="full_name" defaultValue={lead.full_name} required /></label>
             <label><span><DashboardText>WhatsApp</DashboardText></span><input name="whatsapp" dir="ltr" defaultValue={lead.whatsapp || ''} /></label>
             <label><span>{t('Email')}</span><input name="email" type="email" dir="ltr" defaultValue={lead.email || ''} /></label>
-            <label><span>{t('Country')}</span><input name="country" defaultValue={lead.country || ''} /></label>
+            <CountrySelect defaultValue={lead.country} />
             <label>
               <span>{t('Time zone')}</span>
               <select name="timezone" defaultValue={lead.timezone || ''}>

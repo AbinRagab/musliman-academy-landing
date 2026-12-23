@@ -11,6 +11,7 @@ import type { LeadRecord, LeadStatus } from '../../services/leadsService';
 import { getLeadAcquisition } from '../../services/leadAttribution';
 import type { LeadSignal } from '../../services/kpiService';
 import { followUpState } from './followUp';
+import { countryLabel } from '../../i18n/countries';
 import type { QueueConfig } from './queues';
 
 export type LeadRowActions = {
@@ -95,13 +96,13 @@ export default function LeadsTable({
   nextSteps: Map<string, string>;
   actions: LeadRowActions;
 }) {
-  const { t } = useDashboardLanguage();
+  const { language, t } = useDashboardLanguage();
   const { programLabel, sourceLabel } = useCatalogLabels();
   const columns: Array<DataTableColumn<LeadRecord>> = [
     {
       header: t(queue.noun),
       accessor: (row) => (
-        <Cell secondary={row.country || t('Country not set')}>
+        <Cell secondary={row.country ? countryLabel(row.country, language) : t('Country not set')}>
           <button type="button" className="dashboard-link-button lead-table__name" onClick={() => actions.open(row)}><bdi>{row.full_name}</bdi></button>
           <LeadSignalBadges lead={row} signal={signals.get(row.id)} />
         </Cell>

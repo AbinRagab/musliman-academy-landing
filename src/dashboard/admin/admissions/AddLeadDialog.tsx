@@ -10,6 +10,7 @@ import { listTeachingLanguages, type TeachingLanguage } from '../../services/tim
 import { fromCairoInput } from './followUp';
 import { digitsOnly } from './leadList';
 import { QUEUES, STATUS_LABELS, type QueueId } from './queues';
+import CountrySelect from './CountrySelect';
 import type { OwnerOption } from './useAdmissionsData';
 
 /** How the person reached the academy; codes match the existing source labels. */
@@ -160,10 +161,7 @@ export default function AddLeadDialog({
             </ul>
           </div>
         )}
-        <label>
-          <span>{t('Country')}</span>
-          <input name="country" autoComplete="off" />
-        </label>
+        <CountrySelect />
         <label>
           <span>{t('Time zone')}</span>
           <select name="timezone" defaultValue="">

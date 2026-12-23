@@ -22,6 +22,7 @@ import { academyEnrollmentIncomplete, academyOpsOverview, retryAcademyNotificati
 import { fetchAdminRecentActivity, fetchAdminTodayClasses, type AdminDashboardClass } from '../../services/adminDashboardService';
 import { formatMoney, minutesToHours } from '../../services/sessionTime';
 import EmailBacklogReview from '../EmailBacklogReview';
+import { countryLabel } from '../../i18n/countries';
 import { buildTodayModel, canOpen, GROUP_LABELS, type Issue, type IssueDetail, type ListTotals, type Task } from './tasks';
 
 /**
@@ -53,7 +54,7 @@ function Retry({ onClick }: { onClick: () => void }) {
 }
 
 function Detail({ detail }: { detail: IssueDetail }) {
-  const { t } = useDashboardLanguage();
+  const { language, t } = useDashboardLanguage();
   switch (detail.kind) {
     case 'time':
       return <>{detail.prefix && <>{t(detail.prefix)} </>}<SessionTimeText startsAt={detail.startsAt} timezone={detail.timezone} compact /></>;
@@ -63,6 +64,8 @@ function Detail({ detail }: { detail: IssueDetail }) {
       return <>{formatMoney(detail.amount, detail.currency)}</>;
     case 'hours':
       return <>{minutesToHours(detail.minutes)}</>;
+    case 'country':
+      return <>{countryLabel(detail.value, language)}</>;
     case 'list':
       return <>{t(detail.prefix)}: {detail.items.map((item) => t(item)).join(t(', '))}</>;
     default: {

@@ -284,6 +284,10 @@ try {
 
   // ---- G. Arabic -------------------------------------------------------------------------------------------------
   console.log('G. Arabic and RTL');
+  await must(env.service.from('lead_activity_logs').insert([
+    { lead_id: studentLead, action_type: 'trial_scheduled', description: 'Free trial booked for 2026-12-27 11:00 (Africa/Cairo), 30 minutes.', new_value: 'trial_scheduled' },
+    { lead_id: studentLead, action_type: 'trial_cancelled', description: 'Trial cancelled: Parent asked for Sunday' },
+  ]).select('id'), 'activity fixtures');
   for (const [path, title] of [[`${A}/leads`, 'قبول الطلاب'], [`${A}/leads/training`, 'طلبات تدريب المعلمين']]) {
     const { context, page } = await open('ops.admin@demo.test', path, { language: 'ar' });
     const s = await summary(page);
@@ -291,12 +295,20 @@ try {
     const text = await page.locator('.dashboard-main').innerText();
     const english = ['Student Admissions', 'Follow-up', 'Clear filters', 'Add Lead', 'Teacher Training Applications', 'Pipeline'].filter((word) => text.includes(word));
     check(`Arabic ${path}: no English interface text`, english.length === 0, english);
+    if (path.endsWith('/leads')) check('Arabic list: stored English countries read in Arabic', text.includes('مصر') && !/\bEgypt\b/.test(text));
     await context.close();
   }
   {
     const { context, page } = await open('ops.admin@demo.test', `${A}/leads?lead=${studentLead}`, { language: 'ar' });
     await page.locator('.lead-drawer').waitFor();
     const text = await page.locator('.lead-drawer').innerText();
+    // Phase 4C: stored English country and booking text shown in Arabic; the stored rows are unchanged.
+    check('Arabic drawer: the stored country "Egypt" reads مصر', text.includes('مصر') && !/\bEgypt\b/.test(text), text.slice(0, 300));
+    check('Arabic drawer: the stored booking sentence is shown in Arabic with its date, time and zone', text.includes('حُجزت حصة تجريبية يوم 2026-12-27 الساعة 11:00 (Africa/Cairo)') && !text.includes('Free trial booked'));
+    check('Arabic drawer: staff-written reasons stay as typed', text.includes('Parent asked for Sunday'));
+    const stored = await must(env.service.from('lead_activity_logs').select('description').eq('lead_id', studentLead).eq('action_type', 'trial_scheduled').single(), 'stored');
+    const storedLead = await must(env.service.from('leads').select('country').eq('id', studentLead).single(), 'stored lead');
+    check('the stored activity text and country are unchanged', stored.description === 'Free trial booked for 2026-12-27 11:00 (Africa/Cairo), 30 minutes.' && storedLead.country === 'Egypt');
     check('Arabic drawer: next step and stage sections are translated', text.includes('الخطوة التالية') && text.includes('المرحلة') && !text.includes('Next step'), text.slice(0, 300));
     await context.close();
   }

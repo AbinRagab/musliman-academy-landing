@@ -27,4 +27,5 @@ export const englishPlurals: Record<string, string> = {
   '{{count}} past trials awaiting outcome|one': '{{count}} past trial awaiting outcome',
   '{{count}} filters applied|one': '{{count}} filter applied',
   '{{count}} leads are hidden by the filters.|one': '{{count}} lead is hidden by the filters.',
+  'Free trial booked for {{date}} {{time}} ({{zone}}), {{count}} minutes.|one': 'Free trial booked for {{date}} {{time}} ({{zone}}), {{count}} minute.',
 };

@@ -99,6 +99,9 @@ const plurals: Record<string, string> = {
   '{{count}} leads are hidden by the filters.|two': 'عميلان مخفيان بالفلاتر.',
   '{{count}} leads are hidden by the filters.|few': '{{count}} عملاء مخفيون بالفلاتر.',
   '{{count}} leads are hidden by the filters.|many': '{{count}} عميلًا مخفيًا بالفلاتر.',
+  'Free trial booked for {{date}} {{time}} ({{zone}}), {{count}} minutes.|one': 'حُجزت حصة تجريبية يوم {{date}} الساعة {{time}} ({{zone}})، لمدة دقيقة واحدة.',
+  'Free trial booked for {{date}} {{time}} ({{zone}}), {{count}} minutes.|two': 'حُجزت حصة تجريبية يوم {{date}} الساعة {{time}} ({{zone}})، لمدة دقيقتين.',
+  'Free trial booked for {{date}} {{time}} ({{zone}}), {{count}} minutes.|few': 'حُجزت حصة تجريبية يوم {{date}} الساعة {{time}} ({{zone}})، لمدة {{count}} دقائق.',
 };
 
 export default plurals;

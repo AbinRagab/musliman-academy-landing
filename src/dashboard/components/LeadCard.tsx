@@ -10,6 +10,7 @@ import LtrText from './ui/LtrText';
 import { formatDateTime } from '../i18n/format';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import { followUpState } from '../admin/admissions/followUp';
+import { countryLabel } from '../i18n/countries';
 import { Badge } from './ui';
 
 function formatFollowUp(value: string | null, t: (message: string) => string) {
@@ -31,7 +32,7 @@ export default function LeadCard({
   onOpen: (lead: LeadRecord) => void;
   onQuickStatus: (lead: LeadRecord) => void;
 }) {
-  const { t } = useDashboardLanguage();
+  const { language, t } = useDashboardLanguage();
   const isTeacherTraining = lead.lead_type === 'teacher_training';
   const assignmentLabel = isTeacherTraining ? (lead.assignedOwnerName || t('No reviewer')) : (lead.assignedTeacherName || t('Unassigned'));
 
@@ -45,7 +46,7 @@ export default function LeadCard({
       <div className="lead-card__top">
         <div>
           <h3>{lead.full_name}</h3>
-          <p><ProgramName id={lead.program_id} name={lead.programName} /> - {lead.country || <DashboardText>Country not set</DashboardText>}</p>
+          <p><ProgramName id={lead.program_id} name={lead.programName} /> - {lead.country ? countryLabel(lead.country, language) : <DashboardText>Country not set</DashboardText>}</p>
           <LeadSignalBadges lead={lead} signal={signal} />
         </div>
         <div className="lead-card__badges">
