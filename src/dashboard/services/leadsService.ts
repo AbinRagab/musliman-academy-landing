@@ -62,6 +62,12 @@ export type LeadRecord = {
   is_internal?: boolean;
   internal_reason?: string | null;
   internal_marked_at?: string | null;
+  /** Phase 4B (migration 20261224100000): the next step, the last recorded attempt, and a confirmed duplicate link. */
+  next_action?: string | null;
+  last_contact_attempt_at?: string | null;
+  duplicate_of?: string | null;
+  duplicate_reason?: string | null;
+  duplicate_marked_at?: string | null;
   created_at: string;
   updated_at: string;
   programName?: string;
@@ -398,12 +404,12 @@ export async function addLeadNote(leadId: string, note: string) {
  */
 export async function scheduleLeadFollowUp(leadId: string, nextFollowUpAt: string, nextStep: string) {
   const client = requireSupabase();
-  const { data, error } = await client
-    .from('leads')
-    .update({ next_follow_up_at: nextFollowUpAt })
-    .eq('id', leadId)
-    .select('*')
-    .single();
+  const update = (values: Record<string, string>) => client.from('leads').update(values).eq('id', leadId).select('*').single();
+  // Phase 4B keeps the next step on the lead; before migration 20261224100000 the column does not exist yet.
+  let { data, error } = await update({ next_follow_up_at: nextFollowUpAt, next_action: nextStep.trim() });
+  if (error && (error.code === 'PGRST204' || /next_action/.test(error.message || ''))) {
+    ({ data, error } = await update({ next_follow_up_at: nextFollowUpAt }));
+  }
 
   if (error) {
     throw error;
@@ -433,6 +439,121 @@ export async function fetchFollowUpsDue(limit = 25): Promise<{ rows: FollowUpDue
     .limit(limit);
   if (error) throw error;
   return { rows: (data || []) as FollowUpDueRow[], total: count ?? (data || []).length };
+}
+
+export type ContactChannel = 'whatsapp' | 'phone' | 'email' | 'in_person' | 'other';
+export type ContactOutcome = 'reached' | 'no_answer' | 'left_message' | 'wrong_number' | 'other';
+
+export type ContactAttempt = {
+  id: string;
+  lead_id: string;
+  attempted_at: string;
+  channel: ContactChannel;
+  outcome: ContactOutcome;
+  note: string | null;
+  next_action: string | null;
+  next_follow_up_at: string | null;
+  status_before: LeadStatus | null;
+  status_after: LeadStatus | null;
+  recorded_by: string | null;
+  recorded_role: string | null;
+  created_at: string;
+  recordedByName?: string;
+};
+
+export type RecordContactInput = {
+  leadId: string;
+  attemptedAt: string;
+  channel: ContactChannel;
+  outcome: ContactOutcome;
+  note?: string | null;
+  status?: LeadStatus | null;
+  nextAction?: string | null;
+  nextFollowUpAt?: string | null;
+};
+
+/** Records a real contact attempt (Phase 4B). Contact dates are set by the database from attempts only (D4/D5). */
+export async function recordLeadContact(input: RecordContactInput) {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc('record_lead_contact', {
+    p_lead_id: input.leadId,
+    p_attempted_at: input.attemptedAt,
+    p_channel: input.channel,
+    p_outcome: input.outcome,
+    p_note: input.note || null,
+    p_status: input.status || null,
+    p_next_action: input.nextAction || null,
+    p_next_follow_up_at: input.nextFollowUpAt || null,
+  });
+  if (error) throw error;
+  return data as ContactAttempt;
+}
+
+export async function fetchContactAttempts(leadId: string): Promise<ContactAttempt[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('lead_contact_attempts')
+    .select('*')
+    .eq('lead_id', leadId)
+    .order('attempted_at', { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  const rows = (data || []) as ContactAttempt[];
+  const ids = Array.from(new Set(rows.map((row) => row.recorded_by).filter(Boolean))) as string[];
+  if (!ids.length) return rows;
+  const { data: people } = await client.from('profiles').select('id, full_name').in('id', ids);
+  const names = new Map((people || []).map((person: { id: string; full_name: string | null }) => [person.id, person.full_name || '']));
+  return rows.map((row) => ({ ...row, recordedByName: row.recorded_by ? names.get(row.recorded_by) : undefined }));
+}
+
+export type DuplicateCandidate = {
+  lead_id: string;
+  full_name: string;
+  status: LeadStatus;
+  created_at: string;
+  duplicate_of: string | null;
+  same_phone: boolean;
+  same_email: boolean;
+  same_name: boolean;
+  minutes_apart: number;
+};
+
+/** Possible duplicates of one lead with the evidence (same type only; rows follow the leads policies). */
+export async function fetchDuplicateCandidates(leadId: string): Promise<DuplicateCandidate[]> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc('lead_duplicate_candidates', { p_lead_id: leadId });
+  if (error) throw error;
+  return (data || []) as DuplicateCandidate[];
+}
+
+export async function markLeadDuplicate(leadId: string, primaryId: string, reason: string) {
+  const client = requireSupabase();
+  const { error } = await client.rpc('mark_lead_duplicate', { p_lead_id: leadId, p_primary_id: primaryId, p_reason: reason, p_confirm: true });
+  if (error) throw error;
+}
+
+export async function unmarkLeadDuplicate(leadId: string, reason: string) {
+  const client = requireSupabase();
+  const { error } = await client.rpc('unmark_lead_duplicate', { p_lead_id: leadId, p_reason: reason });
+  if (error) throw error;
+}
+
+export type LeadUniqueCounts = {
+  A1_submissions: number;
+  A1_linked_duplicates: number;
+  A1_unique: number;
+  T1_submissions: number;
+  T1_linked_duplicates: number;
+  T1_unique: number;
+  linked_duplicates_open: number;
+};
+
+/** Raw submissions (A1/T1, unchanged in dashboard_kpis) and unique leads without confirmed linked duplicates. */
+export async function fetchLeadUniqueCounts(): Promise<LeadUniqueCounts> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc('lead_unique_counts');
+  if (error) throw error;
+  return data as LeadUniqueCounts;
 }
 
 export async function fetchLeadActivity(leadId: string) {

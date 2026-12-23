@@ -21,10 +21,12 @@ export type LeadListFilters = {
   /** Created between these Cairo dates (inclusive), YYYY-MM-DD or empty. */
   from: string;
   to: string;
+  /** Phase 4B (D2): confirmed linked duplicates are hidden unless shown. */
+  duplicates: 'hide' | 'show';
 };
 
 export const EMPTY_FILTERS: LeadListFilters = {
-  search: '', status: 'all', program: 'all', source: 'all', owner: 'all', teacher: 'all', followUp: 'all', from: '', to: '',
+  search: '', status: 'all', program: 'all', source: 'all', owner: 'all', teacher: 'all', followUp: 'all', from: '', to: '', duplicates: 'hide',
 };
 
 export const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
@@ -37,7 +39,8 @@ export const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
 
 /** Number of filters that differ from the defaults (search included). */
 export function activeFilterCount(filters: LeadListFilters) {
-  return (Object.keys(EMPTY_FILTERS) as Array<keyof LeadListFilters>).filter((key) => filters[key].trim() !== EMPTY_FILTERS[key]).length;
+  // Showing linked duplicates widens the list, so it is not counted as a filter.
+  return (Object.keys(EMPTY_FILTERS) as Array<keyof LeadListFilters>).filter((key) => key !== 'duplicates' && filters[key].trim() !== EMPTY_FILTERS[key]).length;
 }
 
 export const digitsOnly = (value: string | null | undefined) => String(value ?? '').replace(/\D/g, '');
@@ -61,6 +64,7 @@ export function matchesSearch(lead: LeadRecord, query: string) {
 
 export function matchesFilters(lead: LeadRecord, filters: LeadListFilters, queue: QueueConfig, now = new Date()) {
   if ((lead.lead_type ?? 'student') !== queue.leadType) return false;
+  if (filters.duplicates === 'hide' && lead.duplicate_of) return false;
   if (filters.status !== 'all' && lead.status !== filters.status) return false;
   if (filters.program !== 'all' && lead.program_id !== filters.program && lead.programName !== filters.program) return false;
   if (filters.source !== 'all' && (lead.source || 'website') !== filters.source) return false;

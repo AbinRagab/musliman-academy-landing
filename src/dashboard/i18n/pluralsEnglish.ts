@@ -28,4 +28,8 @@ export const englishPlurals: Record<string, string> = {
   '{{count}} filters applied|one': '{{count}} filter applied',
   '{{count}} leads are hidden by the filters.|one': '{{count}} lead is hidden by the filters.',
   'Free trial booked for {{date}} {{time}} ({{zone}}), {{count}} minutes.|one': 'Free trial booked for {{date}} {{time}} ({{zone}}), {{count}} minute.',
+  '{{count}} linked duplicates hidden|one': '{{count}} linked duplicate hidden',
+  'Includes {{count}} linked duplicates|one': 'Includes {{count}} linked duplicate',
+  '{{count}} records are linked to this lead as duplicates.|one': '{{count}} record is linked to this lead as a duplicate.',
+  '{{count}} minutes apart|one': '{{count}} minute apart',
 };

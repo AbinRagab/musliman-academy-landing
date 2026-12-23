@@ -277,3 +277,70 @@
 .lead-drawer {
   z-index: var(--z-drawer);
 }
+
+/* Phase 4B: contact history and duplicate links in the lead details. */
+.lead-contact-list,
+.lead-duplicate-candidates {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lead-contact-item {
+  display: grid;
+  gap: 0.25rem;
+  padding-block: 0.5rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.lead-contact-item p {
+  margin: 0;
+}
+
+.lead-contact-item small,
+.lead-contact-empty,
+.lead-duplicate-candidates__evidence {
+  color: var(--color-text-muted);
+  font-size: var(--dashboard-font-sm);
+}
+
+.lead-contact-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lead-duplicate-link {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.lead-duplicate-link p {
+  margin: 0;
+}
+
+.lead-duplicate-candidates li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.lead-duplicate-candidates__evidence {
+  flex-basis: 100%;
+}
+
+/* While a lead panel is open, toasts appear at the bottom so they never cover its title or close button. */
+body:has(.lead-drawer) .dashboard-toast {
+  inset-block-start: auto;
+  inset-block-end: 18px;
+}

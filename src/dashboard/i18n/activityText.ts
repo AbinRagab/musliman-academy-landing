@@ -25,6 +25,9 @@ export const ACTIVITY_TITLES: Record<string, string> = {
   trial_status_changed: 'Trial status changed',
   converted_to_student: 'Enrolled as a student',
   classification_changed: 'Classification changed',
+  contact_attempt: 'Contact attempt',
+  duplicate_linked: 'Duplicate linked',
+  duplicate_unlinked: 'Duplicate link removed',
 };
 
 const TRIAL_STATUS: Record<string, string> = {
@@ -45,7 +48,17 @@ const FIXED: Record<string, string> = {
 const statusLabel = (status: string, t: Translate) => (status in STATUS_LABELS ? t(STATUS_LABELS[status as LeadStatus]) : status);
 
 type Pattern = { re: RegExp; render: (m: RegExpMatchArray, t: Translate) => string };
+const CHANNELS: Record<string, string> = { WhatsApp: 'WhatsApp', 'Phone call': 'Phone call', Email: 'Email', 'In person': 'In person', 'Other channel': 'Other channel' };
+const OUTCOMES: Record<string, string> = { reached: 'Reached', 'no answer': 'No answer', 'left a message': 'Left a message', 'wrong number': 'Wrong number', 'other outcome': 'Other outcome' };
+
 const PATTERNS: Pattern[] = [
+  // Phase 4B: record_lead_contact() writes "<Channel> contact: <outcome>." followed by the staff note, if any.
+  { re: /^(WhatsApp|Phone call|Email|In person|Other channel) contact: (reached|no answer|left a message|wrong number|other outcome)\.(?: ([\s\S]*))?$/,
+    render: (m, t) => [t('{{channel}} contact: {{outcome}}.', { channel: t(CHANNELS[m[1]]), outcome: t(OUTCOMES[m[2]]) }), m[3]].filter(Boolean).join(' ') },
+  { re: /^Linked as a duplicate: ([\s\S]*)$/, render: (m, t) => t('Linked as a duplicate: {{reason}}', { reason: m[1] }) },
+  { re: /^A duplicate record was linked to this lead: ([\s\S]*)$/, render: (m, t) => t('A duplicate record was linked to this lead: {{reason}}', { reason: m[1] }) },
+  { re: /^Duplicate link removed: ([\s\S]*)$/, render: (m, t) => t('Duplicate link removed: {{reason}}', { reason: m[1] }) },
+  { re: /^A linked duplicate was separated from this lead: ([\s\S]*)$/, render: (m, t) => t('A linked duplicate was separated from this lead: {{reason}}', { reason: m[1] }) },
   { re: /^Free trial booked for (\S+) (\S+) \(([^)]+)\), (\d+) minutes\.$/,
     render: (m, t) => t('Free trial booked for {{date}} {{time}} ({{zone}}), {{count}} minutes.', { date: m[1], time: m[2], zone: m[3], count: Number(m[4]) }) },
   { re: /^Trial moved from (\S+) (\S+) to (\S+) (\S+) \(([^)]+)\)\. Reason: ([\s\S]*)$/,

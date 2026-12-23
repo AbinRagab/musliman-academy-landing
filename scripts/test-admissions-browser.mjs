@@ -42,6 +42,7 @@ async function cleanup() {
   const ids = (rows ?? []).map((row) => row.id);
   if (ids.length) {
     await env.service.from('lead_activity_logs').delete().in('lead_id', ids);
+    await env.service.from('lead_duplicate_events').delete().in('lead_id', ids);
     await env.service.from('leads').delete().in('id', ids);
   }
 }
@@ -51,6 +52,8 @@ const insertLead = async (name, extra = {}) => (await must(env.service.from('lea
 }).select('id').single(), name)).id;
 const studentLead = await insertLead('Student');
 const trainingLead = await insertLead('Applicant', { lead_type: 'teacher_training', form_type: 'teacher_training', whatsapp: '+201000004401' });
+const dupFirst = await insertLead('Dup Family', { whatsapp: '+201000004490', created_at: new Date(Date.now() - 5 * 60_000).toISOString() });
+const dupSecond = await insertLead('Dup Family', { whatsapp: '01000004490' });
 await insertLead('Overdue', { status: 'contacted', next_follow_up_at: new Date(Date.now() - 3 * 86_400_000).toISOString(), whatsapp: '+201000004402' });
 
 const counts = async () => {
@@ -165,7 +168,8 @@ try {
     check('closing the drawer removes ?lead', !new URL(page.url()).searchParams.has('lead'));
     await page.goto(`${base}${A}/leads?lead=00000000-0000-0000-0000-000000000000`);
     await settle(page);
-    check('an unknown lead id shows "Couldn\'t load this lead" with Retry', await page.getByText("Couldn't load this lead").isVisible() && await page.getByRole('button', { name: 'Retry' }).first().isVisible());
+    const shown = await page.getByText("Couldn't load this lead").waitFor({ timeout: 10000 }).then(() => true, () => false);
+    check('an unknown lead id shows "Couldn\'t load this lead" with Retry', shown && await page.locator('.dashboard-data-error').getByRole('button', { name: 'Retry' }).isVisible());
     await context.close();
   }
 
@@ -203,7 +207,7 @@ try {
     await settle(page);
     await axe(page, 'lead drawer');
     const drawerButtons = await page.locator('.lead-drawer button').allInnerTexts();
-    const repeated = ['Book Free Trial', 'Enroll', 'Schedule Follow-up', 'Mark Lost'].filter((name) => drawerButtons.filter((text) => text.trim() === name).length > 1);
+    const repeated = ['Book Free Trial', 'Enroll', 'Schedule Follow-up', 'Record Contact', 'Mark Lost'].filter((name) => drawerButtons.filter((text) => text.trim() === name).length > 1);
     check('each lead action appears once in the drawer', repeated.length === 0, repeated);
     await page.locator('.lead-drawer').getByRole('button', { name: 'Schedule Follow-up' }).first().click();
     const dialog = page.getByRole('dialog', { name: /Schedule Follow-up/ });
@@ -279,6 +283,96 @@ try {
     check('Today lists the overdue follow-up as overdue, linking to its lead', await task.getAttribute('data-urgency') === 'overdue'
       && (await task.innerText()).includes('Follow-up overdue')
       && /\/dashboard\/admin\/leads\?lead=/.test(await task.locator('.today-task__title').getAttribute('href') ?? ''));
+    await context.close();
+  }
+
+  // ---- J. Contacts and duplicates (Phase 4B) -------------------------------------------------------------------
+  console.log('J. Contacts and duplicates');
+  {
+    const { context, page } = await open('sara.admissions@demo.test', `${A}/leads?lead=${dupSecond}`);
+    await page.locator('.lead-drawer').waitFor();
+    await settle(page);
+    const drawer = page.locator('.lead-drawer');
+    check('a lead without attempts says no contact was recorded', await drawer.getByText('No contact attempts recorded yet').isVisible());
+    await drawer.locator('.lead-next-step').getByRole('button', { name: 'Record Contact' }).click();
+    const dialog = page.getByRole('dialog', { name: /Record Contact/ });
+    await axe(page, 'Record Contact dialog');
+    const cairoNow = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(Date.now() - 2 * 3_600_000)).replace(', ', 'T');
+    await dialog.getByLabel('When (Cairo time)').fill(cairoNow);
+    await dialog.getByLabel('Channel').selectOption('phone');
+    await dialog.getByLabel('Outcome').selectOption('reached');
+    await dialog.getByLabel('Stage after this contact').selectOption('contacted');
+    await dialog.getByRole('button', { name: 'Save Contact' }).click();
+    check('an open lead needs a next step before saving', await dialog.locator('.dashboard-form__error').count() > 0);
+    await dialog.getByLabel('Next step (required)').fill('Send trial times for Sunday');
+    await dialog.getByRole('button', { name: 'Save Contact' }).click();
+    await dialog.waitFor({ state: 'detached' });
+    await settle(page);
+    const saved = await must(env.service.from('leads').select('status, last_contact_at, last_contact_attempt_at, next_action, next_follow_up_at').eq('id', dupSecond).single(), 'saved');
+    const expectedContact = new Date(`${cairoNow}:00+02:00`).toISOString();
+    check('the contact date is the time it happened, set from the attempt', saved.last_contact_at && new Date(saved.last_contact_at).toISOString() === expectedContact, [saved.last_contact_at, expectedContact]);
+    check('status, next action and follow-up are saved with the contact', saved.status === 'contacted' && saved.next_action === 'Send trial times for Sunday' && saved.next_follow_up_at);
+    const attempts = await must(env.service.from('lead_contact_attempts').select('channel, outcome, recorded_role').eq('lead_id', dupSecond), 'attempts');
+    check('one attempt is recorded with channel, outcome and role', attempts.length === 1 && attempts[0].channel === 'phone' && attempts[0].outcome === 'reached' && attempts[0].recorded_role === 'admissions', attempts);
+    await drawer.locator('.lead-contact-item').first().waitFor();
+    check('the contact history lists the attempt', (await drawer.locator('.lead-contact-item').first().innerText()).includes('Phone call'));
+
+    // Duplicate link: evidence shown, reason and confirmation required.
+    const candidate = drawer.locator('.lead-duplicate-candidates li', { hasText: `${PREFIX} Dup Family` });
+    await candidate.waitFor();
+    check('the candidate shows its evidence', /Same WhatsApp number/.test(await candidate.innerText()) && /Same name/.test(await candidate.innerText()));
+    await candidate.getByRole('button', { name: 'Link as duplicate of this record' }).click();
+    const link = page.getByRole('dialog', { name: /Link as Duplicate/ });
+    await axe(page, 'Link as Duplicate dialog');
+    await link.locator('textarea').fill('Same parent submitted the form twice');
+    check('linking stays disabled until the check is confirmed', await link.getByRole('button', { name: 'Link as Duplicate' }).isDisabled());
+    await link.locator('input[type="checkbox"]').check();
+    await link.getByRole('button', { name: 'Link as Duplicate' }).click();
+    await link.waitFor({ state: 'detached' });
+    await drawer.getByText('Linked as a duplicate of').waitFor();
+    const linked = await must(env.service.from('leads').select('duplicate_of, duplicate_reason').eq('id', dupSecond).single(), 'linked');
+    check('the link is saved with its reason; both records are kept', linked.duplicate_of === dupFirst && linked.duplicate_reason === 'Same parent submitted the form twice'
+      && (await env.service.from('leads').select('id', { count: 'exact', head: true }).in('id', [dupFirst, dupSecond])).count === 2);
+    const closed = await drawer.locator('.lead-drawer__header-actions').getByRole('button', { name: 'Close lead details' }).click({ timeout: 8000 }).then(() => true, () => false);
+    if (!closed) {
+      await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/close-after-link.png` : 'close-after-link.png' });
+      check('the lead panel can be closed after linking a duplicate', false, await page.evaluate(() => {
+        const btn = document.querySelector('.lead-drawer__header-actions button[aria-label]');
+        if (!btn) return 'no close button';
+        const r = btn.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return { rect: [r.x, r.y, r.width, r.height], hit: hit?.className, hitText: hit?.textContent?.slice(0, 60) };
+      }));
+      await page.goto(`${base}${A}/leads`);
+      await settle(page);
+    }
+    await page.locator('.lead-toolbar input').first().fill(`${PREFIX} Dup Family`);
+    const listText = await page.locator('.dashboard-card--lead-workspace').innerText();
+    check('the list hides the linked duplicate and says so', /1 linked duplicate hidden/.test(listText) && (await page.locator('.dashboard-table tbody tr').count()) === 1, listText.slice(0, 300));
+    await page.getByRole('button', { name: 'Show linked duplicates' }).click();
+    check('"Show linked duplicates" lists it with a badge', (await page.locator('.dashboard-table tbody tr').count()) === 2 && await page.getByText('Linked duplicate', { exact: true }).first().isVisible());
+    const a1Note = await page.locator('[data-kpi="A1"]').innerText();
+    check('the A1 card keeps the raw count and says it includes linked duplicates', /Includes \d+ linked duplicates?/.test(a1Note), a1Note);
+    await context.close();
+  }
+  {
+    const { context, page } = await open('sara.admissions@demo.test', `${A}/leads?lead=${dupSecond}`);
+    const drawer = page.locator('.lead-drawer');
+    await drawer.getByRole('button', { name: 'Remove Link' }).click();
+    const unlink = page.getByRole('dialog', { name: /Remove Duplicate Link/ });
+    await unlink.locator('textarea').fill('Different child in the same family');
+    await unlink.getByRole('button', { name: 'Remove Link' }).click();
+    await unlink.waitFor({ state: 'detached' });
+    await drawer.getByText('Linked as a duplicate of').waitFor({ state: 'detached' });
+    const events = await must(env.service.from('lead_duplicate_events').select('action').eq('lead_id', dupSecond).order('id'), 'events');
+    const after = await must(env.service.from('leads').select('duplicate_of').eq('id', dupSecond).single(), 'after');
+    check('unlinking restores the record and both actions are audited', after.duplicate_of === null && events.map((e) => e.action).join(',') === 'linked,unlinked', events);
+    await context.close();
+  }
+  {
+    const { context, page } = await open('ops.admin@demo.test', `${A}/leads?lead=${dupSecond}`, { language: 'ar' });
+    const text = await page.locator('.lead-drawer').innerText();
+    check('Arabic: contact history and duplicate sections are translated', text.includes('سجل التواصل') && text.includes('مكالمة هاتفية') && text.includes('السجلات المكررة') && !text.includes('Contact history'));
     await context.close();
   }
 

@@ -102,6 +102,19 @@ const plurals: Record<string, string> = {
   'Free trial booked for {{date}} {{time}} ({{zone}}), {{count}} minutes.|one': 'حُجزت حصة تجريبية يوم {{date}} الساعة {{time}} ({{zone}})، لمدة دقيقة واحدة.',
   'Free trial booked for {{date}} {{time}} ({{zone}}), {{count}} minutes.|two': 'حُجزت حصة تجريبية يوم {{date}} الساعة {{time}} ({{zone}})، لمدة دقيقتين.',
   'Free trial booked for {{date}} {{time}} ({{zone}}), {{count}} minutes.|few': 'حُجزت حصة تجريبية يوم {{date}} الساعة {{time}} ({{zone}})، لمدة {{count}} دقائق.',
+  '{{count}} linked duplicates hidden|one': 'مكرر مربوط واحد مخفي',
+  '{{count}} linked duplicates hidden|two': 'مكرران مربوطان مخفيان',
+  '{{count}} linked duplicates hidden|few': '{{count}} مكررات مربوطة مخفية',
+  '{{count}} linked duplicates hidden|many': '{{count}} مكررًا مربوطًا مخفيًا',
+  'Includes {{count}} linked duplicates|one': 'يشمل مكررًا مربوطًا واحدًا',
+  'Includes {{count}} linked duplicates|two': 'يشمل مكررين مربوطين',
+  'Includes {{count}} linked duplicates|few': 'يشمل {{count}} مكررات مربوطة',
+  '{{count}} records are linked to this lead as duplicates.|one': 'سجل واحد مربوط بهذا العميل كمكرر.',
+  '{{count}} records are linked to this lead as duplicates.|two': 'سجلان مربوطان بهذا العميل كمكررين.',
+  '{{count}} records are linked to this lead as duplicates.|few': '{{count}} سجلات مربوطة بهذا العميل كمكررات.',
+  '{{count}} minutes apart|one': 'بفارق دقيقة واحدة',
+  '{{count}} minutes apart|two': 'بفارق دقيقتين',
+  '{{count}} minutes apart|few': 'بفارق {{count}} دقائق',
 };
 
 export default plurals;

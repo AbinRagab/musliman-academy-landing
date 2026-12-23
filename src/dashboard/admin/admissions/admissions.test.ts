@@ -104,3 +104,15 @@ describe('queue list filters and sorting', () => {
     expect(pageOf(many, 9, 25).page).toBe(3);
   });
 });
+
+describe('linked duplicates in the list (owner decision D2)', () => {
+  const primary = lead({ id: 'p', full_name: 'Primary' });
+  const duplicate = lead({ id: 'd', full_name: 'Second form', duplicate_of: 'p' });
+  it('hides confirmed linked duplicates by default and shows them on request', () => {
+    expect(filterLeads([primary, duplicate], EMPTY_FILTERS, QUEUES.student).map((row) => row.id)).toEqual(['p']);
+    expect(filterLeads([primary, duplicate], { ...EMPTY_FILTERS, duplicates: 'show' }, QUEUES.student).map((row) => row.id)).toEqual(['p', 'd']);
+  });
+  it('showing duplicates widens the list, so it is not counted as an applied filter', () => {
+    expect(activeFilterCount({ ...EMPTY_FILTERS, duplicates: 'show' })).toBe(0);
+  });
+});

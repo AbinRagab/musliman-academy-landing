@@ -17,6 +17,8 @@ import type { QueueConfig } from './queues';
 export type LeadRowActions = {
   open: (lead: LeadRecord, mode?: 'view' | 'edit') => void;
   setStatus: (lead: LeadRecord, status: LeadStatus) => void;
+  /** Phase 4B: record a real contact attempt (replaces "Mark Contacted" when available). */
+  recordContact?: (lead: LeadRecord) => void;
   assignOwner: (lead: LeadRecord) => void;
   assignTeacher: (lead: LeadRecord) => void;
   bookTrial: (lead: LeadRecord) => void;
@@ -67,7 +69,9 @@ function RowActions({ lead, queue, actions }: { lead: LeadRecord; queue: QueueCo
       actions={[
         { label: 'Edit Lead', onClick: () => actions.open(lead, 'edit') },
         { label: 'Schedule Follow-up', onClick: () => actions.followUp(lead), hidden: !open },
-        { label: 'Mark Contacted', onClick: () => actions.setStatus(lead, 'contacted'), hidden: lead.status !== 'new' },
+        actions.recordContact
+          ? { label: 'Record Contact', onClick: () => actions.recordContact!(lead), hidden: lead.status === 'enrolled' || lead.status === 'lost' }
+          : { label: 'Mark Contacted', onClick: () => actions.setStatus(lead, 'contacted'), hidden: lead.status !== 'new' },
         { label: queue.id === 'training' ? 'Assign Reviewer' : 'Assign Owner', onClick: () => actions.assignOwner(lead) },
         ...(queue.conversion
           ? [
@@ -105,6 +109,7 @@ export default function LeadsTable({
         <Cell secondary={row.country ? countryLabel(row.country, language) : t('Country not set')}>
           <button type="button" className="dashboard-link-button lead-table__name" onClick={() => actions.open(row)}><bdi>{row.full_name}</bdi></button>
           <LeadSignalBadges lead={row} signal={signals.get(row.id)} />
+          {row.duplicate_of && <Badge tone="neutral">{t('Linked duplicate')}</Badge>}
         </Cell>
       ),
     },

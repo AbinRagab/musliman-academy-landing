@@ -22,6 +22,12 @@ import {
   createLead,
   fetchLeadActivity,
   fetchLeadById,
+  fetchLeadUniqueCounts,
+  markLeadDuplicate,
+  recordLeadContact,
+  unmarkLeadDuplicate,
+  type DuplicateCandidate,
+  type LeadUniqueCounts,
   scheduleLeadFollowUp,
   updateLead,
   updateLeadStatus,
@@ -32,7 +38,9 @@ import {
 } from '../../services/leadsService';
 import AddLeadDialog from './AddLeadDialog';
 import AdmissionsToolbar, { type ViewMode } from './AdmissionsToolbar';
+import { LinkDuplicateDialog, RecordContactDialog, UnlinkDuplicateDialog } from './ContactDialogs';
 import FollowUpDialog from './FollowUpDialog';
+import LeadCrmSections from './LeadCrmSections';
 import { AssignOwnerDialog, ClassifyDialog, MarkLostDialog } from './LeadDialogs';
 import LeadsTable, { type LeadRowActions } from './LeadsTable';
 import { exportLeadRows } from './leadExport';
@@ -69,7 +77,11 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
   const [activitiesError, setActivitiesError] = useState(false);
   const [savingLead, setSavingLead] = useState(false);
   const [deepLinkError, setDeepLinkError] = useState(false);
-  const [dialog, setDialog] = useState<null | { kind: 'followUp' | 'owner' | 'teacher' | 'lost' | 'classify' | 'trial' | 'enroll'; lead: LeadRecord; trialId?: string | null }>(null);
+  const [dialog, setDialog] = useState<null | { kind: 'followUp' | 'owner' | 'teacher' | 'lost' | 'classify' | 'trial' | 'enroll' | 'contact' | 'unlink'; lead: LeadRecord; trialId?: string | null }
+    | { kind: 'link'; lead: LeadRecord; primary: DuplicateCandidate }>(null);
+  const [crmRefreshKey, setCrmRefreshKey] = useState(0);
+  // Phase 4B: unique-lead counts (raw A1/T1 stay as dashboard_kpis returns them). Missing before the migration.
+  const [uniqueCounts, setUniqueCounts] = useState<LeadUniqueCounts | null>(null);
   const [selectedTeacherId, setSelectedTeacherId] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [opsRefreshKey, setOpsRefreshKey] = useState(0);
@@ -86,7 +98,16 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
   const sorted = useMemo(() => sortLeads(filtered, sort, queue), [filtered, sort, queue]);
   const current = pageOf(sorted, page, pageSize);
   const sources = useMemo(() => Array.from(new Set(queueLeads.map((lead) => lead.source || 'website'))).sort(), [queueLeads]);
-  const nextSteps = useMemo(() => new Map<string, string>(), []);
+  const nextSteps = useMemo(() => new Map(queueLeads.filter((lead) => lead.next_action).map((lead) => [lead.id, lead.next_action as string])), [queueLeads]);
+  const hiddenDuplicates = useMemo(
+    () => (filters.duplicates === 'hide' ? filterLeads(queueLeads, { ...filters, duplicates: 'show' }, queue).filter((lead) => lead.duplicate_of).length : 0),
+    [queueLeads, filters, queue],
+  );
+  useEffect(() => {
+    let cancelled = false;
+    fetchLeadUniqueCounts().then((counts) => { if (!cancelled) setUniqueCounts(counts); }).catch(() => { if (!cancelled) setUniqueCounts(null); });
+    return () => { cancelled = true; };
+  }, [kpiState]);
 
   // ?lead=<id> opens a lead; a lead of the other queue moves to that queue's tab with the same link.
   const requestedLeadId = searchParams.get('lead');
@@ -141,6 +162,7 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
   async function refresh(leadId?: string) {
     await data.reload();
     reloadKpis();
+    setCrmRefreshKey((key) => key + 1);
     if (leadId && selected?.id === leadId) {
       const fresh = await fetchLeadById(leadId).catch(() => null);
       if (fresh) setSelected(fresh);
@@ -190,12 +212,18 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
     assignTeacher: (lead) => { setSelectedTeacherId(lead.assigned_teacher_id || data.teachers[0]?.id || ''); setDialog({ kind: 'teacher', lead }); },
     bookTrial: (lead) => setDialog({ kind: 'trial', lead }),
     followUp: (lead) => setDialog({ kind: 'followUp', lead }),
+    recordContact: canManage ? (lead) => setDialog({ kind: 'contact', lead }) : undefined,
     markLost: (lead) => setDialog({ kind: 'lost', lead }),
     enroll: (lead) => setDialog({ kind: 'enroll', lead }),
     classify: canClassify ? (lead) => setDialog({ kind: 'classify', lead }) : undefined,
   };
 
   const closeDialog = () => setDialog(null);
+  // D2: A1/T1 stay raw submissions; when confirmed duplicates are linked, the card says how many it includes.
+  const kpiPeriodLabel = (id: string) => {
+    const linked = id === 'A1' ? uniqueCounts?.A1_linked_duplicates : id === 'T1' ? uniqueCounts?.T1_linked_duplicates : 0;
+    return linked ? `${t('This month (Cairo)')} · ${t('Includes {{count}} linked duplicates', { count: linked })}` : t('This month (Cairo)');
+  };
   const status = data.status === 'loading' ? 'loading' : data.status === 'error' ? 'error' : filtered.length === 0 ? 'empty' : 'ready';
   const filteredOut = queueLeads.length - filtered.length;
 
@@ -217,7 +245,7 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
       />
 
       <div className="dashboard-stats-grid dashboard-stats-grid--leads">
-        {queue.kpis.map((id) => <KpiCard key={id} id={id} state={kpiState} onRetry={reloadKpis} periodLabel={t('This month (Cairo)')} />)}
+        {queue.kpis.map((id) => <KpiCard key={id} id={id} state={kpiState} onRetry={reloadKpis} periodLabel={kpiPeriodLabel(id)} />)}
       </div>
 
       {deepLinkError && (
@@ -244,7 +272,14 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
           <div className="admissions-toolbar__row">
             <p className="admissions-toolbar__summary" aria-live="polite">
               <strong>{t('{{count}} leads', { count: sorted.length })}</strong>
-              {filteredOut > 0 && <span>{t('{{count}} more hidden by filters', { count: filteredOut })}</span>}
+              {filteredOut - hiddenDuplicates > 0 && <span>{t('{{count}} more hidden by filters', { count: filteredOut - hiddenDuplicates })}</span>}
+              {hiddenDuplicates > 0 && (
+                <span>
+                  {t('{{count}} linked duplicates hidden', { count: hiddenDuplicates })}{' '}
+                  <Button variant="ghost" size="sm" onClick={() => setFilters({ ...filters, duplicates: 'show' })}>{t('Show linked duplicates')}</Button>
+                </span>
+              )}
+              {filters.duplicates === 'show' && <Button variant="ghost" size="sm" onClick={() => setFilters({ ...filters, duplicates: 'hide' })}>{t('Hide linked duplicates')}</Button>}
             </p>
             {view === 'table' && (
               <div className="admissions-list-controls">
@@ -301,12 +336,47 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
           onAddNote={async (note) => { await addLeadNote(selected.id, note); notify('Lead note added.'); await refresh(selected.id); }}
           onMarkLost={() => setDialog({ kind: 'lost', lead: selected })}
           onConvert={(trialId) => setDialog({ kind: 'enroll', lead: selected, trialId: trialId || null })}
+          onRecordContact={canManage ? () => setDialog({ kind: 'contact', lead: selected }) : undefined}
+          crmSections={(
+            <LeadCrmSections
+              lead={selected}
+              refreshKey={crmRefreshKey}
+              canManage={canManage}
+              onLinkDuplicate={(primary) => setDialog({ kind: 'link', lead: selected, primary })}
+              onUnlinkDuplicate={() => setDialog({ kind: 'unlink', lead: selected })}
+              onOpenLead={(id) => { fetchLeadById(id).then((lead) => navigate(`${QUEUES[queueOfLead(lead)].path}?lead=${lead.id}`)).catch(() => notify("Couldn't load this lead", 'error')); }}
+            />
+          )}
           onStageChange={canManage ? async (next) => { await updateLeadStatus(selected.id, next, selected.status); notify(t('Lead moved to {{status}}.', { status: t(STATUS_LABELS[next]) })); await refresh(selected.id); } : undefined}
           opsRefreshKey={opsRefreshKey}
           onNotify={(message, type = 'info') => setToast({ type, message })}
         />
       )}
 
+      {dialog?.kind === 'contact' && (
+        <RecordContactDialog lead={dialog.lead} onClose={closeDialog} onSave={async (input) => {
+          await recordLeadContact(input);
+          closeDialog();
+          notify('Contact recorded.');
+          await refresh(dialog.lead.id);
+        }} />
+      )}
+      {dialog?.kind === 'link' && (
+        <LinkDuplicateDialog lead={dialog.lead} primary={dialog.primary} onClose={closeDialog} onSave={async (reason) => {
+          await markLeadDuplicate(dialog.lead.id, dialog.primary.lead_id, reason);
+          closeDialog();
+          notify('Linked as a duplicate. Both records are kept.');
+          await refresh(dialog.lead.id);
+        }} />
+      )}
+      {dialog?.kind === 'unlink' && (
+        <UnlinkDuplicateDialog lead={dialog.lead} onClose={closeDialog} onSave={async (reason) => {
+          await unmarkLeadDuplicate(dialog.lead.id, reason);
+          closeDialog();
+          notify('Duplicate link removed.');
+          await refresh(dialog.lead.id);
+        }} />
+      )}
       {dialog?.kind === 'followUp' && (
         <FollowUpDialog lead={dialog.lead} onClose={closeDialog} onSave={async (at, step) => {
           await scheduleLeadFollowUp(dialog.lead.id, at, step);

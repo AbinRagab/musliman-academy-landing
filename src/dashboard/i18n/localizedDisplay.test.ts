@@ -60,3 +60,13 @@ describe('activity text (P2-F2)', () => {
     expect(activityTitle('something_new', en)).toBe('something new');
   });
 });
+
+describe('Phase 4B activity text', () => {
+  it('rebuilds contact attempts and keeps the staff note as written', () => {
+    expect(activityText('contact_attempt', 'Phone call contact: reached. Parent wants Sunday', en)).toBe('Phone call contact: Reached. Parent wants Sunday');
+    const arabic = activityText('contact_attempt', 'WhatsApp contact: no answer.', ar);
+    expect(arabic).not.toMatch(/contact|no answer/);
+    expect(activityText('duplicate_linked', 'Linked as a duplicate: Same parent twice', ar)).toContain('Same parent twice');
+    expect(activityTitle('contact_attempt', en)).toBe('Contact attempt');
+  });
+});

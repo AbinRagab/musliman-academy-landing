@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import Icon from '../../components/Icon';
 import ActionButton from './ActionButton';
 import LeadStatusBadge from './LeadStatusBadge';
@@ -64,6 +64,8 @@ export default function LeadDetailDrawer({
   onMarkLost,
   onConvert,
   onStageChange,
+  onRecordContact,
+  crmSections,
   opsRefreshKey = 0,
   onNotify,
 }: {
@@ -86,6 +88,9 @@ export default function LeadDetailDrawer({
   onMarkLost: () => void;
   onConvert: (trialId?: string | null) => void;
   onStageChange?: (status: LeadStatus) => Promise<void>;
+  /** Phase 4B: record a real contact attempt, and the contact history and duplicate sections. */
+  onRecordContact?: () => void;
+  crmSections?: ReactNode;
   opsRefreshKey?: number;
   onNotify?: (message: string, type?: 'success' | 'error' | 'info') => void;
 }) {
@@ -101,7 +106,7 @@ export default function LeadDetailDrawer({
   const isTeacherTraining = queue.id === 'training';
   const open = isOpenStatus(lead.status);
   const followUp = followUpState(lead);
-  const nextStep = latestNextStep(activities);
+  const nextStep = lead.next_action || latestNextStep(activities);
   const marketingAttributionItems = getMarketingAttributionDisplayItems(lead);
   const path = isTeacherTraining ? TRAINING_PATH : STUDENT_PATH;
   const currentStep = path.indexOf(STAGE_RANK[lead.status] ?? lead.status);
@@ -254,7 +259,8 @@ export default function LeadDetailDrawer({
                   {nextStep && <p><strong>{t('Next step:')}</strong> {nextStep}</p>}
                   <div className="lead-next-step__actions">
                     {/* Trial booking and enrolment stay in "Trial and Enrollment" below, so each action appears once. */}
-                    <Button variant={isTeacherTraining ? 'copper' : 'secondary'} size="sm" onClick={onAddFollowUp}>{t('Schedule Follow-up')}</Button>
+                    {onRecordContact && <Button variant="copper" size="sm" onClick={onRecordContact}>{t('Record Contact')}</Button>}
+                    <Button variant={isTeacherTraining && !onRecordContact ? 'copper' : 'secondary'} size="sm" onClick={onAddFollowUp}>{t('Schedule Follow-up')}</Button>
                   </div>
                 </>
               ) : (
@@ -298,10 +304,12 @@ export default function LeadDetailDrawer({
                 <span>
                   {t('Last contact')}{' '}
                   <strong>{lead.last_contact_at ? cairo(lead.last_contact_at) : t('No contact recorded')}</strong>
-                  {lead.last_contact_at && <small className="dashboard-form__hint"> {t('(recorded before contact logging; not verified)')}</small>}
+                  {lead.last_contact_at && !lead.last_contact_attempt_at && <small className="dashboard-form__hint"> {t('(recorded before contact logging; not verified)')}</small>}
                 </span>
               </div>
             </section>
+
+            {crmSections}
 
             <section className="lead-drawer__section" aria-labelledby="lead-assignment-title">
               <div className="lead-drawer__section-header">
