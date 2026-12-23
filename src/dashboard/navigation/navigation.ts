@@ -14,6 +14,11 @@ export type NavTab = {
   path: string;
   /** Extra path prefixes that belong to this tab (detail pages such as /students/:id). */
   prefixes?: string[];
+  /**
+   * Other URLs that open the same page. The tab links to the first of path/aliases the person may open,
+   * and every one of them highlights the tab (Phase 3: /operations opens the Today workspace).
+   */
+  aliases?: string[];
 };
 
 export type NavArea = {
@@ -39,8 +44,8 @@ const S = '/dashboard/student';
 export const navigation: Record<DashboardRole, NavArea[]> = {
   admin: [
     { id: 'overview', label: 'Overview', icon: 'layoutDashboard', tabs: [
-      { id: 'dashboard', label: 'Dashboard', path: A },
-      { id: 'operations', label: 'Operations', path: `${A}/operations` },
+      // Phase 3: Dashboard and Operations are one Today workspace; both URLs keep working with their own access.
+      { id: 'today', label: 'Today', path: A, aliases: [`${A}/operations`] },
     ] },
     { id: 'admissions', label: 'Admissions', icon: 'phone', tabs: [
       { id: 'leads', label: 'Leads', path: `${A}/leads` },
@@ -119,8 +124,13 @@ export function visibleAreas(role: DashboardRole, authRole: AuthRole | null | un
   return navigation[role]
     .filter((area) => !area.hidden)
     .map((area) => {
-      const allowed = (tab: NavTab) => role !== 'admin' || canAccessAdminPath(authRole, tab.path);
-      return { ...area, tabs: area.tabs.filter(allowed), related: area.related?.filter(allowed) };
+      const allowedPath = (path: string) => role !== 'admin' || canAccessAdminPath(authRole, path);
+      const resolve = (tab: NavTab): NavTab | null => {
+        const path = [tab.path, ...(tab.aliases ?? [])].find(allowedPath);
+        return path ? { ...tab, path, aliases: [tab.path, ...(tab.aliases ?? [])].filter((p) => p !== path) } : null;
+      };
+      const resolved = (tabs: NavTab[] | undefined) => tabs?.map(resolve).filter((tab): tab is NavTab => tab !== null);
+      return { ...area, tabs: resolved(area.tabs) ?? [], related: resolved(area.related) };
     })
     .filter((area) => area.tabs.length > 0);
 }
@@ -141,6 +151,7 @@ export function locate(areas: NavArea[], pathname: string): { area: NavArea; tab
   for (const area of areas) {
     for (const tab of area.tabs) {
       consider(area, tab, tab.path, true);
+      for (const alias of tab.aliases ?? []) consider(area, tab, alias, true);
       // Sub-routes of a tab (e.g. /teacher/sessions/123) belong to it, but the bare role home only matches exactly.
       if (!/^\/dashboard\/(admin|teacher|student)$/.test(tab.path)) consider(area, tab, `${tab.path}/`, false);
       for (const prefix of tab.prefixes ?? []) consider(area, tab, prefix, false);

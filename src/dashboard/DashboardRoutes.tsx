@@ -25,10 +25,9 @@ import './styles/design-system.css';
 
 const AccountsRolesPage = lazy(() => import('./admin/AccountsRolesPage'));
 const AdminCompliancePage = lazy(() => import('./admin/AdminCompliancePage'));
-const AdminDashboard = lazy(() => import('./admin/AdminDashboard'));
+const TodayWorkspace = lazy(() => import('./admin/today/TodayWorkspace'));
 const AdminSectionPage = lazy(() => import('./admin/AdminSectionPage'));
 const LeadsCRMPage = lazy(() => import('./admin/LeadsCRMPage'));
-const OperationsPage = lazy(() => import('./admin/OperationsPage'));
 const SessionDetailPage = lazy(() => import('./admin/SessionDetailPage'));
 const PayrollPage = lazy(() => import('./admin/PayrollPage'));
 const TimetablePage = lazy(() => import('./admin/TimetablePage'));
@@ -68,6 +67,7 @@ function DashboardPageFallback() {
 function SectionUnavailable({ role }: { role: DashboardRole }) {
   return (
     <EmptyState
+      headingLevel={1}
       title="Page not found"
       description="This page does not exist or has moved. Use the menu, or go back to your home page."
       action={
@@ -126,7 +126,7 @@ export default function DashboardRoutes() {
                 index
                 element={
                   <ProtectedPage allowedRoles={[...adminAreaAccess.dashboard]}>
-                    <AdminDashboard />
+                    <TodayWorkspace />
                   </ProtectedPage>
                 }
               />
@@ -142,7 +142,8 @@ export default function DashboardRoutes() {
                 path="operations"
                 element={
                   <ProtectedPage allowedRoles={[...adminAreaAccess.operations]}>
-                    <OperationsPage />
+                    {/* Phase 3: the old Operations URL opens the same Today workspace (its own route guard is kept). */}
+                    <TodayWorkspace />
                   </ProtectedPage>
                 }
               />

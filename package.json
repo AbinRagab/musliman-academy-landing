@@ -31,6 +31,7 @@
     "test:account-access-browser": "node scripts/test-account-access-browser.mjs",
     "test:navigation-browser": "node scripts/test-navigation-browser.mjs",
     "test:accessibility-browser": "node scripts/test-accessibility-browser.mjs",
+    "test:today-browser": "node scripts/test-today-browser.mjs",
     "email:capture": "node scripts/local-email-capture.mjs"
   },
   "dependencies": {

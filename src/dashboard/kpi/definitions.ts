@@ -142,8 +142,11 @@ export const KPI_DEFINITIONS = {
 export type KpiId = keyof typeof KPI_DEFINITIONS;
 
 /** Dashboard shows six action cards; detail lives in each section. */
-export const DASHBOARD_KPIS: KpiId[] = ['A2', 'A5', 'O1', 'O2', 'O3', 'F2'];
-export const OPERATIONS_KPIS: KpiId[] = ['A2', 'A3', 'A5', 'O1', 'F4', 'F5'];
+/**
+ * Figures on the Today workspace (Phase 3). A2, A3, O2, O3, F4 and F5 are not cards any more: each is the
+ * exact count of a task list on the same page. Cards for groups a role cannot see render nothing.
+ */
+export const TODAY_KPIS: KpiId[] = ['O1', 'A5', 'F2'];
 export const ADMISSIONS_STUDENT_KPIS: KpiId[] = ['A1', 'A2', 'A3', 'A4', 'A5', 'A8'];
 export const ADMISSIONS_TRAINING_KPIS: KpiId[] = ['T1', 'T2'];
 export const PAYMENTS_KPIS: KpiId[] = ['PAY_PAID', 'PAY_PENDING', 'PAY_OVERDUE'];
