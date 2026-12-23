@@ -4,7 +4,7 @@ import LeadStatusBadge from './LeadStatusBadge';
 import LeadKanbanCard from './LeadKanbanCard';
 import type { LeadRecord, LeadStatus } from '../services/leadsService';
 import type { LeadSignal } from '../services/kpiService';
-import { DashboardText } from '../i18n/DashboardLanguageProvider';
+import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 
 export type LeadKanbanColumnConfig = {
   status: LeadStatus;
@@ -26,6 +26,7 @@ export default function LeadKanbanColumn({
   onOpenLead: (lead: LeadRecord) => void;
   onQuickStatus: (lead: LeadRecord) => void;
 }) {
+  const { t } = useDashboardLanguage();
   const [visibleCount, setVisibleCount] = useState(10);
   const { isOver, setNodeRef } = useDroppable({
     id: column.status,
@@ -38,7 +39,7 @@ export default function LeadKanbanColumn({
     <section ref={setNodeRef} className={`lead-kanban__column${isOver ? ' is-over' : ''}`}>
       <div className="lead-kanban__header">
         <LeadStatusBadge status={column.status} />
-        <strong>{leads.length}</strong>
+        <strong className="lead-kanban__count">{leads.length}</strong>
       </div>
       <div className="lead-kanban__cards">
         {leads.length ? (
@@ -55,12 +56,12 @@ export default function LeadKanbanColumn({
             ))}
             {hiddenCount > 0 && (
               <button className="lead-kanban__show-more" type="button" onClick={() => setVisibleCount((current) => current + 10)}>
-                <DashboardText>Show 10 more (</DashboardText>{hiddenCount} <DashboardText>hidden)</DashboardText>
+                {t('Show {{count}} more ({{hidden}} not shown)', { count: Math.min(10, hiddenCount), hidden: hiddenCount })}
               </button>
             )}
           </>
         ) : (
-          <div className="lead-kanban__empty"><DashboardText>No leads in this stage</DashboardText></div>
+          <div className="lead-kanban__empty">{t('No leads in this stage')}</div>
         )}
       </div>
     </section>

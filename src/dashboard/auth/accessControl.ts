@@ -45,6 +45,7 @@ export const adminPathArea: Record<string, AdminArea> = {
   '/dashboard/admin': 'dashboard',
   '/dashboard/admin/accounts': 'accounts',
   '/dashboard/admin/leads': 'leads',
+  '/dashboard/admin/leads/training': 'leads',
   '/dashboard/admin/students': 'students',
   '/dashboard/admin/teachers': 'teachers',
   '/dashboard/admin/free-trials': 'freeTrials',

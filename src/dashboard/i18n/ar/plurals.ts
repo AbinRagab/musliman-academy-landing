@@ -82,6 +82,23 @@ const plurals: Record<string, string> = {
   '{{count}} sessions cannot be priced until the academy chooses a pay policy|one': 'لا يمكن تسعير حصة واحدة حتى تختار الأكاديمية سياسة الأجور',
   '{{count}} sessions cannot be priced until the academy chooses a pay policy|two': 'لا يمكن تسعير حصتين حتى تختار الأكاديمية سياسة الأجور',
   '{{count}} sessions cannot be priced until the academy chooses a pay policy|few': 'لا يمكن تسعير {{count}} حصص حتى تختار الأكاديمية سياسة الأجور',
+  // Phase 4 (P3-F3 and Admissions counts)
+  '{{count}} past trials awaiting outcome|one': 'حصة تجريبية سابقة واحدة بانتظار النتيجة',
+  '{{count}} past trials awaiting outcome|two': 'حصتان تجريبيتان سابقتان بانتظار النتيجة',
+  '{{count}} past trials awaiting outcome|few': '{{count}} حصص تجريبية سابقة بانتظار النتيجة',
+  '{{count}} past trials awaiting outcome|many': '{{count}} حصة تجريبية سابقة بانتظار النتيجة',
+  '{{count}} filters applied|one': 'فلتر واحد مطبّق',
+  '{{count}} filters applied|two': 'فلتران مطبّقان',
+  '{{count}} filters applied|few': '{{count}} فلاتر مطبّقة',
+  '{{count}} filters applied|many': '{{count}} فلترًا مطبّقًا',
+  '{{count}} more hidden by filters|one': 'عميل آخر مخفي بالفلاتر',
+  '{{count}} more hidden by filters|two': 'عميلان آخران مخفيان بالفلاتر',
+  '{{count}} more hidden by filters|few': '{{count}} عملاء آخرين مخفيون بالفلاتر',
+  '{{count}} more hidden by filters|many': '{{count}} عميلًا آخر مخفيًا بالفلاتر',
+  '{{count}} leads are hidden by the filters.|one': 'عميل واحد مخفي بالفلاتر.',
+  '{{count}} leads are hidden by the filters.|two': 'عميلان مخفيان بالفلاتر.',
+  '{{count}} leads are hidden by the filters.|few': '{{count}} عملاء مخفيون بالفلاتر.',
+  '{{count}} leads are hidden by the filters.|many': '{{count}} عميلًا مخفيًا بالفلاتر.',
 };
 
 export default plurals;

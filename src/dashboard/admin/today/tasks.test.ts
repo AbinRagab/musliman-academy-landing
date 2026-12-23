@@ -149,6 +149,35 @@ describe('Today task model', () => {
     expect(priorityIds.length + groupIds.length).toBe(model.total);
   });
 
+  it('Phase 4: lists follow-ups due today or overdue (Cairo), linking to the right queue', () => {
+    const model = buildTodayModel({
+      ...emptyAdmin,
+      follow_ups_due: [
+        { id: 'l1', full_name: 'Learner Late', lead_type: 'student', status: 'contacted', next_follow_up_at: '2026-12-21T08:00:00Z' },
+        { id: 'l2', full_name: 'Applicant Today', lead_type: 'teacher_training', status: 'new', next_follow_up_at: '2026-12-23T20:00:00Z' },
+      ],
+    }, { follow_ups_due: 2 }, NOW);
+    const tasks = allTasks(model);
+    const late = tasks.find((task) => task.title === 'Learner Late');
+    const today = tasks.find((task) => task.title === 'Applicant Today');
+    expect(late?.href).toBe('/dashboard/admin/leads?lead=l1');
+    expect(late?.issues[0]).toMatchObject({ type: 'follow_up', urgency: 'overdue', group: 'admissions' });
+    expect(today?.href).toBe('/dashboard/admin/leads/training?lead=l2');
+    expect(today?.issues[0]).toMatchObject({ type: 'follow_up', urgency: 'due', label: 'Follow-up due today' });
+    expect(model.notes.some((note) => note.key === 'follow_ups_due')).toBe(false);
+  });
+
+  it('Phase 4: one task per lead when a new lead also has a follow-up due', () => {
+    const model = buildTodayModel({
+      ...emptyAdmin,
+      new_leads: [{ lead_id: 'l1', full_name: 'Learner A', created_at: inHours(-30), owner: null }],
+      follow_ups_due: [{ id: 'l1', full_name: 'Learner A', lead_type: 'student', status: 'new', next_follow_up_at: inHours(-2) }],
+    }, {}, NOW);
+    const tasks = allTasks(model).filter((task) => task.title === 'Learner A');
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].issues.map((issue) => issue.type).sort()).toEqual(['follow_up', 'new_lead']);
+  });
+
   it('links only to pages the role may open', () => {
     expect(linkArea('/dashboard/admin/students/s1/payments')).toBe('studentPayments');
     expect(linkArea('/dashboard/admin/leads?lead=x')).toBe('leads');

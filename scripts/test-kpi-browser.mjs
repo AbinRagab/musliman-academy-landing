@@ -143,23 +143,29 @@ const waitReady = (page, count) => page.waitForFunction((n) => document.querySel
 {
   const failing = await session({ setup: (p) => p.route('**/rest/v1/leads?*', (route) => route.abort('failed')) });
   await failing.page.goto(`${base}/dashboard/admin/leads`);
-  await failing.page.waitForSelector('.dashboard-card--lead-workspace .dashboard-inline-error');
+  await failing.page.waitForSelector('.dashboard-card--lead-workspace .dashboard-data-error');
   const failingText = await failing.page.locator('.dashboard-card--lead-workspace').innerText();
   check('a failed lead load shows an error, not "No leads found"', failingText.includes('could not be loaded') && !failingText.includes('No leads found'));
   await failing.context.close();
 
   const { context, page } = await session();
   await page.goto(`${base}/dashboard/admin/leads`);
-  await waitReady(page, 8);
+  await waitReady(page, 6);
   const ids = await page.locator('[data-kpi]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-kpi')));
-  check('Admissions shows six student and two training KPIs', JSON.stringify(ids) === JSON.stringify(['A1', 'A2', 'A3', 'A4', 'A5', 'A8', 'T1', 'T2']), ids);
+  check('Student Admissions shows the six student KPIs (Phase 4: training KPIs are on their own tab)', JSON.stringify(ids) === JSON.stringify(['A1', 'A2', 'A3', 'A4', 'A5', 'A8']), ids);
   const before = await kpis();
   check('Admissions A2 matches dashboard_kpis', (await cardValue(page, 'A2')).replace(/[^\d]/g, '') === String(before.admissions.A2_awaiting_first_contact));
 
   const { count: totalLeads } = await env.service.from('leads').select('id', { count: 'exact', head: true });
-  await page.waitForSelector('.lead-table-operations strong');
-  const listed = (await page.locator('.lead-table-operations strong').first().innerText()).replace(/[^\d]/g, '');
-  check(`the lead list shows every lead (${totalLeads}), past the 1000-row response cap`, listed === String(totalLeads), [listed, totalLeads]);
+  const { count: trainingLeads } = await env.service.from('leads').select('id', { count: 'exact', head: true }).eq('lead_type', 'teacher_training');
+  const listedOn = async (p) => { await p.waitForSelector('.admissions-toolbar__summary strong'); return Number((await p.locator('.admissions-toolbar__summary strong').first().innerText()).replace(/[^\d]/g, '')); };
+  const listedStudents = await listedOn(page);
+  const training = await session();
+  await training.page.goto(`${base}/dashboard/admin/leads/training`);
+  await waitReady(training.page, 2);
+  const listedTraining = await listedOn(training.page);
+  await training.context.close();
+  check(`the two Admissions tabs together list every lead (${totalLeads}), past the 1000-row response cap`, listedStudents + listedTraining === totalLeads && listedTraining === trainingLeads, [listedStudents, listedTraining, totalLeads, trainingLeads]);
 
   await page.locator('.lead-toolbar input[type="search"], .lead-toolbar input').first().fill('KPI Browser Test');
   await page.getByRole('button', { name: `Actions for ${leadName}` }).click();

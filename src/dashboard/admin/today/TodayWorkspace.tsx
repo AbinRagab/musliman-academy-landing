@@ -17,6 +17,7 @@ import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
 import { formatDate } from '../../i18n/format';
 import { TODAY_KPIS } from '../../kpi/definitions';
 import { useDashboardKpis } from '../../kpi/useDashboardKpis';
+import { fetchFollowUpsDue, type FollowUpDueRow } from '../../services/leadsService';
 import { academyEnrollmentIncomplete, academyOpsOverview, retryAcademyNotification, toAcademyError } from '../../services/academyOpsService';
 import { fetchAdminRecentActivity, fetchAdminTodayClasses, type AdminDashboardClass } from '../../services/adminDashboardService';
 import { formatMoney, minutesToHours } from '../../services/sessionTime';
@@ -141,10 +142,13 @@ export default function TodayWorkspace() {
   const [selectedClass, setSelectedClass] = useState<AdminDashboardClass | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [more, setMore] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [followUps, setFollowUps] = useState<ListState<{ rows: FollowUpDueRow[]; total: number }>>({ status: 'loading' });
   const notify = useCallback((message: string, type: ToastMessage['type'] = 'info') => setToast({ type, message }), []);
 
   // Today's sessions and Recent Activity stay with the roles that could open the old Dashboard.
   const seesSchedule = canAccessAdminArea(role, 'dashboard');
+  // Phase 4: follow-ups due, for the roles that work the Admissions queues.
+  const seesFollowUps = canAccessAdminArea(role, 'leads');
 
   const loadOverview = useCallback(() => {
     setOverview({ status: 'loading' });
@@ -155,6 +159,10 @@ export default function TodayWorkspace() {
     setTodayClasses({ status: 'loading' });
     fetchAdminTodayClasses().then((data) => setTodayClasses({ status: 'ready', data })).catch(() => setTodayClasses({ status: 'error' }));
   }, []);
+  const loadFollowUps = useCallback(() => {
+    setFollowUps({ status: 'loading' });
+    fetchFollowUpsDue(25).then((data) => setFollowUps({ status: 'ready', data })).catch(() => setFollowUps({ status: 'error' }));
+  }, []);
   const loadActivity = useCallback(() => {
     setActivity({ status: 'loading' });
     fetchAdminRecentActivity().then((data) => setActivity({ status: 'ready', data })).catch(() => setActivity({ status: 'error' }));
@@ -164,12 +172,14 @@ export default function TodayWorkspace() {
   useEffect(() => {
     loadOverview();
     if (seesSchedule) { loadToday(); loadActivity(); }
-  }, [language, seesSchedule, loadOverview, loadToday, loadActivity]);
+    if (seesFollowUps) loadFollowUps();
+  }, [language, seesSchedule, seesFollowUps, loadOverview, loadToday, loadActivity, loadFollowUps]);
 
   function refresh() {
     loadOverview();
     reloadKpis();
     if (seesSchedule) { loadToday(); loadActivity(); }
+    if (seesFollowUps) loadFollowUps();
   }
 
   // Next page of incomplete enrollments, appended to the overview rows (the model merges them per student).
@@ -203,7 +213,11 @@ export default function TodayWorkspace() {
     const data = kpiState.data;
     return { ...data.admissions?.list_totals, ...data.operations?.list_totals, ...data.finance?.list_totals };
   }, [kpiState]);
-  const model = useMemo(() => (overview.status === 'ready' ? buildTodayModel(overview.data, totals) : null), [overview, totals]);
+  const model = useMemo(() => {
+    if (overview.status !== 'ready') return null;
+    const ready = followUps.status === 'ready' ? followUps.data : null;
+    return buildTodayModel(ready ? { ...overview.data, follow_ups_due: ready.rows } : overview.data, ready ? { ...totals, follow_ups_due: ready.total } : totals);
+  }, [overview, totals, followUps]);
 
   const classColumns: Array<DataTableColumn<AdminDashboardClass>> = [
     { header: 'Time', accessor: 'time' },
@@ -262,6 +276,9 @@ export default function TodayWorkspace() {
       {overview.status === 'loading' && <p className="dashboard-loading" role="status">{t('Loading tasks')}</p>}
       {overview.status === 'error' && (
         <p className="dashboard-inline-error" role="alert">{t("Couldn't load tasks.")} {overview.message} <Retry onClick={loadOverview} /></p>
+      )}
+      {seesFollowUps && followUps.status === 'error' && (
+        <p className="dashboard-inline-error" role="alert">{t("Couldn't load follow-ups. Other tasks are complete.")} <Retry onClick={loadFollowUps} /></p>
       )}
 
       {model && (

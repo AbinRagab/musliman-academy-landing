@@ -56,6 +56,8 @@ export type LeadRecord = {
   lost_reason: string | null;
   converted_student_id: string | null;
   email?: string | null;
+  timezone?: string | null;
+  teaching_language?: string | null;
   /** Set only by an administrator through set_lead_classification (Phase 1C). */
   is_internal?: boolean;
   internal_reason?: string | null;
@@ -113,11 +115,18 @@ export type CreateLeadPayload = {
   source?: string;
   form_type?: string;
   lead_type?: LeadType;
+  email?: string;
+  timezone?: string;
+  teaching_language?: string;
+  assigned_to?: string;
+  next_follow_up_at?: string;
 };
 
 export type UpdateLeadPayload = Partial<{
   full_name: string;
   whatsapp: string | null;
+  email: string | null;
+  timezone: string | null;
   country: string | null;
   student_age: string | null;
   program_id: string | null;
@@ -295,7 +304,8 @@ export async function createLead(payload: CreateLeadPayload) {
   }
 
   await addActivity(data.id, 'created', 'Lead created from dashboard.', null, 'new');
-  return data as LeadRecord;
+  const [hydrated] = await hydrateLeads([data as LeadRecord]);
+  return hydrated;
 }
 
 export async function updateLeadStatus(leadId: string, status: LeadStatus, oldStatus?: string) {
@@ -382,16 +392,15 @@ export async function addLeadNote(leadId: string, note: string) {
   return data as LeadRecord;
 }
 
-export async function addLeadFollowUp(leadId: string, nextFollowUpAt: string, note: string) {
+/**
+ * Sets the next follow-up and the next step (Phase 4, owner decision D4). Scheduling is not a contact:
+ * it never writes last_contact_at and never changes the status; contacts are recorded separately.
+ */
+export async function scheduleLeadFollowUp(leadId: string, nextFollowUpAt: string, nextStep: string) {
   const client = requireSupabase();
-  const currentUserId = await getCurrentUserId();
   const { data, error } = await client
     .from('leads')
-    .update({
-      next_follow_up_at: nextFollowUpAt,
-      last_contact_at: new Date().toISOString(),
-      status: 'follow_up_later',
-    })
+    .update({ next_follow_up_at: nextFollowUpAt })
     .eq('id', leadId)
     .select('*')
     .single();
@@ -400,19 +409,30 @@ export async function addLeadFollowUp(leadId: string, nextFollowUpAt: string, no
     throw error;
   }
 
-  await client.from('lead_activity_logs').insert({
-    lead_id: leadId,
-    action_type: 'follow_up_added',
-    description: note || 'Follow-up scheduled.',
-    new_value: nextFollowUpAt,
-    created_by: currentUserId,
-  });
+  await addActivity(leadId, 'follow_up_added', nextStep.trim(), null, nextFollowUpAt);
+  const [hydrated] = await hydrateLeads([data as LeadRecord]);
+  return hydrated;
+}
 
-  if (note) {
-    await addLeadNote(leadId, note);
-  }
+export type FollowUpDueRow = Pick<LeadRecord, 'id' | 'full_name' | 'lead_type' | 'status' | 'next_follow_up_at' | 'country'>;
 
-  return data as LeadRecord;
+/**
+ * Open leads whose follow-up is due today (Cairo) or earlier, oldest first, with the exact total.
+ * Row access is the leads policy's, so only Admissions roles receive rows (Today, Phase 4).
+ */
+export async function fetchFollowUpsDue(limit = 25): Promise<{ rows: FollowUpDueRow[]; total: number }> {
+  const client = requireSupabase();
+  const { end } = cairoDayRange(getAcademyTodayDate());
+  const { data, error, count } = await client
+    .from('leads')
+    .select('id, full_name, lead_type, status, next_follow_up_at, country', { count: 'exact' })
+    .not('status', 'in', '(enrolled,lost)')
+    .lt('next_follow_up_at', end)
+    .order('next_follow_up_at', { ascending: true })
+    .order('id', { ascending: true })
+    .limit(limit);
+  if (error) throw error;
+  return { rows: (data || []) as FollowUpDueRow[], total: count ?? (data || []).length };
 }
 
 export async function fetchLeadActivity(leadId: string) {

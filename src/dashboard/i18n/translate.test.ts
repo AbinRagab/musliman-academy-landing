@@ -28,6 +28,19 @@ describe('translate', () => {
     expect(translate('en', '{{count}} sessions since {{date}}', { count: '1', date: 'Dec 1' })).toBe('1 session since Dec 1');
   });
 
+  it('P3-F3: past trials awaiting outcome agree with the count in both languages', () => {
+    const key = '{{count}} past trials awaiting outcome';
+    expect(translate('en', key, { count: 1 })).toBe('1 past trial awaiting outcome');
+    expect(translate('en', key, { count: 2 })).toBe('2 past trials awaiting outcome');
+    expect(translate('ar', key, { count: 1 })).toBe('حصة تجريبية سابقة واحدة بانتظار النتيجة');
+    expect(translate('ar', key, { count: 2 })).toBe('حصتان تجريبيتان سابقتان بانتظار النتيجة');
+    expect(translate('ar', key, { count: 3 })).toBe('3 حصص تجريبية سابقة بانتظار النتيجة');
+    expect(translate('ar', key, { count: 11 })).toBe('11 حصة تجريبية سابقة بانتظار النتيجة');
+    expect(translate('ar', key, { count: 100 })).toBe('100 حصة تجريبية سابقة بانتظار النتيجة');
+    expect(translate('en', '{{count}} filters applied', { count: 1 })).toBe('1 filter applied');
+    expect(translate('ar', '{{count}} filters applied', { count: 2 })).toBe('فلتران مطبّقان');
+  });
+
   it('falls back to the ordinary entry and replaces every parameter', () => {
     expect(translate('ar', '{{count}} records', { count: 30 })).toBe('30 سجل');
     expect(translate('en', 'Page {{current}} of {{total}}', { current: 2, total: 9 })).toBe('Page 2 of 9');

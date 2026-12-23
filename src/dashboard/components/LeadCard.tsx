@@ -9,13 +9,15 @@ import { ProgramName } from '../i18n/CatalogText';
 import LtrText from './ui/LtrText';
 import { formatDateTime } from '../i18n/format';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import { followUpState } from '../admin/admissions/followUp';
+import { Badge } from './ui';
 
 function formatFollowUp(value: string | null, t: (message: string) => string) {
   if (!value) {
     return t('No follow-up set');
   }
 
-  return formatDateTime(value, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return formatDateTime(value, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Cairo' });
 }
 
 export default function LeadCard({
@@ -54,7 +56,11 @@ export default function LeadCard({
       <div className="lead-card__meta">
         <span><LtrText>{lead.whatsapp || '-'}</LtrText></span>
         <span><DashboardText>{assignmentLabel}</DashboardText></span>
-        <span>{formatFollowUp(lead.next_follow_up_at, t)}</span>
+        <span>
+          {formatFollowUp(lead.next_follow_up_at, t)}
+          {followUpState(lead) === 'overdue' && <> <Badge tone="danger">{t('Overdue')}</Badge></>}
+          {followUpState(lead) === 'today' && <> <Badge tone="warning">{t('Due today')}</Badge></>}
+        </span>
       </div>
       <div className="lead-card__actions">
         <ActionButton
