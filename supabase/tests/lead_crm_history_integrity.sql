@@ -91,6 +91,32 @@ select tests.login('f6000000-0000-4000-8000-000000000002');
 select tests.expect_denied('a real contact attempt backs exactly one timeline entry', 'recorded only by the contact and duplicate actions',
   $$insert into public.lead_activity_logs (lead_id, action_type, description, created_by)
     values ('f7000000-0000-4000-8000-000000000001', 'contact_attempt', 'Phone contact: reached.', 'f6000000-0000-4000-8000-000000000002')$$);
+select tests.expect_denied('a real duplicate link backs exactly one entry per lead (no second copy)', 'recorded only by the contact and duplicate actions',
+  $$insert into public.lead_activity_logs (lead_id, action_type, description, created_by)
+    values ('f7000000-0000-4000-8000-000000000001', 'duplicate_linked', 'A duplicate record was linked to this lead: copy', 'f6000000-0000-4000-8000-000000000002')$$);
+select tests.expect_denied('a two-row insert cannot slip a second copy in', 'recorded only by the contact and duplicate actions',
+  $$insert into public.lead_activity_logs (lead_id, action_type, description, created_by) values
+    ('f7000000-0000-4000-8000-000000000002', 'duplicate_unlinked', 'copy one', 'f6000000-0000-4000-8000-000000000002'),
+    ('f7000000-0000-4000-8000-000000000002', 'duplicate_unlinked', 'copy two', 'f6000000-0000-4000-8000-000000000002')$$);
+reset role; select tests.logout();
+
+-- Replay: records from an earlier transaction (an earlier time) back no new entry.
+insert into public.lead_contact_attempts (lead_id, attempted_at, channel, outcome, recorded_by, created_at)
+  values ('f7000000-0000-4000-8000-000000000002', now() - interval '2 hours', 'phone', 'reached', 'f6000000-0000-4000-8000-000000000002', now() - interval '1 hour');
+insert into public.lead_duplicate_events (lead_id, primary_lead_id, action, reason, actor_id, actor_role, created_at)
+  values ('f7000000-0000-4000-8000-000000000002', 'f7000000-0000-4000-8000-000000000001', 'linked', 'Earlier link, replay test', 'f6000000-0000-4000-8000-000000000002', 'admissions', now() - interval '1 hour');
+select tests.login('f6000000-0000-4000-8000-000000000002');
+select tests.expect_denied('an earlier contact attempt cannot be replayed into a new entry', 'recorded only by the contact and duplicate actions',
+  $$insert into public.lead_activity_logs (lead_id, action_type, description, created_by)
+    values ('f7000000-0000-4000-8000-000000000002', 'contact_attempt', 'Phone contact: reached.', 'f6000000-0000-4000-8000-000000000002')$$);
+select tests.expect_denied('an earlier duplicate link cannot be replayed into a new entry', 'recorded only by the contact and duplicate actions',
+  $$insert into public.lead_activity_logs (lead_id, action_type, description, created_by)
+    values ('f7000000-0000-4000-8000-000000000002', 'duplicate_linked', 'Linked as a duplicate: replay', 'f6000000-0000-4000-8000-000000000002')$$);
+select tests.expect_denied('an entry cannot be moved to another lead', 'cannot be changed or deleted',
+  $$update public.lead_activity_logs set lead_id = 'f7000000-0000-4000-8000-000000000002'
+     where lead_id = 'f7000000-0000-4000-8000-000000000001' and action_type = 'contact_attempt'$$);
+select tests.expect_denied('admissions cannot delete its own contact entry', 'cannot be changed or deleted',
+  $$delete from public.lead_activity_logs where lead_id = 'f7000000-0000-4000-8000-000000000001' and action_type = 'contact_attempt'$$);
 reset role; select tests.logout();
 
 select tests.login_as('anon');
