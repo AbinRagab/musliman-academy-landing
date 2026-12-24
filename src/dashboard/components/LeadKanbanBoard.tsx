@@ -28,6 +28,7 @@ const LABELS: Record<LeadStatus, string> = {
 export default function LeadKanbanBoard({
   statuses,
   leads,
+  totals,
   signals,
   canDrag = false,
   onMoveLead,
@@ -36,6 +37,8 @@ export default function LeadKanbanBoard({
 }: {
   statuses: LeadStatus[];
   leads: LeadRecord[];
+  /** Exact per-stage totals when the board shows only the first cards of each stage. */
+  totals?: Partial<Record<LeadStatus, number>>;
   signals?: Map<string, LeadSignal>;
   canDrag?: boolean;
   onMoveLead?: (lead: LeadRecord, status: LeadStatus) => void | Promise<void>;
@@ -75,6 +78,7 @@ export default function LeadKanbanBoard({
             key={column.status}
             column={column}
             leads={leads.filter((lead) => lead.status === column.status)}
+            total={totals?.[column.status]}
             signals={signals}
             canDrag={canDrag}
             onOpenLead={onOpenLead}

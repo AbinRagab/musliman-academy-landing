@@ -556,6 +556,78 @@ export async function fetchLeadUniqueCounts(): Promise<LeadUniqueCounts> {
   return data as LeadUniqueCounts;
 }
 
+export type LeadsPageQuery = {
+  queue: 'student' | 'training';
+  filters: Record<string, string>;
+  sort: string;
+  limit: number;
+  offset: number;
+};
+
+export type LeadsPage = {
+  total: number;
+  rows: LeadRecord[];
+  statusCounts: Partial<Record<LeadStatus, number>>;
+  hiddenDuplicates: number;
+  /** Every lead of the queue the caller can see, before filters. */
+  queueTotal: number;
+  sources: string[];
+};
+
+/** Thrown when the database has no academy_leads_page() yet (before migration 20261224120000). */
+export class ServerPagingUnavailable extends Error {}
+
+/**
+ * One page of a queue with the exact filtered total, per-status counts and hidden linked duplicates
+ * (Phase 4D-2). Rows follow the caller's leads policies (security invoker).
+ */
+export async function fetchLeadsPage(query: LeadsPageQuery): Promise<LeadsPage> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc('academy_leads_page', {
+    p_filters: { ...query.filters, queue: query.queue },
+    p_sort: query.sort,
+    p_limit: query.limit,
+    p_offset: query.offset,
+  });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') throw new ServerPagingUnavailable(error.message);
+    throw error;
+  }
+  const result = data as { total: number; rows: LeadRecord[]; status_counts: Record<string, number>; hidden_duplicates: number; queue_total: number; sources: string[] };
+  return {
+    total: result.total,
+    rows: await hydrateLeads(result.rows || []),
+    statusCounts: result.status_counts || {},
+    hiddenDuplicates: result.hidden_duplicates || 0,
+    queueTotal: result.queue_total || 0,
+    sources: (result.sources || []).slice().sort(),
+  };
+}
+
+/** Every row matching the filters, fetched page by page (for export). */
+export async function fetchAllLeadsPages(query: Omit<LeadsPageQuery, 'limit' | 'offset'>): Promise<LeadRecord[]> {
+  const rows: LeadRecord[] = [];
+  let total = Infinity;
+  while (rows.length < total) {
+    const page = await fetchLeadsPage({ ...query, limit: 200, offset: rows.length });
+    total = page.total;
+    rows.push(...page.rows);
+    if (!page.rows.length) break;
+  }
+  if (rows.length !== total) throw new Error(`Export stopped at ${rows.length} of ${total} leads. Please try again.`);
+  return rows;
+}
+
+/** Records in either queue with the same phone key (last 9 digits) or email, for the Add Lead warning. */
+export async function findContactMatches(phoneKey: string, email: string): Promise<LeadRecord[]> {
+  const searches = [phoneKey, email].filter(Boolean);
+  const pages = await Promise.all(searches.flatMap((search) => (['student', 'training'] as const).map((queue) =>
+    fetchLeadsPage({ queue, filters: { search, duplicates: 'show' }, sort: 'created_desc', limit: 20, offset: 0 }))));
+  const seen = new Map<string, LeadRecord>();
+  pages.forEach((page) => page.rows.forEach((row) => seen.set(row.id, row)));
+  return Array.from(seen.values());
+}
+
 export async function fetchLeadActivity(leadId: string) {
   const client = requireSupabase();
   const { data, error } = await client

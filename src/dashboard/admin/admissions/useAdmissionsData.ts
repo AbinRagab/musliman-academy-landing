@@ -25,11 +25,12 @@ export type AdmissionsData = {
 };
 
 /**
- * Leads of both queues, the people they can be assigned to, and the Phase 1C contact signals.
- * fetchLeads() checks the rows against the exact count, so a partial list is reported as an error
- * (never shown as if complete).
+ * The people leads can be assigned to and, when the list is not paged on the server, the leads of both
+ * queues with their Phase 1C contact signals. fetchLeads() checks the rows against the exact count, so a
+ * partial list is reported as an error (never shown as if complete).
+ * includeLeads: false (Phase 4D-2 server paging) loads only owners and teachers; null waits.
  */
-export function useAdmissionsData(): AdmissionsData {
+export function useAdmissionsData(includeLeads: boolean | null = true): AdmissionsData {
   const [status, setStatus] = useState<AdmissionsData['status']>('loading');
   const [error, setError] = useState<string | null>(null);
   const [leads, setLeads] = useState<LeadRecord[]>([]);
@@ -40,10 +41,11 @@ export function useAdmissionsData(): AdmissionsData {
   const request = useRef(0);
 
   const reload = useCallback(async () => {
+    if (includeLeads === null) return;
     const id = ++request.current;
     setStatus((current) => (current === 'ready' ? 'ready' : 'loading'));
     try {
-      const [leadRows, ownerRows, teacherRows] = await Promise.all([fetchLeads(), fetchAssignableProfiles(), fetchTeacherOptions()]);
+      const [leadRows, ownerRows, teacherRows] = await Promise.all([includeLeads ? fetchLeads() : Promise.resolve([] as LeadRecord[]), fetchAssignableProfiles(), fetchTeacherOptions()]);
       if (id !== request.current) return;
       setLeads(leadRows);
       setOwners(ownerRows as OwnerOption[]);
@@ -51,6 +53,7 @@ export function useAdmissionsData(): AdmissionsData {
       setError(null);
       setStatus('ready');
       setSignalsError(false);
+      if (!includeLeads) return;
       fetchLeadSignals(leadRows.map((lead) => lead.id))
         .then((map) => { if (id === request.current) setSignals(map); })
         .catch((signalError) => {
@@ -66,7 +69,7 @@ export function useAdmissionsData(): AdmissionsData {
       setError(loadError instanceof Error ? loadError.message : null);
       setStatus('error');
     }
-  }, []);
+  }, [includeLeads]);
 
   useEffect(() => { void reload(); }, [reload]);
 

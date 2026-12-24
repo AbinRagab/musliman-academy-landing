@@ -11,10 +11,13 @@
 //  F. Filters: follow-up filter and ?followUp= seed, filter count, Clear filters.
 //  G. Arabic and RTL.   H. Phone width (390 px): no sideways scroll, 44 px targets, checkbox filters (P3-F2).
 //  I. axe (WCAG 2.1 A/AA): no serious or critical violations on both tabs, the drawer and Add Lead.
+//  K. Server paging (4D-2): pages come from academy_leads_page() with exact totals, page 2, pipeline totals,
+//     export of every filtered row, Add Lead matches across queues, and the browser fallback without the function.
 //
 // Writes only to the LOCAL database (rows named "Phase4 Test …", removed at the end).
 // Usage: LOCAL_SUPABASE_URL=... LOCAL_SUPABASE_ANON_KEY=... LOCAL_SUPABASE_SERVICE_ROLE_KEY=... \
 //        DASHBOARD_URL=http://127.0.0.1:<port> node scripts/test-admissions-browser.mjs
+import { Buffer } from 'node:buffer';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright-core';
 import { localClients, must, password } from './timetable-local-fixtures.mjs';
@@ -87,8 +90,17 @@ async function open(user, path, { language = 'en', width = 1440 } = {}) {
   return { context, page };
 }
 async function settle(page) {
+  // Server paging (4D-2) renders its loading state a moment after a click; give React time to show it first.
+  await page.waitForTimeout(300);
   await page.waitForFunction(() => !document.querySelector('.dashboard-loading, .dashboard-stat__skeleton, .dashboard-skeleton'), null, { timeout: 20000 }).catch(() => {});
   await page.waitForLoadState('networkidle').catch(() => {});
+}
+// Waits until the list (or pipeline) shows the result of the last click or keystroke: server paging (4D-2)
+// answers after a short delay, and searches wait for typing to pause.
+async function listReady(page) {
+  await page.waitForTimeout(400);
+  await page.waitForFunction(() => !document.querySelector('.dashboard-loading, .dashboard-skeleton')
+    && !!document.querySelector('.admissions-toolbar__summary strong, .lead-kanban__column, .dashboard-empty, .dashboard-data-error'), null, { timeout: 20000 }).catch(() => {});
 }
 const summary = (page) => page.evaluate(() => ({
   h1: document.querySelector('h1')?.textContent?.trim() ?? null,
@@ -127,15 +139,17 @@ try {
     await page.waitForURL(`**${A}/leads/training`);
     await settle(page);
     await page.locator('h1', { hasText: 'Teacher Training Applications' }).waitFor().catch(() => {});
+    await listReady(page);
     s = await summary(page);
     check(`${user}: training tab heading, KPIs T1 and T2`, s.h1 === 'Teacher Training Applications' && JSON.stringify(s.kpis) === JSON.stringify(['T1', 'T2']), s);
-    check(`${user}: training count is exact (${expected.training})`, digits(s.total) === expected.training, s.total);
+    check(`${user}: training count is exact (${expected.training})`, digits(s.total) === expected.training, [s.total, (await page.locator('.dashboard-card--lead-workspace').innerText()).slice(-300)]);
     const trainingText = await page.locator('.dashboard-table').innerText();
     check(`${user}: the training list has no student lead, and says Reviewer`, trainingText.includes(`${PREFIX} Applicant`) && !trainingText.includes(`${PREFIX} Student`) && trainingText.includes('Reviewer'));
     const teacherFilter = await page.locator('.admissions-toolbar label', { hasText: /^Teacher$/ }).count();
     check(`${user}: training filters have no Teacher filter`, teacherFilter === 0);
 
     await page.getByRole('button', { name: 'Pipeline' }).click();
+    await listReady(page);
     const trainingColumns = await page.locator('.lead-kanban__column .lead-kanban__header').allInnerTexts();
     check(`${user}: training pipeline has its 4 stages`, trainingColumns.length === 4, trainingColumns);
     await context.close();
@@ -143,6 +157,7 @@ try {
   {
     const { context, page } = await open('ops.admin@demo.test', `${A}/leads`);
     await page.getByRole('button', { name: 'Pipeline' }).click();
+    await listReady(page);
     const columns = await page.locator('.lead-kanban__column .lead-kanban__header').allInnerTexts();
     check('student pipeline has 8 stages including Enrolled', columns.length === 8 && columns.some((c) => c.includes('Enrolled')), columns);
     await context.close();
@@ -265,9 +280,11 @@ try {
     check('the overdue lead is listed with an Overdue badge', (await page.locator('.dashboard-table').innerText()).includes(`${PREFIX} Overdue`));
     check('"1 filter applied" is shown with Clear filters', await page.getByText('1 filter applied').isVisible());
     await page.getByRole('button', { name: 'Clear filters' }).first().click();
+    await listReady(page);
     const cleared = await summary(page);
     check('Clear filters restores the full student list', digits(cleared.total) === (await counts()).student, cleared.total);
     await page.locator('.lead-toolbar input[type="search"], .lead-toolbar input').first().fill('4402');
+    await listReady(page);
     const searched = await summary(page);
     check('search finds a lead by phone digits', digits(searched.total) === 1, searched.total);
     await context.close();
@@ -347,9 +364,11 @@ try {
       await settle(page);
     }
     await page.locator('.lead-toolbar input').first().fill(`${PREFIX} Dup Family`);
+    await listReady(page);
     const listText = await page.locator('.dashboard-card--lead-workspace').innerText();
     check('the list hides the linked duplicate and says so', /1 linked duplicate hidden/.test(listText) && (await page.locator('.dashboard-table tbody tr').count()) === 1, listText.slice(0, 300));
     await page.getByRole('button', { name: 'Show linked duplicates' }).click();
+    await listReady(page);
     check('"Show linked duplicates" lists it with a badge', (await page.locator('.dashboard-table tbody tr').count()) === 2 && await page.getByText('Linked duplicate', { exact: true }).first().isVisible());
     const a1Note = await page.locator('[data-kpi="A1"]').innerText();
     check('the A1 card keeps the raw count and says it includes linked duplicates', /Includes \d+ linked duplicates?/.test(a1Note), a1Note);
@@ -443,6 +462,69 @@ try {
   for (const path of [`${A}/leads`, `${A}/leads/training`]) {
     const { context, page } = await open('ops.admin@demo.test', path);
     await axe(page, path);
+    await context.close();
+  }
+
+  // ---- K. Server paging (Phase 4D-2) -------------------------------------------------------------------------------
+  console.log('K. Server paging');
+  {
+    const { context, page } = await open('ops.admin@demo.test', `${A}/leads`);
+    const calls = [];
+    page.on('request', (request) => { if (request.url().includes('/rpc/academy_leads_page')) calls.push(JSON.parse(request.postData() || '{}')); });
+    await page.reload();
+    await page.locator('.dashboard-main').waitFor();
+    await settle(page);
+    const all = await must(env.service.from('leads').select('id, status, duplicate_of, lead_type'), 'all leads');
+    const visible = all.filter((row) => row.lead_type !== 'teacher_training' && !row.duplicate_of);
+    let s = await summary(page);
+    check('the student list is paged on the server (academy_leads_page called with limit 25)', calls.some((c) => c.p_limit === 25 && c.p_offset === 0 && c.p_filters?.queue === 'student'), calls.slice(0, 2));
+    check(`server total is exact (${visible.length}, linked duplicates hidden) and one page of rows is shown`, digits(s.total) === visible.length && s.rows === Math.min(25, visible.length), s);
+    if (visible.length > 25) {
+      const firstPage = await page.locator('.dashboard-table tbody').innerText();
+      calls.length = 0;
+      await page.locator('.dashboard-pagination').getByRole('button', { name: 'Next' }).click();
+      await page.waitForFunction(() => /26–/.test(document.querySelector('.dashboard-pagination')?.textContent || ''));
+      await settle(page);
+      const secondPage = await page.locator('.dashboard-table tbody').innerText();
+      check('Next loads page 2 from the server (offset 25) with different rows', calls.some((c) => c.p_offset === 25) && secondPage !== firstPage, calls);
+    }
+
+    // Export fetches every filtered row, not only the page on screen.
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export Leads' }).click()]);
+    const csv = await (await download.createReadStream()).toArray().then((chunks) => Buffer.concat(chunks).toString('utf8'));
+    let records = 0; let quoted = false;
+    for (let i = 0; i < csv.length; i += 1) { if (csv[i] === '"') quoted = !quoted; else if (csv[i] === '\n' && !quoted) records += 1; }
+    check(`export holds every filtered lead (${visible.length}), not one page`, records === visible.length, { records, expected: visible.length });
+
+    // Pipeline columns show exact stage totals even when only the first cards are loaded.
+    await page.getByRole('button', { name: 'Pipeline' }).click();
+    await page.locator('.lead-kanban').waitFor();
+    await settle(page);
+    const columns = await page.evaluate(() => [...document.querySelectorAll('.lead-kanban__column')].map((col) => Number(col.querySelector('.lead-kanban__count')?.textContent || NaN)));
+    const statuses = ['new', 'contacted', 'no_response', 'follow_up_later', 'trial_scheduled', 'trial_completed', 'enrolled', 'lost'];
+    const expectedColumns = statuses.map((status) => visible.filter((row) => row.status === status).length);
+    check('pipeline stage totals equal the database counts', JSON.stringify(columns) === JSON.stringify(expectedColumns), { columns, expectedColumns });
+    await page.getByRole('button', { name: 'Table' }).click();
+
+    // Add Lead looks matches up on the server (the page holds one page of leads only).
+    await page.getByRole('button', { name: 'Add Lead' }).click();
+    await page.getByRole('dialog').locator('input[name="whatsapp"]').fill('+20 100 000 4490');
+    await page.getByRole('dialog').getByText('Records with the same WhatsApp number or email').waitFor({ timeout: 10000 }).catch(() => {});
+    const matches = await page.getByRole('dialog').locator('.add-lead-matches').innerText().catch(() => '');
+    check('Add Lead lists records with the same number found on the server', matches.includes(`${PREFIX} Dup Family`), matches.slice(0, 200));
+    await context.close();
+  }
+  {
+    // Before migration 20261224120000 the page falls back to loading the list in the browser.
+    const { context, page } = await open('ops.admin@demo.test', `${A}/leads`);
+    await page.route('**/rest/v1/rpc/academy_leads_page', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function' }) }));
+    await page.reload();
+    await page.locator('.dashboard-main').waitFor();
+    await settle(page);
+    const all = await must(env.service.from('leads').select('id, duplicate_of, lead_type'), 'all leads');
+    const s = await summary(page);
+    const errors = await page.locator('.dashboard-data-error').count();
+    check('without the function the list still loads in the browser with the exact total', digits(s.total) === all.filter((row) => row.lead_type !== 'teacher_training' && !row.duplicate_of).length && errors === 0, { s, errors });
     await context.close();
   }
 } finally {

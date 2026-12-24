@@ -141,7 +141,11 @@ const waitReady = (page, count) => page.waitForFunction((n) => document.querySel
 // 4. Admissions: KPI cards, failed lead load, Internal/Test classification
 // ---------------------------------------------------------------------------
 {
-  const failing = await session({ setup: (p) => p.route('**/rest/v1/leads?*', (route) => route.abort('failed')) });
+  // Server paging (4D-2) reads through academy_leads_page(); the browser fallback reads /leads. Both fail here.
+  const failing = await session({ setup: async (p) => {
+    await p.route('**/rest/v1/leads?*', (route) => route.abort('failed'));
+    await p.route('**/rest/v1/rpc/academy_leads_page', (route) => route.abort('failed'));
+  } });
   await failing.page.goto(`${base}/dashboard/admin/leads`);
   await failing.page.waitForSelector('.dashboard-card--lead-workspace .dashboard-data-error');
   const failingText = await failing.page.locator('.dashboard-card--lead-workspace').innerText();

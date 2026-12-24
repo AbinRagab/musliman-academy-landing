@@ -13,16 +13,18 @@ import { Button, DataState, Pagination } from '../../components/ui';
 import { useAuth } from '../../auth/AuthProvider';
 import { useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
 import { useDashboardKpis } from '../../kpi/useDashboardKpis';
-import { setLeadClassification } from '../../services/kpiService';
+import { fetchLeadSignals, setLeadClassification, type LeadSignal } from '../../services/kpiService';
 import { toAcademyError } from '../../services/academyOpsService';
 import {
   addLeadNote,
   assignLeadOwner,
   assignLeadTeacher,
   createLead,
+  fetchAllLeadsPages,
   fetchLeadActivity,
   fetchLeadById,
   fetchLeadUniqueCounts,
+  findContactMatches,
   markLeadDuplicate,
   recordLeadContact,
   unmarkLeadDuplicate,
@@ -47,6 +49,7 @@ import { exportLeadRows } from './leadExport';
 import { EMPTY_FILTERS, filterLeads, pageOf, SORT_OPTIONS, sortLeads, type FollowUpFilter, type LeadListFilters, type SortKey } from './leadList';
 import { manualStatusChange, QUEUES, queueOfLead, STATUS_LABELS, type QueueId } from './queues';
 import { useAdmissionsData } from './useAdmissionsData';
+import { useServerLeadsPage, useServerPipeline } from './useServerLeads';
 
 const PAGE_SIZES = [25, 50, 100];
 const VIEW_KEY = 'musliman-leads-view';
@@ -63,7 +66,11 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
   const { role } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const data = useAdmissionsData();
+  // Phase 4D-2: the list is paged on the server when academy_leads_page() exists ('probe' finds out once);
+  // otherwise every lead is loaded and paged in the browser as before ('client').
+  const [paging, setPaging] = useState<'probe' | 'server' | 'client'>('probe');
+  const [listKey, setListKey] = useState(0);
+  const data = useAdmissionsData(paging === 'client');
   const { state: kpiState, reload: reloadKpis } = useDashboardKpis();
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [filters, setFilters] = useState<LeadListFilters>(() => initialFilters(searchParams));
@@ -93,16 +100,51 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
   // Switching tabs starts the other queue with its own filters (statuses differ between queues).
   useEffect(() => { setFilters(initialFilters(searchParams)); setSelected(null); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [queueId]);
 
+  const server = useServerLeadsPage(queueId, filters, sort, page, pageSize, listKey, paging !== 'client');
+  const serverBoard = useServerPipeline(queueId, queue.pipeline, filters, listKey, paging === 'server' && view === 'pipeline');
+  useEffect(() => {
+    if (server.status === 'unavailable') setPaging('client');
+    else if (server.status === 'ready' && paging === 'probe') setPaging('server');
+  }, [server.status, paging]);
+  const serverPage = server.status === 'ready' ? server.page : server.status === 'loading' ? server.previous : undefined;
+  const onServer = paging !== 'client';
+
+  // Browser paging (fallback before migration 20261224120000).
   const queueLeads = useMemo(() => data.leads.filter((lead) => queueOfLead(lead) === queueId), [data.leads, queueId]);
   const filtered = useMemo(() => filterLeads(queueLeads, filters, queue), [queueLeads, filters, queue]);
   const sorted = useMemo(() => sortLeads(filtered, sort, queue), [filtered, sort, queue]);
-  const current = pageOf(sorted, page, pageSize);
-  const sources = useMemo(() => Array.from(new Set(queueLeads.map((lead) => lead.source || 'website'))).sort(), [queueLeads]);
-  const nextSteps = useMemo(() => new Map(queueLeads.filter((lead) => lead.next_action).map((lead) => [lead.id, lead.next_action as string])), [queueLeads]);
-  const hiddenDuplicates = useMemo(
-    () => (filters.duplicates === 'hide' ? filterLeads(queueLeads, { ...filters, duplicates: 'show' }, queue).filter((lead) => lead.duplicate_of).length : 0),
-    [queueLeads, filters, queue],
+  const clientPage = pageOf(sorted, page, pageSize);
+
+  const pageRows = useMemo(() => (onServer ? serverPage?.rows ?? [] : clientPage.rows), [onServer, serverPage, clientPage.rows]);
+  const matchedTotal = onServer ? serverPage?.total ?? 0 : sorted.length;
+  const queueTotal = onServer ? serverPage?.queueTotal ?? 0 : queueLeads.length;
+  const sources = useMemo(
+    () => (onServer ? serverPage?.sources ?? [] : Array.from(new Set(queueLeads.map((lead) => lead.source || 'website'))).sort()),
+    [onServer, serverPage, queueLeads],
   );
+  const nextSteps = useMemo(() => {
+    const rows = onServer ? [...pageRows, ...(serverBoard.status === 'ready' ? serverBoard.leads : [])] : queueLeads;
+    return new Map(rows.filter((lead) => lead.next_action).map((lead) => [lead.id, lead.next_action as string]));
+  }, [onServer, pageRows, serverBoard, queueLeads]);
+  const hiddenDuplicates = useMemo(() => {
+    if (onServer) return serverPage?.hiddenDuplicates ?? 0;
+    return filters.duplicates === 'hide' ? filterLeads(queueLeads, { ...filters, duplicates: 'show' }, queue).filter((lead) => lead.duplicate_of).length : 0;
+  }, [onServer, serverPage, queueLeads, filters, queue]);
+
+  // Contact signals for the leads on screen (server paging loads them per page and board).
+  const [pageSignals, setPageSignals] = useState<Map<string, LeadSignal>>(new Map());
+  const [pageSignalsError, setPageSignalsError] = useState(false);
+  const signalIds = onServer ? [...pageRows, ...(serverBoard.status === 'ready' ? serverBoard.leads : [])].map((lead) => lead.id).sort().join(',') : '';
+  useEffect(() => {
+    if (!signalIds) { setPageSignals(new Map()); return; }
+    let cancelled = false;
+    fetchLeadSignals(signalIds.split(','))
+      .then((map) => { if (!cancelled) { setPageSignals(map); setPageSignalsError(false); } })
+      .catch(() => { if (!cancelled) { setPageSignals(new Map()); setPageSignalsError(true); } });
+    return () => { cancelled = true; };
+  }, [signalIds]);
+  const signals = onServer ? pageSignals : data.signals;
+  const signalsError = onServer ? pageSignalsError : data.signalsError;
   useEffect(() => {
     let cancelled = false;
     fetchLeadUniqueCounts().then((counts) => { if (!cancelled) setUniqueCounts(counts); }).catch(() => { if (!cancelled) setUniqueCounts(null); });
@@ -115,7 +157,7 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
     if (!requestedLeadId || selected?.id === requestedLeadId) return;
     let cancelled = false;
     setDeepLinkError(false);
-    const known = data.leads.find((lead) => lead.id === requestedLeadId);
+    const known = (onServer ? pageRows : data.leads).find((lead) => lead.id === requestedLeadId);
     (known ? Promise.resolve(known) : fetchLeadById(requestedLeadId))
       .then((lead) => {
         if (cancelled) return;
@@ -160,6 +202,7 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
 
   /** After any change: refresh the list and KPIs, and the open lead with its history. */
   async function refresh(leadId?: string) {
+    setListKey((key) => key + 1);
     await data.reload();
     reloadKpis();
     setCrmRefreshKey((key) => key + 1);
@@ -224,8 +267,22 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
     const linked = id === 'A1' ? uniqueCounts?.A1_linked_duplicates : id === 'T1' ? uniqueCounts?.T1_linked_duplicates : 0;
     return linked ? `${t('This month (Cairo)')} · ${t('Includes {{count}} linked duplicates', { count: linked })}` : t('This month (Cairo)');
   };
-  const status = data.status === 'loading' ? 'loading' : data.status === 'error' ? 'error' : filtered.length === 0 ? 'empty' : 'ready';
-  const filteredOut = queueLeads.length - filtered.length;
+  const listLoading = onServer ? server.status === 'loading' && !serverPage : data.status === 'loading';
+  const listError = data.status === 'error' || (onServer && server.status === 'error');
+  const status = listError ? 'error' : listLoading || data.status === 'loading' ? 'loading' : matchedTotal === 0 ? 'empty' : 'ready';
+  const filteredOut = queueTotal - matchedTotal;
+  const [exporting, setExporting] = useState(false);
+  async function exportList() {
+    if (!onServer) return exportLeadRows(sorted, queue.id);
+    setExporting(true);
+    try {
+      exportLeadRows(await fetchAllLeadsPages({ queue: queueId, filters: { ...filters }, sort }), queue.id);
+    } catch {
+      notify('Leads could not be exported. Please try again.', 'error');
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <div className="dashboard-page dashboard-page--leads">
@@ -238,7 +295,7 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
         action={
           <div className="dashboard-page-actions">
             {canManage && <Button variant="copper" iconStart="plus" onClick={() => setAddOpen(true)}>{t('Add Lead')}</Button>}
-            <Button variant="secondary" iconStart="download" disabled={!sorted.length} onClick={() => exportLeadRows(sorted, queue.id)}>{t('Export Leads')}</Button>
+            <Button variant="secondary" iconStart="download" disabled={!matchedTotal || exporting} onClick={() => void exportList()}>{t('Export Leads')}</Button>
             <Button variant="secondary" iconStart="refresh" onClick={() => void refresh()}>{t('Refresh')}</Button>
           </div>
         }
@@ -258,20 +315,20 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
 
       <SectionCard className="dashboard-card--lead-workspace">
         <AdmissionsToolbar queue={queue} filters={filters} onChange={setFilters} sources={sources} owners={data.owners} teachers={data.teachers} view={view} onViewChange={setView} />
-        {data.signalsError && <p className="dashboard-list-note" role="status">{t('Duplicate and trial indicators could not be loaded. The lead list is complete.')}</p>}
+        {signalsError && <p className="dashboard-list-note" role="status">{t('Duplicate and trial indicators could not be loaded. The lead list is complete.')}</p>}
         <DataState
           status={status}
           subject="leads"
           error={t('Live leads could not be loaded. No lead records are displayed.')}
-          onRetry={() => void data.reload()}
-          emptyTitle={queueLeads.length ? 'No leads match these filters' : queue.id === 'training' ? 'No applications yet' : 'No leads yet'}
-          emptyDescription={queueLeads.length ? t('{{count}} leads are hidden by the filters.', { count: filteredOut }) : 'New website form submissions and manually added leads will appear here.'}
-          emptyAction={queueLeads.length ? <Button variant="secondary" size="sm" onClick={() => setFilters(EMPTY_FILTERS)}>{t('Clear filters')}</Button> : undefined}
+          onRetry={() => { setListKey((key) => key + 1); void data.reload(); }}
+          emptyTitle={queueTotal ? 'No leads match these filters' : queue.id === 'training' ? 'No applications yet' : 'No leads yet'}
+          emptyDescription={queueTotal ? t('{{count}} leads are hidden by the filters.', { count: filteredOut }) : 'New website form submissions and manually added leads will appear here.'}
+          emptyAction={queueTotal ? <Button variant="secondary" size="sm" onClick={() => setFilters(EMPTY_FILTERS)}>{t('Clear filters')}</Button> : undefined}
           skeletonRows={7}
         >
           <div className="admissions-toolbar__row">
             <p className="admissions-toolbar__summary" aria-live="polite">
-              <strong>{t('{{count}} leads', { count: sorted.length })}</strong>
+              <strong>{t('{{count}} leads', { count: matchedTotal })}</strong>
               {filteredOut - hiddenDuplicates > 0 && <span>{t('{{count}} more hidden by filters', { count: filteredOut - hiddenDuplicates })}</span>}
               {hiddenDuplicates > 0 && (
                 <span>
@@ -279,6 +336,7 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
                   <Button variant="ghost" size="sm" onClick={() => setFilters({ ...filters, duplicates: 'show' })}>{t('Show linked duplicates')}</Button>
                 </span>
               )}
+              {onServer && server.status === 'loading' && serverPage && <span className="dashboard-loading" role="status">{t('Updating…')}</span>}
               {filters.duplicates === 'show' && <Button variant="ghost" size="sm" onClick={() => setFilters({ ...filters, duplicates: 'hide' })}>{t('Hide linked duplicates')}</Button>}
             </p>
             {view === 'table' && (
@@ -299,19 +357,26 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
             )}
           </div>
           {view === 'pipeline' ? (
+            onServer && serverBoard.status !== 'ready' ? (
+              serverBoard.status === 'error'
+                ? <div className="dashboard-data-error" role="alert"><strong>{t("Couldn't load the pipeline")}</strong><p>{t('No lead records are displayed.')}</p><Button variant="secondary" size="sm" iconStart="refresh" onClick={() => setListKey((key) => key + 1)}>{t('Retry')}</Button></div>
+                : <p className="dashboard-list-note dashboard-loading" role="status">{t('Loading pipeline…')}</p>
+            ) : (
             <LeadKanbanBoard
               statuses={queue.pipeline}
-              leads={sorted}
-              signals={data.signals}
+              leads={onServer && serverBoard.status === 'ready' ? serverBoard.leads : sorted}
+              totals={onServer && serverBoard.status === 'ready' ? serverBoard.totals : undefined}
+              signals={signals}
               canDrag={canManage}
               onMoveLead={(lead, next) => changeStatus(lead, next)}
               onOpenLead={(lead) => void openLead(lead)}
               onQuickStatus={(lead) => void changeStatus(lead, lead.status === 'new' ? 'contacted' : 'follow_up_later')}
             />
+            )
           ) : (
             <>
-              <LeadsTable queue={queue} rows={current.rows} signals={data.signals} nextSteps={nextSteps} actions={rowActions} />
-              <Pagination page={current.page} pageSize={pageSize} total={sorted.length} onPageChange={setPage} label="Leads pages" />
+              <LeadsTable queue={queue} rows={pageRows} signals={signals} nextSteps={nextSteps} actions={rowActions} />
+              <Pagination page={onServer ? page : clientPage.page} pageSize={pageSize} total={matchedTotal} onPageChange={setPage} label="Leads pages" />
             </>
           )}
         </DataState>
@@ -457,6 +522,7 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
         <AddLeadDialog
           queue={queueId}
           leads={data.leads}
+          lookupMatches={onServer ? findContactMatches : undefined}
           owners={data.owners}
           onClose={() => setAddOpen(false)}
           onOpenLead={(lead) => { setAddOpen(false); navigate(`${QUEUES[queueOfLead(lead)].path}?lead=${lead.id}`); }}
@@ -464,6 +530,7 @@ export default function AdmissionsPage({ queueId }: { queueId: QueueId }) {
             const created = await createLead(payload);
             setAddOpen(false);
             notify('Lead added successfully.');
+            setListKey((key) => key + 1);
             await data.reload();
             reloadKpis();
             navigate(`${QUEUES[queueOfLead(created)].path}?lead=${created.id}`);

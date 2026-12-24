@@ -101,6 +101,14 @@ const phase4b: Record<string, string> = {
   'Other records are linked to this lead. It must stay the primary record.': 'سجلات أخرى مربوطة بهذا العميل. يجب أن يبقى السجل الأساسي.',
   'An enrolled lead must stay the primary record.': 'يجب أن يبقى العميل المسجَّل هو السجل الأساسي.',
   'This lead is not linked as a duplicate.': 'هذا العميل غير مربوط كمكرر.',
+  // Phase 4D-2: server paging.
+  '{{count}} more in this stage. Use the table view to see them all.': '{{count}} عميل آخر في هذه المرحلة. استخدم عرض الجدول لرؤيتهم جميعًا.',
+  "Couldn't load the pipeline": 'تعذّر تحميل مسار العملاء',
+  'Loading pipeline…': 'جارٍ تحميل مسار العملاء…',
+  'No lead records are displayed.': 'لا تُعرض أي سجلات عملاء.',
+  'Updating…': 'جارٍ التحديث…',
+  'Unable to load leads.': 'تعذّر تحميل العملاء.',
+  'Leads could not be exported. Please try again.': 'تعذّر تصدير العملاء. يرجى المحاولة مرة أخرى.',
 };
 
 export default phase4b;

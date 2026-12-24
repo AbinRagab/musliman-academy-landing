@@ -29,6 +29,7 @@ const phoneKey = (value: string | null | undefined) => {
 export default function AddLeadDialog({
   queue,
   leads,
+  lookupMatches,
   owners,
   onClose,
   onCreate,
@@ -36,6 +37,8 @@ export default function AddLeadDialog({
 }: {
   queue: QueueId;
   leads: LeadRecord[];
+  /** Looks matches up on the server (by phone key and email) when the page does not hold every lead. */
+  lookupMatches?: (phoneKey: string, email: string) => Promise<LeadRecord[]>;
   owners: OwnerOption[];
   onClose: () => void;
   onCreate: (payload: CreateLeadPayload) => Promise<void>;
@@ -56,12 +59,25 @@ export default function AddLeadDialog({
 
   useEffect(() => { listTeachingLanguages().then(setLanguages).catch(() => setLanguages([])); }, []);
 
+  const [found, setFound] = useState<LeadRecord[]>([]);
+  useEffect(() => {
+    const phone = phoneKey(whatsapp);
+    const mail = email.trim().toLowerCase();
+    if (!phone && !mail) { setFound([]); return; }
+    // Server paging (4D-2): the list holds one page only, so matches are looked up across both queues.
+    if (!lookupMatches) { setFound(leads); return; }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      lookupMatches(phone, mail).then((rows) => { if (!cancelled) setFound(rows); }).catch(() => { if (!cancelled) setFound([]); });
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [email, leads, lookupMatches, whatsapp]);
   const matches = useMemo(() => {
     const phone = phoneKey(whatsapp);
     const mail = email.trim().toLowerCase();
     if (!phone && !mail) return [];
-    return leads.filter((lead) => (phone && phoneKey(lead.whatsapp) === phone) || (mail && (lead.email || '').trim().toLowerCase() === mail)).slice(0, 5);
-  }, [email, leads, whatsapp]);
+    return found.filter((lead) => (phone && phoneKey(lead.whatsapp) === phone) || (mail && (lead.email || '').trim().toLowerCase() === mail)).slice(0, 5);
+  }, [email, found, whatsapp]);
 
   function validate(form: FormData) {
     const next: Record<string, string> = {};
