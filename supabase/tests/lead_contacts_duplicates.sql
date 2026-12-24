@@ -17,7 +17,8 @@ select tests.expect_value('anon cannot execute the new functions',
         or has_function_privilege('anon', 'public.mark_lead_duplicate(uuid, uuid, text, boolean)', 'execute')
         or has_function_privilege('anon', 'public.unmark_lead_duplicate(uuid, text)', 'execute')
         or has_function_privilege('anon', 'public.lead_unique_counts(date, date)', 'execute')
-        or has_function_privilege('anon', 'public.lead_duplicate_candidates(uuid)', 'execute'))::text$$, 'false');
+        or has_function_privilege('anon', 'public.lead_duplicate_candidates(uuid)', 'execute')
+        or has_function_privilege('anon', 'public.lead_next_action_is_meaningful(text)', 'execute'))::text$$, 'false');
 select tests.expect_value('candidates function is security invoker; writers are security definer',
   $$select string_agg(proname || '=' || prosecdef::text, ',' order by proname) from pg_proc
     where proname in ('lead_duplicate_candidates', 'record_lead_contact', 'mark_lead_duplicate', 'unmark_lead_duplicate')$$,
