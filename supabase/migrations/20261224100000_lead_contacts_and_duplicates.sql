@@ -152,6 +152,7 @@ as $$
          not in ('follow up', 'followup', 'todo', 'to do', 'tbd', 'call', 'later', 'n a', 'none', 'test')
      and (select count(*) from regexp_matches(coalesce(p_text, ''), '[[:alpha:]]', 'g')) >= 3;
 $$;
+revoke all on function public.lead_next_action_is_meaningful(text) from public, anon;
 grant execute on function public.lead_next_action_is_meaningful(text) to authenticated, service_role;
 
 create or replace function public.record_lead_contact(
