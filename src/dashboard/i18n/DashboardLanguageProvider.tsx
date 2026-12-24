@@ -16,13 +16,8 @@ const defaultLanguageContext: DashboardLanguageContextValue = {
   language: 'en',
   direction: 'ltr',
   setLanguage: () => undefined,
-  t(message, params) {
-    let result = message;
-    Object.entries(params || {}).forEach(([key, value]) => {
-      result = result.split(`{{${key}}}`).join(String(value));
-    });
-    return result;
-  },
+  // English with the same plural forms as the provider (P3-F3: "1 past trial", not "1 past trials").
+  t: (message, params) => translate('en', message, params),
 };
 
 const DashboardLanguageContext = createContext<DashboardLanguageContextValue>(defaultLanguageContext);

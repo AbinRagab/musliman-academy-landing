@@ -1,0 +1,346 @@
+/* Phase 4: Admissions & CRM (two queues, lead details, follow-ups). Tokens only (T1), logical properties (T3). */
+
+.dashboard-form__hint {
+  color: var(--color-text-muted);
+  font-size: var(--dashboard-font-sm);
+  font-weight: 500;
+}
+
+.dashboard-form__error {
+  margin: 0;
+  color: var(--c-red-39);
+  font-weight: 700;
+}
+
+.dashboard-form__wide {
+  grid-column: 1 / -1;
+}
+
+/* P3-F2: checkbox filters (Leads, queued messages, payroll acknowledgement) get a full touch target. */
+.dashboard-check-filter input[type='checkbox'] {
+  inline-size: 20px;
+  block-size: 20px;
+  flex: none;
+}
+
+@media (max-width: 1023px) {
+  .dashboard-check-filter {
+    min-block-size: 44px;
+    padding-block: 10px;
+    cursor: pointer;
+  }
+
+  .dashboard-check-filter input[type='checkbox'] {
+    inline-size: 24px;
+    block-size: 24px;
+  }
+}
+
+/* Toolbar: filters, active-filter count and view switch */
+.admissions-toolbar {
+  display: grid;
+  gap: 12px;
+}
+
+.admissions-toolbar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admissions-toolbar__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--color-text-muted);
+  font-size: var(--dashboard-font-sm);
+}
+
+.admissions-toolbar__summary strong {
+  color: var(--color-heading);
+  font-size: var(--dashboard-font-md);
+}
+
+.admissions-list-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.admissions-list-controls label {
+  display: grid;
+  gap: 4px;
+  font-size: var(--dashboard-font-sm);
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+
+/* Lead cells */
+.admissions-follow-up {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.admissions-next-step {
+  display: block;
+  max-inline-size: 28ch;
+  color: var(--color-text-muted);
+  font-size: var(--dashboard-font-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Lead details: next-step card and stage path */
+.lead-next-step {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.lead-next-step__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lead-next-step__head h3 {
+  margin: 0;
+}
+
+.lead-next-step p {
+  margin: 0;
+}
+
+.lead-next-step__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lead-stage-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lead-stage-path li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--dashboard-font-sm);
+  font-weight: 700;
+}
+
+.lead-stage-path li.is-done {
+  color: var(--c-green-23);
+  background: var(--c-green-93-b);
+  border-color: transparent;
+}
+
+.lead-stage-path li.is-current {
+  color: var(--c-white);
+  background: var(--color-brand);
+  border-color: transparent;
+}
+
+.lead-stage-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.lead-stage-control label {
+  display: grid;
+  gap: 4px;
+  font-size: var(--dashboard-font-sm);
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+/* Add Lead: possible existing records with the same contact */
+.add-lead-matches {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--c-amber-92-c);
+  color: var(--c-amber-31);
+}
+
+.add-lead-matches ul {
+  margin: 0;
+  padding-inline-start: 18px;
+}
+
+.add-lead-type {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.add-lead-type legend {
+  margin-block-end: 6px;
+  font-weight: 700;
+  font-size: var(--dashboard-font-sm);
+  color: var(--color-text-muted);
+}
+
+.add-lead-type label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 44px;
+  padding-inline: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.add-lead-type label:has(input:checked) {
+  border-color: var(--color-brand);
+  box-shadow: inset 0 0 0 1px var(--color-brand);
+}
+
+/* Pipeline column header and "show more" */
+.lead-kanban__count {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1023px) {
+  .admissions-list-controls label,
+  .admissions-list-controls select {
+    min-block-size: 44px;
+  }
+
+  .lead-kanban__show-more,
+  .lead-stage-control select {
+    min-block-size: 44px;
+  }
+}
+
+.dashboard-link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-brand);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 1023px) {
+  .dashboard-link-button {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}
+
+.lead-drawer__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-start: 6px;
+}
+
+.lead-drawer__message {
+  margin: 0;
+  padding: 10px 14px;
+  border-inline-start: 3px solid var(--color-border-strong);
+  background: var(--color-surface-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The lead panel sits above the sticky top bar (its title and close button were hidden under it, pre-existing),
+   and below dialogs and toasts so Schedule Follow-up and the booking wizard open over it. */
+.lead-drawer {
+  z-index: var(--z-drawer);
+}
+
+/* Phase 4B: contact history and duplicate links in the lead details. */
+.lead-contact-list,
+.lead-duplicate-candidates {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lead-contact-item {
+  display: grid;
+  gap: 0.25rem;
+  padding-block: 0.5rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.lead-contact-item p {
+  margin: 0;
+}
+
+.lead-contact-item small,
+.lead-contact-empty,
+.lead-duplicate-candidates__evidence {
+  color: var(--color-text-muted);
+  font-size: var(--dashboard-font-sm);
+}
+
+.lead-contact-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lead-duplicate-link {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.lead-duplicate-link p {
+  margin: 0;
+}
+
+.lead-duplicate-candidates li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.lead-duplicate-candidates__evidence {
+  flex-basis: 100%;
+}
+
+/* While a lead panel is open, toasts appear at the bottom so they never cover its title or close button. */
+body:has(.lead-drawer) .dashboard-toast {
+  inset-block-start: auto;
+  inset-block-end: 18px;
+}

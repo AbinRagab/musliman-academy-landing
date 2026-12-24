@@ -38,7 +38,7 @@ function badgesOf(container: HTMLElement, name: string) {
 
 describe('lead indicators', () => {
   it('pipeline (Kanban) cards show the same indicators as the table', () => {
-    const { container } = render(<LeadKanbanBoard leads={leads} signals={signals} onOpenLead={() => undefined} onQuickStatus={() => undefined} />);
+    const { container } = render(<LeadKanbanBoard statuses={['new', 'contacted', 'no_response', 'follow_up_later', 'trial_scheduled', 'trial_completed', 'enrolled', 'lost']} leads={leads} signals={signals} onOpenLead={() => undefined} onQuickStatus={() => undefined} />);
     expect(badgesOf(container, 'Learner internal')).toBe('internal');
     expect(badgesOf(container, 'Learner overdue')).toBe('follow-up-overdue');
     expect(badgesOf(container, 'Learner duplicate')).toBe('possible-duplicate');

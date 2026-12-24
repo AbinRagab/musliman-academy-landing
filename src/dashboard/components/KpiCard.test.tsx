@@ -49,7 +49,7 @@ describe('KpiCard', () => {
 
   it('flags past trials awaiting an outcome on the trials card', () => {
     render(<KpiCard id="A5" state={{ status: 'ready', data }} />);
-    expect(screen.getByText('1 past trials awaiting outcome')).toBeTruthy();
+    expect(screen.getByText('1 past trial awaiting outcome')).toBeTruthy();
   });
 
   it('lists each currency separately', () => {

@@ -222,6 +222,30 @@
       "phase": "migration",
       "sha256": "ebd5100fcafdd62ab35ad92b036916cb84784a10c7416905ee14b4baafd81712",
       "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261224100000_lead_contacts_and_duplicates.sql",
+      "phase": "migration",
+      "sha256": "384fae8fcbad3858798457703dc5bd55af55caca4df6c7c0cf9a48584c8bb00a",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261224110000_leads_rls_initplan.sql",
+      "phase": "migration",
+      "sha256": "e7907c1a9374567049054ab055e369f3a278ee341cf0f881ffada999babb03f4",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261224120000_leads_server_paging.sql",
+      "phase": "migration",
+      "sha256": "83884ab8e195dc49bdcd846b01620d17bfd605731976e79493a482ffa634e447",
+      "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261224130000_lead_crm_history_integrity.sql",
+      "phase": "migration",
+      "sha256": "850926172dc8ed30ebd3ffe0673f1cb33e2b5a15f422e5b4575f4f4a29894012",
+      "transaction": true
     }
   ]
 }

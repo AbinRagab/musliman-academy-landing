@@ -24,4 +24,12 @@ export const englishPlurals: Record<string, string> = {
     '{{count}} session cannot be priced until the academy chooses a pay policy (for example trial pay or student absences).',
   '{{count}} rows need finance attention (missing rate or pay policy). They are not counted as zero.|one':
     '{{count}} row needs finance attention (missing rate or pay policy). It is not counted as zero.',
+  '{{count}} past trials awaiting outcome|one': '{{count}} past trial awaiting outcome',
+  '{{count}} filters applied|one': '{{count}} filter applied',
+  '{{count}} leads are hidden by the filters.|one': '{{count}} lead is hidden by the filters.',
+  'Free trial booked for {{date}} {{time}} ({{zone}}), {{count}} minutes.|one': 'Free trial booked for {{date}} {{time}} ({{zone}}), {{count}} minute.',
+  '{{count}} linked duplicates hidden|one': '{{count}} linked duplicate hidden',
+  'Includes {{count}} linked duplicates|one': 'Includes {{count}} linked duplicate',
+  '{{count}} records are linked to this lead as duplicates.|one': '{{count}} record is linked to this lead as a duplicate.',
+  '{{count}} minutes apart|one': '{{count}} minute apart',
 };

@@ -13,26 +13,32 @@ import LeadKanbanColumn, { type LeadKanbanColumnConfig } from './LeadKanbanColum
 import type { LeadRecord, LeadStatus } from '../services/leadsService';
 import type { LeadSignal } from '../services/kpiService';
 
-const columns: LeadKanbanColumnConfig[] = [
-  { status: 'new', label: 'New' },
-  { status: 'contacted', label: 'Contacted' },
-  { status: 'no_response', label: 'No Response' },
-  { status: 'follow_up_later', label: 'Follow-up Later' },
-  { status: 'trial_scheduled', label: 'Trial Scheduled' },
-  { status: 'trial_completed', label: 'Trial Completed' },
-  { status: 'enrolled', label: 'Enrolled' },
-  { status: 'lost', label: 'Lost' },
-];
+const LABELS: Record<LeadStatus, string> = {
+  new: 'New',
+  contacted: 'Contacted',
+  no_response: 'No Response',
+  follow_up_later: 'Follow-up Later',
+  trial_scheduled: 'Trial Scheduled',
+  trial_completed: 'Trial Completed',
+  enrolled: 'Enrolled',
+  lost: 'Lost',
+};
 
+/** Pipeline of one Admissions queue: one column per status of that queue (Phase 4, decision D1). */
 export default function LeadKanbanBoard({
+  statuses,
   leads,
+  totals,
   signals,
   canDrag = false,
   onMoveLead,
   onOpenLead,
   onQuickStatus,
 }: {
+  statuses: LeadStatus[];
   leads: LeadRecord[];
+  /** Exact per-stage totals when the board shows only the first cards of each stage. */
+  totals?: Partial<Record<LeadStatus, number>>;
   signals?: Map<string, LeadSignal>;
   canDrag?: boolean;
   onMoveLead?: (lead: LeadRecord, status: LeadStatus) => void | Promise<void>;
@@ -67,11 +73,12 @@ export default function LeadKanbanBoard({
       onDragCancel={() => setActiveLead(null)}
     >
       <div className={`lead-kanban${canDrag ? ' is-draggable' : ''}`}>
-        {columns.map((column) => (
+        {statuses.map((status) => ({ status, label: LABELS[status] } as LeadKanbanColumnConfig)).map((column) => (
           <LeadKanbanColumn
             key={column.status}
             column={column}
             leads={leads.filter((lead) => lead.status === column.status)}
+            total={totals?.[column.status]}
             signals={signals}
             canDrag={canDrag}
             onOpenLead={onOpenLead}

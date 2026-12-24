@@ -48,7 +48,9 @@ export const navigation: Record<DashboardRole, NavArea[]> = {
       { id: 'today', label: 'Today', path: A, aliases: [`${A}/operations`] },
     ] },
     { id: 'admissions', label: 'Admissions', icon: 'phone', tabs: [
-      { id: 'leads', label: 'Leads', path: `${A}/leads` },
+      // Phase 4 (decision D1): two queues. /leads stays the student queue, so existing links keep working.
+      { id: 'leads', label: 'Student Admissions', path: `${A}/leads` },
+      { id: 'training-applications', label: 'Teacher Training Applications', path: `${A}/leads/training` },
     ], related: [
       // Owner decision: Trials stay under Sessions, with direct access from Admissions.
       { id: 'trials', label: 'Trials', path: `${A}/free-trials` },

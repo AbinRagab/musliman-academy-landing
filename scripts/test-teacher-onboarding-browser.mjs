@@ -372,8 +372,8 @@ export async function runOnboardingJourney(ctx) {
   });
 
   await page.goto(`${base}/dashboard/admin/leads?lead=${leadIslamic}`);
-  // The lead drawer's Assignment card: Teacher.
-  await page.getByRole('button', { name: 'Teacher', exact: true }).last().click();
+  // The lead drawer's Assignment section: Assign Teacher (Phase 4).
+  await page.locator('.lead-drawer').getByRole('button', { name: 'Assign Teacher', exact: true }).click();
   const assignModal = page.locator('.dashboard-modal').last();
   await assignModal.locator('.teacher-picker-card', { hasText: teacherA.name }).locator('input[type="radio"]').check();
   await assignModal.getByText('Not qualified for this program and teaching language').waitFor();

@@ -537,7 +537,7 @@ const portals: Record<string, string> = {
   "Pending or overdue payments whose due date is before today (Cairo).": "مدفوعات معلقة أو متأخرة تاريخ استحقاقها قبل اليوم (بتوقيت القاهرة).",
   "Oldest waiting {{days}} days": "أقدمها ينتظر منذ {{days}} يومًا",
   "{{count}} overdue": "{{count}} متأخرة",
-  "{{count}} past trials awaiting outcome": "{{count}} حصص تجريبية سابقة بانتظار النتيجة",
+  "{{count}} past trials awaiting outcome": "{{count}} حصة تجريبية سابقة بانتظار النتيجة",
   "{{trial}} trial · {{regular}} regular": "{{trial}} تجريبية · {{regular}} منتظمة",
   "No records in this period to calculate a rate": "لا توجد سجلات في هذه الفترة لحساب النسبة",
   "{{numerator}} of {{denominator}}": "{{numerator}} من {{denominator}}",

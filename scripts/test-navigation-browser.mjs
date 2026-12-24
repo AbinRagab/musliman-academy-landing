@@ -168,7 +168,8 @@ console.log('Refresh, back/forward, detail pages and Admissions → Trials (admi
   check('Admissions shows a direct Trials link', await related.count() === 1 && await related.getAttribute('href') === `${A}/free-trials` && !(await related.getAttribute('aria-current')));
   await related.click();
   await page.waitForURL((url) => url.pathname === `${A}/free-trials`);
-  await page.waitForTimeout(150);
+  // Wait for the route change to render (React may commit just after the URL changes).
+  await page.waitForFunction(() => document.querySelector('.dashboard-sidebar__nav a[aria-current]')?.textContent?.trim() === 'Sessions', null, { timeout: 5000 }).catch(() => {});
   check('the Trials link opens the Trials page inside Sessions', (await current(page, '.dashboard-sidebar__nav a'))[0]?.text === 'Sessions');
 
   await open(page, `${A}/timetable`);
@@ -217,7 +218,7 @@ for (const language of ['en', 'ar']) {
   check(`${language} 390px: the drawer lists the 8 areas`, (await sidebarLinks(page)).length === 8);
   await page.locator(`.dashboard-sidebar a[href="${A}/timetable"]`).click();
   await page.waitForURL((url) => url.pathname === `${A}/timetable`);
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => document.querySelectorAll('.dashboard-area-tabs a').length === 4 && !document.querySelector('.dashboard-sidebar.is-open'), null, { timeout: 5000 }).catch(() => {});
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
   const tabHeights = await page.locator('.dashboard-area-tabs a').evaluateAll((links) => links.map((a) => Math.round(a.getBoundingClientRect().height)));
   check(`${language} 390px: Sessions tabs shown, at least 44 px tall, no sideways page scroll`,

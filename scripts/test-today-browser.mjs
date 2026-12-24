@@ -54,6 +54,9 @@ async function open(user, path, { language = 'en', width = 1440, setup } = {}) {
   return { context, page };
 }
 
+// Phase 4: the follow-ups-due list comes from the leads table; fixed-list sections serve it empty.
+const noFollowUps = (p) => p.route('**/rest/v1/leads?*next_follow_up_at*', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '*/0' }, body: '[]' }));
+
 // Reads the rendered workspace: sections in order, tasks with their urgency and title link.
 const snapshot = (page) => page.evaluate(() => {
   const cards = [...document.querySelectorAll('.today-group')].map((card) => ({
@@ -156,6 +159,7 @@ const fixed = {
 };
 let retried = null;
 const serveFixed = async (page) => {
+  await noFollowUps(page);
   await page.route('**/rest/v1/rpc/academy_ops_overview*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fixed) }));
   // Totals that match the fixed lists, except new leads: 40 exist, 25 are listed.
   await page.route('**/rest/v1/rpc/dashboard_kpis*', async (route) => {
@@ -259,6 +263,7 @@ for (const language of ['en', 'ar']) {
   let asked = null;
   let failMore = false;
   const { context, page } = await open('ops.admin@demo.test', A, { language, setup: async (p) => {
+    await noFollowUps(p);
     await p.route('**/rest/v1/rpc/academy_ops_overview*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enrollment_incomplete: first, enrollment_incomplete_total: 157 }) }));
     await p.route('**/rest/v1/rpc/academy_enrollment_incomplete*', (route) => {
       asked = JSON.parse(route.request().postData() || '{}');

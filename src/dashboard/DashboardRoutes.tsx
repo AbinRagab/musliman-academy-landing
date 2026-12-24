@@ -22,12 +22,13 @@ import './styles/academy-ops.css';
 import './styles/timetable.css';
 import './styles/navigation.css';
 import './styles/design-system.css';
+import './styles/admissions.css';
 
 const AccountsRolesPage = lazy(() => import('./admin/AccountsRolesPage'));
 const AdminCompliancePage = lazy(() => import('./admin/AdminCompliancePage'));
 const TodayWorkspace = lazy(() => import('./admin/today/TodayWorkspace'));
 const AdminSectionPage = lazy(() => import('./admin/AdminSectionPage'));
-const LeadsCRMPage = lazy(() => import('./admin/LeadsCRMPage'));
+const AdmissionsPage = lazy(() => import('./admin/admissions/AdmissionsPage'));
 const SessionDetailPage = lazy(() => import('./admin/SessionDetailPage'));
 const PayrollPage = lazy(() => import('./admin/PayrollPage'));
 const TimetablePage = lazy(() => import('./admin/TimetablePage'));
@@ -191,7 +192,15 @@ export default function DashboardRoutes() {
                 path="leads"
                 element={
                   <ProtectedPage allowedRoles={[...adminAreaAccess.leads]}>
-                    <LeadsCRMPage />
+                    <AdmissionsPage queueId="student" />
+                  </ProtectedPage>
+                }
+              />
+              <Route
+                path="leads/training"
+                element={
+                  <ProtectedPage allowedRoles={[...adminAreaAccess.leads]}>
+                    <AdmissionsPage queueId="training" />
                   </ProtectedPage>
                 }
               />

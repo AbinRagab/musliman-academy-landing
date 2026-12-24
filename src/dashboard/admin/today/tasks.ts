@@ -1,3 +1,4 @@
+import { followUpState } from '../admissions/followUp';
 import type { AuthRole } from '../../auth/AuthProvider';
 import { canAccessAdminArea, type AdminArea } from '../../auth/accessControl';
 
@@ -39,7 +40,8 @@ export type IssueDetail =
   | { kind: 'time'; startsAt: string; timezone?: string | null; prefix?: string }
   | { kind: 'date'; value: string; prefix?: string }
   | { kind: 'money'; amount: number; currency: string }
-  | { kind: 'hours'; minutes: number };
+  | { kind: 'hours'; minutes: number }
+  | { kind: 'country'; value: string };
 
 export type Issue = {
   /** Same kind of issue on the same task is shown once (e.g. a missing link reported by two lists). */
@@ -73,7 +75,7 @@ export type Task = {
 /** A source list that reached its row limit: the page says how many exist and where to see them all. */
 export type ListNote = { key: keyof ListTotals; group: GroupId; label: string; shown: number; total: number | null; href: string };
 
-export type ListTotals = Partial<Record<'new_leads' | 'upcoming_trials' | 'outcomes_missing' | 'reports_overdue' | 'links_missing' | 'payments_due' | 'statements_awaiting' | 'enrollment_incomplete', number>>;
+export type ListTotals = Partial<Record<'new_leads' | 'follow_ups_due' | 'upcoming_trials' | 'outcomes_missing' | 'reports_overdue' | 'links_missing' | 'payments_due' | 'statements_awaiting' | 'enrollment_incomplete', number>>;
 
 export type TodayModel = {
   /** Urgent and overdue tasks from every group, first (owner decision 2). */
@@ -94,6 +96,7 @@ const A = '/dashboard/admin';
 const HOUR = 3_600_000;
 
 const leadHref = (id: string) => `${A}/leads?lead=${id}`;
+const trainingLeadHref = (id: string) => `${A}/leads/training?lead=${id}`;
 const sessionHref = (id: string) => `${A}/sessions/${id}`;
 const studentHref = (id: string) => `${A}/students/${id}`;
 const studentPaymentsHref = (id: string) => `${A}/students/${id}/payments`;
@@ -107,6 +110,7 @@ export function linkArea(href: string): AdminArea | null {
   if (path.startsWith(`${A}/students/`)) return 'students';
   if (path.startsWith(`${A}/teachers/`)) return 'teachers';
   if (path.startsWith(`${A}/sessions/`)) return 'sessions';
+  if (path === `${A}/leads/training`) return 'leads';
   const base: Record<string, AdminArea> = {
     [`${A}/leads`]: 'leads', [`${A}/payroll`]: 'payroll', [`${A}/payments`]: 'payments', [`${A}/students`]: 'students',
     [`${A}/classes`]: 'classes', [`${A}/free-trials`]: 'freeTrials', [`${A}/attendance`]: 'attendance',
@@ -144,10 +148,20 @@ function candidates(data: Row, now: number): { list: Candidate[]; upcomingTrials
   for (const row of data.new_leads ?? []) {
     const details: IssueDetail[] = [];
     if (row.program) details.push({ kind: 'text', text: row.program, translate: true });
-    if (row.country) details.push({ kind: 'text', text: row.country });
+    if (row.country) details.push({ kind: 'country', value: row.country });
     if (row.owner) details.push({ kind: 'text', text: row.owner });
     add({ keys: [`lead:${row.lead_id}`], entity: 'lead', title: row.full_name ?? '', href: leadHref(row.lead_id),
       issue: { type: 'new_lead', label: row.owner ? 'New lead: book a trial' : 'New lead: assign an owner and book a trial', urgency: 'open', group: 'admissions', at: row.created_at, details, actions: [open('Open lead', leadHref(row.lead_id))] } });
+  }
+  // Phase 4: follow-ups due today (Cairo) or overdue, for both Admissions queues.
+  for (const row of data.follow_ups_due ?? []) {
+    const training = row.lead_type === 'teacher_training';
+    const href = training ? trainingLeadHref(row.id) : leadHref(row.id);
+    const overdue = followUpState({ next_follow_up_at: row.next_follow_up_at, status: row.status }, new Date(now)) === 'overdue';
+    const details: IssueDetail[] = [{ kind: 'date', value: row.next_follow_up_at, prefix: 'Follow up' }];
+    if (training) details.push({ kind: 'text', text: 'Teacher training application', translate: true });
+    add({ keys: [`lead:${row.id}`], entity: 'lead', title: row.full_name ?? '', href,
+      issue: { type: 'follow_up', label: overdue ? 'Follow-up overdue' : 'Follow-up due today', urgency: overdue ? 'overdue' : 'due', group: 'admissions', at: row.next_follow_up_at, details, actions: [open('Open lead', href)] } });
   }
   for (const row of data.awaiting_decision ?? []) {
     const overdue = Boolean(row.follow_up_at && new Date(row.follow_up_at).getTime() < now);
@@ -349,6 +363,7 @@ function toTask(bucket: Candidate[]): Task {
 
 const LIST_LABELS: Record<keyof ListTotals, { group: GroupId; label: string; href: string }> = {
   new_leads: { group: 'admissions', label: 'New leads', href: `${A}/leads` },
+  follow_ups_due: { group: 'admissions', label: 'Follow-ups due', href: `${A}/leads?followUp=due` },
   upcoming_trials: { group: 'sessions', label: 'Upcoming trials', href: `${A}/free-trials` },
   outcomes_missing: { group: 'sessions', label: 'Past sessions without an outcome', href: `${A}/classes` },
   reports_overdue: { group: 'sessions', label: 'Class reports overdue', href: `${A}/classes` },
@@ -358,7 +373,7 @@ const LIST_LABELS: Record<keyof ListTotals, { group: GroupId; label: string; hre
   enrollment_incomplete: { group: 'students', label: 'Enrollment setup still incomplete', href: `${A}/students` },
 };
 /** Row limits of academy_ops_overview(); a list at its limit without an exact total may have more rows. */
-const LIST_CAPS: Partial<Record<keyof ListTotals, number>> = { new_leads: 25, enrollment_incomplete: 100 };
+const LIST_CAPS: Partial<Record<keyof ListTotals, number>> = { new_leads: 25, follow_ups_due: 25, enrollment_incomplete: 100 };
 const DEFAULT_CAP = 50;
 
 /** Which groups a role receives, from the keys present in the overview (the database filters by role). */
