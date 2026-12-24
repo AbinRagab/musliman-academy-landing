@@ -527,6 +527,32 @@ try {
     await context.close();
   }
   {
+    // Teacher Training Applications: its own server queue, exact total, full export and pipeline, no student leads.
+    const { context, page } = await open('ops.admin@demo.test', `${A}/leads/training`);
+    const calls = [];
+    page.on('request', (request) => { if (request.url().includes('/rpc/academy_leads_page')) calls.push(JSON.parse(request.postData() || '{}')); });
+    await page.reload();
+    await page.locator('.dashboard-main').waitFor();
+    await settle(page);
+    const all = await must(env.service.from('leads').select('id, status, duplicate_of, lead_type'), 'all leads');
+    const training = all.filter((row) => row.lead_type === 'teacher_training' && !row.duplicate_of);
+    const s = await summary(page);
+    check('the training list is paged on the server (queue "training")', calls.some((c) => c.p_filters?.queue === 'training' && c.p_offset === 0), calls.slice(0, 2));
+    check(`training server total is exact (${training.length})`, digits(s.total) === training.length && s.rows === Math.min(25, training.length), s);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export Leads' }).click()]);
+    const csv = await (await download.createReadStream()).toArray().then((chunks) => Buffer.concat(chunks).toString('utf8'));
+    let records = 0; let quoted = false;
+    for (let i = 0; i < csv.length; i += 1) { if (csv[i] === '"') quoted = !quoted; else if (csv[i] === '\n' && !quoted) records += 1; }
+    check(`training export holds every application (${training.length}) and no student lead`, records === training.length && csv.includes(`${PREFIX} Applicant`) && !csv.includes(`${PREFIX} Student`), { records, expected: training.length });
+    await page.getByRole('button', { name: 'Pipeline' }).click();
+    await page.locator('.lead-kanban').waitFor();
+    await settle(page);
+    const columns = await page.evaluate(() => [...document.querySelectorAll('.lead-kanban__column')].map((col) => Number(col.querySelector('.lead-kanban__count')?.textContent || NaN)));
+    const expectedColumns = ['new', 'contacted', 'follow_up_later', 'lost'].map((status) => training.filter((row) => row.status === status).length);
+    check('training pipeline stage totals equal the database counts', JSON.stringify(columns) === JSON.stringify(expectedColumns), { columns, expectedColumns });
+    await context.close();
+  }
+  {
     // Before migration 20261224120000 the page falls back to loading the list in the browser.
     const { context, page } = await open('ops.admin@demo.test', `${A}/leads`);
     await page.route('**/rest/v1/rpc/academy_leads_page', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function' }) }));
