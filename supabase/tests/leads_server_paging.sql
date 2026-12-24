@@ -139,7 +139,25 @@ create or replace function pg_temp.agrees() returns text language sql as $$
             = (select count(*) from public.leads where lead_type = 'teacher_training'))::text
 $$;
 
+-- Export walks every page; the union must be exactly the rows the caller may read, each once.
+create or replace function pg_temp.export_ids(p_queue text) returns text language plpgsql as $$
+declare v_page jsonb; v_offset int := 0; v_ids text[] := '{}';
+begin
+  loop
+    v_page := public.academy_leads_page(jsonb_build_object('queue', p_queue, 'duplicates', 'show'), 'created_desc', 2, v_offset);
+    exit when jsonb_array_length(v_page -> 'rows') = 0;
+    v_ids := v_ids || array(select r ->> 'id' from jsonb_array_elements(v_page -> 'rows') r);
+    v_offset := v_offset + 2;
+  end loop;
+  return (select (count(*) = count(distinct x))::text || '|' ||
+                 (array(select unnest(v_ids) order by 1) = array(select id::text from public.leads
+                     where case when p_queue = 'training' then lead_type = 'teacher_training' else coalesce(lead_type, 'student') <> 'teacher_training' end order by 1))::text
+            from unnest(v_ids) x);
+end $$;
+
 select tests.expect_value('admissions: totals equal the rows the table policy returns', $$select pg_temp.agrees()$$, 'true|true');
+select tests.expect_value('admissions: exporting every page gives each readable lead once, nothing else',
+  $$select pg_temp.export_ids('student') || '|' || pg_temp.export_ids('training')$$, 'true|true|true|true');
 reset role; select tests.logout();
 
 select tests.login('f6000000-0000-4000-8000-000000000001');
@@ -156,6 +174,8 @@ select tests.login('f6000000-0000-4000-8000-000000000003');
 select tests.expect_value('teacher: only the two assigned leads, the whole visible queue is 2, no applicants',
   $$select pg_temp.ids(pg_temp.page('{}')) || '|' || (pg_temp.page('{}') ->> 'queue_total') || '|' ||
           (pg_temp.page('{"queue":"training"}') ->> 'total') || '|' || pg_temp.agrees()$$, '07,06|2|0|true|true');
+select tests.expect_value('teacher: exporting every page gives only the assigned leads',
+  $$select pg_temp.export_ids('student') || '|' || (select string_agg(right(id::text, 2), ',' order by id) from public.leads)$$, 'true|true|06,07');
 reset role; select tests.logout();
 
 select tests.login('f6000000-0000-4000-8000-000000000004');
@@ -164,7 +184,7 @@ select tests.expect_value('academic manager: no leads',
 reset role; select tests.logout();
 
 select tests.login('f6000000-0000-4000-8000-000000000005');
-select tests.expect_value('finance: no leads', $$select pg_temp.page('{}') ->> 'total'$$, '0');
+select tests.expect_value('finance: no leads, and an export walk returns nothing', $$select (pg_temp.page('{}') ->> 'total') || '|' || pg_temp.export_ids('student') || '|' || (select count(*) from public.leads)$$, '0|true|true|0');
 reset role; select tests.logout();
 
 select tests.login('f6000000-0000-4000-8000-000000000006');

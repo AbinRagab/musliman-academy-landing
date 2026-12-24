@@ -496,6 +496,18 @@ try {
     for (let i = 0; i < csv.length; i += 1) { if (csv[i] === '"') quoted = !quoted; else if (csv[i] === '\n' && !quoted) records += 1; }
     check(`export holds every filtered lead (${visible.length}), not one page`, records === visible.length, { records, expected: visible.length });
 
+    // A failed export request shows an error and downloads nothing (never a partial file).
+    await page.route('**/rest/v1/rpc/academy_leads_page', (route) => (JSON.parse(route.request().postData() || '{}').p_limit === 200 ? route.abort('failed') : route.continue()));
+    let downloaded = false;
+    const onDownload = () => { downloaded = true; };
+    page.on('download', onDownload);
+    await page.getByRole('button', { name: 'Export Leads' }).click();
+    const exportError = await page.getByText('Leads could not be exported. Please try again.').waitFor({ timeout: 10000 }).then(() => true, () => false);
+    await page.waitForTimeout(500);
+    check('a failed export says so and downloads no file', exportError && !downloaded, { exportError, downloaded });
+    page.off('download', onDownload);
+    await page.unroute('**/rest/v1/rpc/academy_leads_page');
+
     // Pipeline columns show exact stage totals even when only the first cards are loaded.
     await page.getByRole('button', { name: 'Pipeline' }).click();
     await page.locator('.lead-kanban').waitFor();
