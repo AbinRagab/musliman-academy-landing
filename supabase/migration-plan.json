@@ -252,6 +252,12 @@
       "phase": "migration",
       "sha256": "ff3bc50603294a4ce00d78f2c4547efe8dcb46fd90d01c17effec21887a009f8",
       "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261226110000_student_families.sql",
+      "phase": "migration",
+      "sha256": "dc7c6602fc61cfc1aecc576552d99ae16443f902762aeb79ac313811c9cb642f",
+      "transaction": true
     }
   ]
 }

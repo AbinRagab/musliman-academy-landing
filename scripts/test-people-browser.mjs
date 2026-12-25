@@ -10,8 +10,12 @@
 //  D. Academic history (5E): complete lists with exact totals and page 2, timeline "Show more" to the first
 //     record, statistics from every record (attendance excludes excused/cancelled; empty ratings not counted).
 //  E. Arabic and RTL.   F. Phone width (390 px): no sideways scroll, 44 px targets.   G. axe (WCAG 2.1 A/AA).
+//  H. Readiness from the database (5B).
+//  I. Families and direct creation (5C): link existing and new guardians, primary contact and payer, unlink with
+//     history, no account created, guardian view; Add student with a duplicate warning, actor and reason recorded,
+//     no lead and no enrolment date (admissions KPIs untouched); Arabic, 390 px and axe.
 //
-// Writes only to the LOCAL database (students named "Phase5 Test …" with their records, removed at the end).
+// Writes only to the LOCAL database (students and guardians named "Phase5 Test …" with their records, removed at the end).
 // Usage: LOCAL_SUPABASE_URL=... LOCAL_SUPABASE_ANON_KEY=... LOCAL_SUPABASE_SERVICE_ROLE_KEY=... \
 //        DASHBOARD_URL=http://127.0.0.1:<port> node scripts/test-people-browser.mjs
 import { createRequire } from 'node:module';
@@ -49,7 +53,12 @@ async function cleanup() {
   await svc.from('classes').delete().in('student_id', ids);
   await svc.from('students').delete().in('id', ids);
 }
+async function cleanupGuardians() {
+  // Links and student history go with the students (on delete cascade); guardians are removed afterwards.
+  await svc.from('guardians').delete().like('full_name', `${PREFIX}%`);
+}
 await cleanup();
+await cleanupGuardians();
 
 const tpl = await must(svc.from('teacher_program_languages').select('teacher_id, program_id, language_code, teachers!inner(status, profile_id)').eq('teachers.status', 'active').limit(1).single(), 'teaching row');
 const teacherId = tpl.teacher_id;
@@ -390,6 +399,150 @@ try {
     }
   }
 
+  // ---- I. Families and direct creation (5C) ------------------------------------------------------------------
+  console.log('I. Families and direct creation');
+  {
+    const guardianA = await must(svc.from('guardians').insert({ full_name: `${PREFIX} Guardian A`, email: 'phase5.guardian.a@example.test', relationship: 'Mother' }).select('id').single(), 'guardian A');
+    const linksOf = async (studentId) => (await svc.from('student_guardians').select('guardian_id, is_primary_contact, is_payer, unlinked_at').eq('student_id', studentId)).data ?? [];
+    const drawer = (page) => page.locator('.dashboard-drawer');
+    const fillReason = (page, text) => drawer(page).locator('textarea').last().fill(text);
+    const linkRow = (page, name) => page.locator('.family-link').filter({ has: page.locator('.family-link__name', { hasText: name }) });
+    async function reasonAction(page, name, action, reason) {
+      await linkRow(page, name).getByRole('button', { name: action, exact: true }).click();
+      await fillReason(page, reason);
+      await drawer(page).locator('button[type="submit"]').click();
+      await drawer(page).waitFor({ state: 'detached' });
+      await settle(page);
+    }
+
+    const { context, page: p } = await open(MANAGER, `${A}/students/${child.id}#family`);
+    await p.locator('#family').waitFor();
+    check('family section warns that the child needs a guardian', /A child needs a guardian/.test(await p.locator('#family').innerText()));
+
+    // Link the existing guardian A (found by search).
+    await p.locator('#family').getByRole('button', { name: 'Link a guardian' }).click();
+    await drawer(p).getByLabel('Guardian name').fill(`${PREFIX} Guardian A`);
+    await drawer(p).getByRole('button', { name: 'Search guardians' }).click();
+    await drawer(p).locator('input[name="guardian-choice"]').first().waitFor();
+    await drawer(p).locator('input[name="guardian-choice"]').first().check();
+    await drawer(p).locator('button[type="submit"]').click();
+    check('linking without a reason is refused', /at least 10 characters/.test(await drawer(p).innerText()));
+    await fillReason(p, 'Mother confirmed by phone call.');
+    await drawer(p).locator('button[type="submit"]').click();
+    await drawer(p).waitFor({ state: 'detached' });
+    await settle(p);
+    let rowA = linkRow(p, `${PREFIX} Guardian A`);
+    check('guardian A is listed as the primary contact', /Primary contact/.test(await rowA.innerText()));
+    let childRow = (await svc.from('students').select('guardian_id').eq('id', child.id).single()).data;
+    check('students.guardian_id mirrors the primary contact', childRow?.guardian_id === guardianA.id, childRow);
+
+    // Add a new guardian B, then make B the payer and the primary contact.
+    await p.locator('#family').getByRole('button', { name: 'Link a guardian' }).click();
+    await drawer(p).getByLabel('Add a new guardian').check();
+    await drawer(p).getByLabel('Guardian name').fill(`${PREFIX} Guardian B`);
+    await drawer(p).getByLabel('Email').fill('phase5.guardian.b@example.test');
+    await fillReason(p, 'Father added at the family meeting.');
+    await drawer(p).locator('button[type="submit"]').click();
+    await drawer(p).waitFor({ state: 'detached' });
+    await settle(p);
+    const guardianB = (await svc.from('guardians').select('id, profile_id').eq('full_name', `${PREFIX} Guardian B`).single()).data;
+    check('the new guardian has no dashboard account', guardianB && guardianB.profile_id === null, guardianB);
+    let links = await linksOf(child.id);
+    check('two active links, one primary', links.filter((l) => !l.unlinked_at).length === 2 && links.filter((l) => l.is_primary_contact).length === 1, links);
+
+    await reasonAction(p, `${PREFIX} Guardian B`, 'Make payer', 'Father pays the monthly fees.');
+    check('guardian B shows the Payer badge', /Payer/.test(await linkRow(p, `${PREFIX} Guardian B`).locator('.family-link__head').innerText()));
+    await reasonAction(p, `${PREFIX} Guardian B`, 'Make primary contact', 'Father is easier to reach now.');
+    links = await linksOf(child.id);
+    const b = links.find((l) => l.guardian_id === guardianB?.id);
+    check('guardian B is primary and payer; A stays linked', b?.is_primary_contact && b?.is_payer && links.some((l) => l.guardian_id === guardianA.id && !l.unlinked_at && !l.is_primary_contact), links);
+    childRow = (await svc.from('students').select('guardian_id').eq('id', child.id).single()).data;
+    check('students.guardian_id follows the new primary contact', childRow?.guardian_id === guardianB?.id, childRow);
+
+    // Unlink A: the link is ended, the history keeps it.
+    await reasonAction(p, `${PREFIX} Guardian A`, 'Unlink', 'Mother asked to be removed as contact.');
+    check('guardian A is no longer listed', (await linkRow(p, `${PREFIX} Guardian A`).count()) === 0);
+    links = await linksOf(child.id);
+    check('the unlinked row is kept with an end date', links.some((l) => l.guardian_id === guardianA.id && l.unlinked_at), links);
+    const historyText = await p.locator('.family-history summary').innerText().catch(() => '');
+    check('student history lists every family change', /Student history \((\d+)\)/.test(historyText) && Number(historyText.match(/\((\d+)\)/)[1]) >= 5, historyText);
+    await p.locator('.family-history summary').click();
+    const historyBody = await p.locator('.family-history').innerText();
+    check('history shows the action and the reason', /Guardian unlinked/.test(historyBody) && /Mother asked to be removed/.test(historyBody), historyBody.slice(0, 300));
+    const { count: noAccess } = await svc.from('profiles').select('id', { count: 'exact', head: true }).in('email', ['phase5.guardian.a@example.test', 'phase5.guardian.b@example.test']);
+    check('linking created no dashboard accounts', noAccess === 0, noAccess);
+
+    // Guardian view.
+    await linkRow(p, `${PREFIX} Guardian B`).locator('.family-link__name').click();
+    await drawer(p).getByText('Linked learners').waitFor();
+    const gv = await drawer(p).innerText();
+    check('guardian view lists the learner with primary and payer', gv.includes(`${PREFIX} Child`) && /Primary contact/.test(gv) && /Payer/.test(gv), gv.slice(0, 300));
+    await drawer(p).getByRole('button', { name: 'Close drawer' }).last().click();
+    await axe(p, 'student family section');
+    await context.close();
+
+    // Readiness no longer lists the guardian for this child.
+    const missing = (await svc.rpc('academy_student_readiness_missing', { p_student_id: child.id })).data;
+    check('readiness no longer lists the guardian', Array.isArray(missing) ? !missing.includes('guardian') : true, missing);
+
+    // Add student: duplicate warning, actor, reason, no lead and no enrolment date.
+    const { context: c2, page: p2 } = await open(MANAGER, `${A}/students`);
+    const directBefore = await studentCount((q) => q.not('enrolled_at', 'is', null));
+    await p2.getByRole('button', { name: 'Add student' }).click();
+    await drawer(p2).getByLabel('Student name').fill(`${PREFIX} Ready`);
+    await drawer(p2).getByLabel('Learner type').selectOption('adult');
+    await drawer(p2).getByLabel('Program').selectOption(programId);
+    await drawer(p2).getByLabel('Teaching language').selectOption(lang);
+    await drawer(p2).getByLabel('Time zone').selectOption('Africa/Cairo');
+    await drawer(p2).getByLabel('Email').fill('phase5.direct@example.test');
+    await drawer(p2).getByText(/Possible duplicates/).waitFor({ timeout: 8000 }).catch(() => {});
+    const dupText = await drawer(p2).innerText();
+    check('a duplicate warning names the existing student', /Possible duplicates/.test(dupText) && /Same name/.test(dupText), dupText.slice(0, 400));
+    check('the drawer says nothing is merged and no account is created', /nothing is merged/.test(dupText) && /No dashboard account is created/.test(dupText));
+    await fillReason(p2, 'Transfer from a partner academy.');
+    await drawer(p2).locator('button[type="submit"]').click();
+    await p2.waitForURL(/\/dashboard\/admin\/students\/[0-9a-f-]{36}/);
+    const createdId = p2.url().match(/students\/([0-9a-f-]{36})/)[1];
+    const created = (await svc.from('students').select('student_name, lead_id, enrolled_at, enrolled_by, profile_id').eq('id', createdId).single()).data;
+    const manager = (await svc.from('profiles').select('id').eq('email', MANAGER).single()).data;
+    check('direct student has no lead, no enrolment date and no account', created && created.lead_id === null && created.enrolled_at === null && created.profile_id === null, created);
+    check('direct student records the signed-in actor', created?.enrolled_by === manager?.id, { by: created?.enrolled_by });
+    const events = (await svc.from('student_history_events').select('kind, reason, actor_id, details').eq('student_id', createdId)).data ?? [];
+    const ev = events.find((e) => e.kind === 'created_direct');
+    check('creation history keeps the reason, the actor and the possible duplicates', ev?.reason === 'Transfer from a partner academy.' && ev?.actor_id === manager?.id && JSON.stringify(ev?.details ?? {}).includes(ready.id), ev);
+    check('the ready student was not merged or changed', (await svc.from('students').select('student_name').eq('id', ready.id).single()).data?.student_name === `${PREFIX} Ready`);
+    check('enrolment-based counts are unchanged', (await studentCount((q) => q.not('enrolled_at', 'is', null))) === directBefore);
+    await c2.close();
+    // Remove the directly created student so the later totals keep matching the fixtures.
+    await svc.from('students').delete().eq('id', createdId);
+
+    // Arabic, phone and axe.
+    const { context: c3, page: p3 } = await open(MANAGER, `${A}/students/${child.id}#family`, { language: 'ar' });
+    await p3.locator('#family .family-link').first().waitFor();
+    const ar = await p3.locator('#family').innerText();
+    const englishFam = ['Family', 'Primary contact', 'Payer', 'Link a guardian', 'Make primary contact', 'Unlink', 'Student history', 'No dashboard account'].filter((w) => ar.includes(w));
+    check('Arabic family section has no English labels', englishFam.length === 0, englishFam);
+    await axe(p3, 'Arabic family section');
+    await c3.close();
+    const { context: c4, page: p4 } = await open(MANAGER, `${A}/students`, { language: 'ar' });
+    await p4.getByRole('button', { name: 'إضافة طالب' }).click();
+    const arDrawer = await drawer(p4).innerText();
+    check('Arabic Add student drawer has no English labels', !/Student name|Learner type|Reason|Add student|No dashboard account/.test(arDrawer), arDrawer.slice(0, 300));
+    await axe(p4, 'Arabic Add student drawer');
+    await c4.close();
+    for (const language of ['en', 'ar']) {
+      const { context: c5, page: p5 } = await open(MANAGER, `${A}/students/${child.id}#family`, { width: 390, language });
+      await p5.locator('#family .family-link').first().waitFor();
+      const r = await p5.evaluate(() => {
+        const small = [...document.querySelectorAll('#family button, #family a')].filter((el) => el.offsetParent !== null)
+          .map((el) => el.getBoundingClientRect()).filter((rect) => rect.height < 44 && rect.width > 0).length;
+        return { sideways: document.documentElement.scrollWidth > window.innerWidth + 1, small };
+      });
+      check(`family section ${language} at 390 px: no sideways scroll, 44 px targets`, !r.sideways && r.small === 0, r);
+      await c5.close();
+    }
+  }
+
   // ---- E. Arabic and RTL ----------------------------------------------------------------------------------------
   console.log('E. Arabic');
   {
@@ -439,6 +592,9 @@ try {
 } finally {
   await browser.close();
   await cleanup();
+  await cleanupGuardians();
+  const { count: guardiansLeft } = await svc.from('guardians').select('id', { count: 'exact', head: true }).like('full_name', `${PREFIX}%`);
+  console.log(`Cleanup: ${guardiansLeft} test guardians left.`);
   const left = await studentCount((q) => q.like('student_name', `${PREFIX}%`));
   console.log(`Cleanup: ${left} test students left.`);
 }

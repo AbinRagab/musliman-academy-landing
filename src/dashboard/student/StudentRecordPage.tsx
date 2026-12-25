@@ -31,6 +31,7 @@ import LearnerAvailabilityEditor from '../components/scheduling/LearnerAvailabil
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import AcademicHistory, { type AcademicView } from './AcademicHistory';
 import StudentProfileStatus from './StudentProfileStatus';
+import StudentFamilySection from './StudentFamilySection';
 
 const historyViewByTab: Partial<Record<StudentRecordTab, AcademicView>> = { overview: 'timeline', classes: 'classes', attendance: 'attendance', homework: 'homework', evaluations: 'evaluations' };
 
@@ -305,6 +306,9 @@ export default function StudentRecordPage({
 
       {portalRole === 'admin' && role && ['super_admin', 'admin', 'academic_manager'].includes(role) && isUuidLike(currentRecord.id) && (
         <StudentProfileStatus studentId={currentRecord.id} />
+      )}
+      {portalRole === 'admin' && role && ['super_admin', 'admin', 'academic_manager', 'admissions'].includes(role) && isUuidLike(currentRecord.id) && (
+        <StudentFamilySection studentId={currentRecord.id} studentName={currentRecord.name} />
       )}
 
       <div className="student-record-tabs" role="tablist" aria-label={t('Student record sections')}>
