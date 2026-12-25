@@ -38,4 +38,5 @@ export const englishPlurals: Record<string, string> = {
   '{{count}} evaluations|one': '{{count}} evaluation',
   '{{count}} students exported.|one': '{{count}} student exported.',
   '{{count}} teachers exported.|one': '{{count}} teacher exported.',
+  '{{count}} linked learners|one': '{{count}} linked learner',
 };

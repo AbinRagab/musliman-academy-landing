@@ -52,6 +52,7 @@ import { downloadCsv, isUuid, statusTone, type AdminActionType, type GenericRow 
 import { DetailCell } from '../shared/adminUi';
 import { StudentActionDrawer, type StudentRecordDrawerTab } from './StudentDrawers';
 import StudentLanguageDrawer from './StudentLanguageDrawer';
+import AddStudentDrawer from './AddStudentDrawer';
 
 const PAGE_SIZES = [25, 50, 100];
 const studentProgramManagerRoles: AuthRole[] = ['super_admin', 'admin', 'academic_manager'];
@@ -126,6 +127,7 @@ export default function StudentsWorkspace() {
   const [selected, setSelected] = useState<StudentDirectoryRow | null>(null);
   const [action, setAction] = useState<AdminActionType | null>(null);
   const [languageTarget, setLanguageTarget] = useState<StudentDirectoryRow | null>(null);
+  const [adding, setAdding] = useState(false);
   const [bookingTarget, setBookingTarget] = useState<{ mode: 'regular' | 'recurring'; studentId: string } | null>(null);
   const [recordTab, setRecordTab] = useState<StudentRecordDrawerTab>('Overview');
   const [attendanceRecords, setAttendanceRecords] = useState<StudentAttendanceRecord[]>([]);
@@ -134,6 +136,7 @@ export default function StudentsWorkspace() {
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const canSetStudentProgram = Boolean(role && studentProgramManagerRoles.includes(role));
+  const canAddStudent = Boolean(role && ['super_admin', 'admin', 'academic_manager'].includes(role));
   const notify = (message: string, type: ToastMessage['type'] = 'info') => setToast({ type, message });
 
   // Search runs in the database: wait for a short pause in typing.
@@ -353,6 +356,7 @@ export default function StudentsWorkspace() {
         subtitle="Every enrolled learner with program, teaching language, teacher, schedule and what is still missing."
         action={(
           <div className="dashboard-page-actions">
+            {canAddStudent && <Button variant="copper" iconStart="plus" onClick={() => setAdding(true)}>{t('Add student')}</Button>}
             <Button variant="secondary" iconStart="download" disabled={!total || exporting} onClick={() => void exportList()}>{t(exporting ? 'Exporting…' : 'Export Students')}</Button>
             <Button variant="secondary" iconStart="refresh" onClick={refresh}>{t('Refresh')}</Button>
           </div>
@@ -467,6 +471,14 @@ export default function StudentsWorkspace() {
             setBookingTarget(null);
             refresh();
           }}
+        />
+      )}
+
+      {adding && (
+        <AddStudentDrawer
+          languages={languages}
+          onClose={() => setAdding(false)}
+          onCreated={(studentId) => { setAdding(false); refresh(); navigate(`/dashboard/admin/students/${studentId}`); }}
         />
       )}
 

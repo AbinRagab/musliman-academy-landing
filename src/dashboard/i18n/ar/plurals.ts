@@ -144,6 +144,10 @@ const plurals: Record<string, string> = {
   '{{count}} teachers exported.|two': 'تم تصدير معلمين اثنين.',
   '{{count}} teachers exported.|few': 'تم تصدير {{count}} معلمين.',
   '{{count}} teachers exported.|many': 'تم تصدير {{count}} معلمًا.',
+  '{{count}} linked learners|one': 'متعلم واحد مرتبط',
+  '{{count}} linked learners|two': 'متعلمان مرتبطان',
+  '{{count}} linked learners|few': '{{count}} متعلمين مرتبطين',
+  '{{count}} linked learners|many': '{{count}} متعلمًا مرتبطًا',
 };
 
 export default plurals;
