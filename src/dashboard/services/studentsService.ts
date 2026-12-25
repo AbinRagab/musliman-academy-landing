@@ -663,6 +663,16 @@ export async function updateStudentSchedule(studentId: string, payload: {
     payload.timezone ? `Timezone: ${payload.timezone}` : '',
   ].filter(Boolean).join('\n');
 
+  // Schedules first: replace_student_class_schedules checks the new class times and sets the program and teacher, so
+  // the teacher eligibility rule (Phase 5D) judges the new teacher against the new times, not the replaced ones.
+  await replaceStudentClassSchedules({
+    studentId,
+    programId: payload.programId,
+    teacherProfileId: selectedTeacherProfileId,
+    timezone: payload.timezone || 'Africa/Cairo',
+    schedules: payload.schedules || [],
+  });
+
   const { data, error } = await client.from('students').update({
     program_id: payload.programId || null,
     assigned_teacher_id: operationalTeacherId,
@@ -674,14 +684,6 @@ export async function updateStudentSchedule(studentId: string, payload: {
   if (error) {
     throw error;
   }
-
-  await replaceStudentClassSchedules({
-    studentId,
-    programId: payload.programId,
-    teacherProfileId: selectedTeacherProfileId,
-    timezone: payload.timezone || 'Africa/Cairo',
-    schedules: payload.schedules || [],
-  });
 
   return data;
 }

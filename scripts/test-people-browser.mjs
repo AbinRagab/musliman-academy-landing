@@ -14,6 +14,9 @@
 //  I. Families and direct creation (5C): link existing and new guardians, primary contact and payer, unlink with
 //     history, no account created, guardian view; Add student with a duplicate warning, actor and reason recorded,
 //     no lead and no enrolment date (admissions KPIs untouched); Arabic, 390 px and axe.
+//  J. Teacher assignment (5D): eligible and ineligible teachers with reasons, assignment with a reason and history,
+//     the Students row action and readiness fix open the same drawer, onboarding gate on Complete Setup; Arabic,
+//     390 px and axe.
 //
 // Writes only to the LOCAL database (students and guardians named "Phase5 Test …" with their records, removed at the end).
 // Usage: LOCAL_SUPABASE_URL=... LOCAL_SUPABASE_ANON_KEY=... LOCAL_SUPABASE_SERVICE_ROLE_KEY=... \
@@ -541,6 +544,117 @@ try {
       check(`family section ${language} at 390 px: no sideways scroll, 44 px targets`, !r.sideways && r.small === 0, r);
       await c5.close();
     }
+  }
+
+  // ---- J. Teacher assignment (5D) -------------------------------------------------------------------------------
+  console.log('J. Teacher assignment');
+  {
+    const assignee = await must(svc.from('students').insert({ student_name: `${PREFIX} Assign`, status: 'active', learner_type: 'adult', program_id: programId,
+      teaching_language: lang, timezone: 'Africa/Cairo' }).select('id').single(), 'assign student');
+    const drawer = (page) => page.locator('.dashboard-drawer');
+    const manager = (await svc.from('profiles').select('id').eq('email', MANAGER).single()).data;
+
+    const { context, page: p } = await open(MANAGER, `${A}/students/${assignee.id}`);
+    const section = p.locator('#teacher');
+    await section.waitFor();
+    check('profile shows the assigned-teacher section with no teacher', /No teacher assigned/.test(await section.innerText()));
+    await section.getByRole('button', { name: 'Assign teacher' }).click();
+    await drawer(p).locator('.assign-teacher').waitFor();
+    const drawerText = await drawer(p).innerText();
+    const eligibleCount = digits((drawerText.match(/Eligible teachers \((\d+)\)/) || [])[1]);
+    check('the drawer lists eligible teachers', eligibleCount >= 1, drawerText.slice(0, 300));
+    const ineligibleItems = drawer(p).locator('.assign-teacher__ineligible > ul > li');
+    const ineligibleCount = await ineligibleItems.count();
+    if (ineligibleCount) {
+      await drawer(p).locator('.assign-teacher__ineligible summary').click();
+      const withReasons = await ineligibleItems.evaluateAll((items) => items.filter((li) => li.querySelectorAll('.assign-teacher__reasons li').length > 0).length);
+      check('every ineligible teacher shows at least one reason', withReasons === ineligibleCount, { withReasons, ineligibleCount });
+      const kinds = await drawer(p).locator('.assign-teacher__ineligible .eligibility-item__kind').allInnerTexts();
+      check('ineligible reasons are labelled as blocking, never as temporary', kinds.length > 0 && kinds.every((k) => k.trim() === 'Blocks assignment'), kinds.slice(0, 5));
+    } else {
+      check('every ineligible teacher shows at least one reason (none listed)', true);
+    }
+    await drawer(p).locator('button[type="submit"]').click();
+    check('saving without a choice asks for an eligible teacher', /Choose an eligible teacher/.test(await drawer(p).innerText()));
+    const firstOption = drawer(p).locator('input[name="teacher"]:not([disabled])').first();
+    const chosenTeacher = await firstOption.getAttribute('value');
+    await firstOption.check();
+    await drawer(p).locator('textarea').fill('First teacher for this new student.');
+    await drawer(p).locator('button[type="submit"]').click();
+    await drawer(p).waitFor({ state: 'detached' });
+    await settle(p);
+    const assigned = (await svc.from('students').select('assigned_teacher_id').eq('id', assignee.id).single()).data;
+    check('the chosen eligible teacher is assigned', assigned?.assigned_teacher_id === chosenTeacher, assigned);
+    const history = (await svc.from('student_teacher_assignments').select('to_teacher_id, actor_id, reason, source').eq('student_id', assignee.id)).data ?? [];
+    check('the change is recorded with actor, reason and source', history.length === 1 && history[0].actor_id === manager?.id && history[0].reason === 'First teacher for this new student.' && history[0].source === 'assignment', history);
+    check('the section shows the teacher and one change', /Teacher changes \(1\)/.test(await section.innerText()) && /Change teacher/.test(await section.innerText()));
+    await axe(p, 'student profile with teacher section');
+    await context.close();
+
+    // The Students row action and the readiness fix open the same drawer.
+    {
+      const { context: c2, page: p2 } = await open(MANAGER, `${A}/students?open=${assignee.id}&fix=assign_teacher`);
+      await drawer(p2).locator('.assign-teacher').waitFor({ timeout: 20000 }).catch(() => {});
+      const text = await drawer(p2).innerText().catch(() => '');
+      check('the readiness fix opens the eligibility drawer', /Eligible teachers/.test(text) && text.includes(`${PREFIX} Assign`), text.slice(0, 200));
+      check('the current teacher is marked and cannot be chosen again', (await drawer(p2).locator('input[name="teacher"][disabled]').count()) === 1);
+      await c2.close();
+    }
+
+    // Complete Setup with a teacher whose onboarding is incomplete: explained and blocked.
+    const { data: incompleteRows } = await svc.from('teachers').select('id, profile_id, teacher_weekly_availability(id)').eq('status', 'active').not('profile_id', 'is', null).limit(200);
+    const incomplete = (incompleteRows ?? []).find((row) => !(row.teacher_weekly_availability ?? []).length);
+    if (incomplete) {
+      const { context: c3, page: p3 } = await open(MANAGER, `${A}/students`);
+      await searchFor(p3, `${PREFIX} Assign`);
+      const rowMenu = p3.locator('.dashboard-table tbody tr:visible').first().locator('button[aria-haspopup="menu"]');
+      await rowMenu.click();
+      await p3.getByRole('menuitem', { name: 'Assign Teacher', exact: true }).click();
+      await drawer(p3).locator('.assign-teacher').waitFor({ timeout: 20000 }).catch(() => {});
+      check('the Students row action "Assign Teacher" opens the eligibility drawer', (await drawer(p3).locator('.assign-teacher').count()) === 1);
+      await drawer(p3).getByRole('button', { name: 'Cancel' }).click();
+      await drawer(p3).waitFor({ state: 'detached' });
+      await rowMenu.click();
+      const setup = p3.getByRole('menuitem', { name: 'Complete Setup', exact: true });
+      if (await setup.count()) {
+        await setup.first().click();
+        await drawer(p3).locator('select[name="teacherProfileId"]').selectOption(incomplete.profile_id);
+        await drawer(p3).getByText('Teacher onboarding incomplete').waitFor({ timeout: 10000 }).catch(() => {});
+        const gateText = await drawer(p3).innerText();
+        check('Complete Setup explains the incomplete onboarding', /Teacher onboarding incomplete/.test(gateText) && /Weekly availability missing/.test(gateText), gateText.slice(0, 400));
+        check('Complete Setup cannot save that teacher', await drawer(p3).locator('button[type="submit"]').isDisabled());
+      } else {
+        check('Complete Setup is reachable from the row menu', false);
+      }
+      await c3.close();
+    } else {
+      console.log('  (no active teacher without weekly availability in the local data; onboarding gate check skipped)');
+    }
+
+    // Arabic, phone and axe.
+    const { context: c4, page: p4 } = await open(MANAGER, `${A}/students/${assignee.id}`, { language: 'ar' });
+    await p4.locator('#teacher').waitFor();
+    await p4.locator('#teacher').getByRole('button').first().click();
+    await drawer(p4).locator('.assign-teacher').waitFor();
+    const ar = `${await p4.locator('#teacher').innerText()} ${await drawer(p4).innerText()}`;
+    const englishJ = ['Assigned teacher', 'Change teacher', 'Eligible teachers', 'Not eligible', 'Current teacher', 'Teacher changes', 'active students', 'Reason (at least'].filter((w) => ar.includes(w));
+    check('Arabic teacher assignment has no English labels', englishJ.length === 0, englishJ);
+    await axe(p4, 'Arabic assign teacher drawer');
+    await c4.close();
+    for (const language of ['en', 'ar']) {
+      const { context: c5, page: p5 } = await open(MANAGER, `${A}/students/${assignee.id}`, { width: 390, language });
+      await p5.locator('#teacher').waitFor();
+      await p5.locator('#teacher').getByRole('button').first().click();
+      await drawer(p5).locator('.assign-teacher').waitFor();
+      const r = await p5.evaluate(() => {
+        const nodes = [...document.querySelectorAll('.assign-teacher__option, .assign-teacher__ineligible summary, .dashboard-drawer footer button, #teacher button')];
+        const small = nodes.filter((el) => el.offsetParent !== null).map((el) => el.getBoundingClientRect()).filter((rect) => rect.height < 44 && rect.width > 0).length;
+        return { sideways: document.documentElement.scrollWidth > window.innerWidth + 1, small };
+      });
+      check(`assign teacher ${language} at 390 px: no sideways scroll, 44 px targets`, !r.sideways && r.small === 0, r);
+      await c5.close();
+    }
+    await svc.from('students').delete().eq('id', assignee.id);
   }
 
   // ---- E. Arabic and RTL ----------------------------------------------------------------------------------------

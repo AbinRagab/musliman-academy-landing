@@ -13,12 +13,16 @@ type Learner = { studentId?: string | null; leadId?: string | null };
 // an incompletely set-up teacher stays a labelled manual choice in preparation.
 // When the caller does not know the learner's program or teaching language,
 // pass the learner and they are read from the learner record.
-export default function TeacherSetupStatus({ teacherId, programId, language, learner, onBlockedChange }: {
+// newAssignment (Phase 5D, enrolment): the choice makes this the student's teacher. With
+// scheduling enforced, incomplete onboarding blocks, as the database does; in preparation
+// mode the labelled manual choice above stays, exactly as before (safeguard 2).
+export default function TeacherSetupStatus({ teacherId, programId, language, learner, onBlockedChange, newAssignment = false }: {
   teacherId: string;
   programId?: string | null;
   language?: string | null;
   learner?: Learner;
   onBlockedChange?: (blocked: boolean) => void;
+  newAssignment?: boolean;
 }) {
   const { t } = useDashboardLanguage();
   const [status, setStatus] = useState<{ mode: SchedulingMode; missing: SetupGap[]; not_qualified?: boolean } | null>(null);
@@ -38,12 +42,12 @@ export default function TeacherSetupStatus({ teacherId, programId, language, lea
       : Promise.resolve({ program: programId ?? null, language: language ?? null });
     context
       .then(({ program, language: code }) => getTeacherSetupStatus(teacherId, program, code))
-      .then((value) => { if (!cancelled) { setStatus(value); onBlockedChange?.(Boolean(value.not_qualified)); } })
+      .then((value) => { if (!cancelled) { setStatus(value); onBlockedChange?.(Boolean(value.not_qualified) || (newAssignment && value.mode !== 'prepare' && value.missing.length > 0)); } })
       .catch(() => { if (!cancelled) setStatus(null); });
     return () => { cancelled = true; };
     // onBlockedChange is a setter from the parent; re-running on its identity is not needed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [teacherId, programId, language, studentId, leadId]);
+  }, [teacherId, programId, language, studentId, leadId, newAssignment]);
 
   if (!status) return null;
   if (status.not_qualified) {
@@ -56,6 +60,15 @@ export default function TeacherSetupStatus({ teacherId, programId, language, lea
   }
   if (!status.missing.length) return null;
   const items = status.missing.map((gap) => t(setupGapLabels[gap])).join(' · ');
+  if (newAssignment && status.mode !== 'prepare') {
+    return (
+      <div className="dashboard-inline-error" role="alert">
+        <strong>{t('Teacher onboarding incomplete')}</strong>: {items}.
+        {' '}{t('New assignments wait until onboarding is complete; this teacher\'s existing students and classes are not affected.')}
+        {' '}<Link to={`/dashboard/admin/teachers/${teacherId}#availability`}>{t('Open teacher profile')}</Link>
+      </div>
+    );
+  }
   return status.mode === 'prepare' ? (
     <div className="unconfirmed-panel" role="note">
       <strong>{t('Teacher setup incomplete')}</strong>: {t('Unconfirmed')}: {items}.

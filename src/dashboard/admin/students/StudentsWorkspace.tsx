@@ -28,7 +28,6 @@ import {
   type StudentSort,
 } from '../../services/studentDirectoryService';
 import {
-  assignStudentTeacher,
   deactivateStudent,
   fetchStudentActionLookups,
   fetchStudentAttendanceRecords,
@@ -53,6 +52,8 @@ import { DetailCell } from '../shared/adminUi';
 import { StudentActionDrawer, type StudentRecordDrawerTab } from './StudentDrawers';
 import StudentLanguageDrawer from './StudentLanguageDrawer';
 import AddStudentDrawer from './AddStudentDrawer';
+import AssignTeacherDrawer from './AssignTeacherDrawer';
+import { ineligibleMessage } from '../../services/teacherAssignmentService';
 
 const PAGE_SIZES = [25, 50, 100];
 const studentProgramManagerRoles: AuthRole[] = ['super_admin', 'admin', 'academic_manager'];
@@ -128,6 +129,7 @@ export default function StudentsWorkspace() {
   const [action, setAction] = useState<AdminActionType | null>(null);
   const [languageTarget, setLanguageTarget] = useState<StudentDirectoryRow | null>(null);
   const [adding, setAdding] = useState(false);
+  const [assignTarget, setAssignTarget] = useState<StudentDirectoryRow | null>(null);
   const [bookingTarget, setBookingTarget] = useState<{ mode: 'regular' | 'recurring'; studentId: string } | null>(null);
   const [recordTab, setRecordTab] = useState<StudentRecordDrawerTab>('Overview');
   const [attendanceRecords, setAttendanceRecords] = useState<StudentAttendanceRecord[]>([]);
@@ -191,7 +193,7 @@ export default function StudentsWorkspace() {
 
   function fix(row: StudentDirectoryRow, item: StudentFix) {
     if (item === 'set_program') openAction(canSetStudentProgram ? 'set_program' : 'complete_setup', row);
-    else if (item === 'assign_teacher') openAction('assign_teacher', row);
+    else if (item === 'assign_teacher') setAssignTarget(row);
     else if (item === 'set_schedule') setBookingTarget({ mode: 'recurring', studentId: row.id });
     else if (item === 'link_guardian') navigate(`/dashboard/admin/students/${row.id}#family`);
     else setLanguageTarget(row);
@@ -223,14 +225,6 @@ export default function StudentsWorkspace() {
         if (!programId) { notify('Select a program before saving.', 'error'); return; }
         await updateStudentProgram(studentId, programId, String(formData.get('notes') || ''));
         notify('Program updated successfully.', 'success');
-      }
-      if (action === 'assign_teacher') {
-        const teacherProfileId = String(formData.get('teacherProfileId') || '');
-        if (!teacherProfileId) { notify('Select a teacher before saving.', 'error'); return; }
-        if (!isUuid(teacherProfileId)) { notify('Select a valid teacher before saving.', 'error'); return; }
-        if (!teachers.some((teacher) => teacher.profileId === teacherProfileId)) { notify('Selected teacher is not an active teacher record.', 'error'); return; }
-        await assignStudentTeacher(studentId, teacherProfileId, String(formData.get('notes') || ''));
-        notify('Teacher assigned successfully.', 'success');
       }
       if (action === 'complete_setup') {
         await updateStudentSetup(studentId, {
@@ -279,13 +273,12 @@ export default function StudentsWorkspace() {
       const message = error instanceof Error ? error.message : '';
       const errorByAction: Partial<Record<AdminActionType, string>> = {
         set_program: 'Failed to update program. Please try again.',
-        assign_teacher: message === 'Assignment saved but verification failed.' ? message : 'Failed to assign teacher. Please contact admin.',
         complete_setup: 'Failed to update student setup. Please try again.',
         set_schedule: message || 'Unable to save schedule.',
         update_level: 'Failed to update student level. Please try again.',
         deactivate_student: 'Failed to deactivate student. Please try again.',
       };
-      notify(errorByAction[action] || 'Unable to complete action. Please try again.', 'error');
+      notify(ineligibleMessage(error, t) || errorByAction[action] || 'Unable to complete action. Please try again.', 'error');
     } finally {
       setSaving(false);
     }
@@ -316,7 +309,7 @@ export default function StudentsWorkspace() {
       { label: 'Complete Setup', onClick: () => openAction('complete_setup', found), disabled: found.readiness.state === 'ready' || !canWrite },
       { label: 'Set Program', onClick: () => openAction('set_program', found), disabled: !canWrite, hidden: !canSetStudentProgram },
       { label: 'Set teaching language and time zone', onClick: () => setLanguageTarget(found), disabled: !canWrite },
-      { label: 'Assign Teacher', onClick: () => openAction('assign_teacher', found), disabled: !canWrite },
+      { label: 'Assign Teacher', onClick: () => setAssignTarget(found), disabled: !canWrite },
       { label: 'Book Session', onClick: () => setBookingTarget({ mode: 'regular', studentId: found.id }), disabled: !canWrite },
       { label: 'Set Schedule', onClick: () => setBookingTarget({ mode: 'recurring', studentId: found.id }), disabled: !canWrite },
       { label: 'View Timetable', onClick: () => navigate(`/dashboard/admin/timetable?student=${found.id}`) },
@@ -479,6 +472,19 @@ export default function StudentsWorkspace() {
           languages={languages}
           onClose={() => setAdding(false)}
           onCreated={(studentId) => { setAdding(false); refresh(); navigate(`/dashboard/admin/students/${studentId}`); }}
+        />
+      )}
+
+      {assignTarget && (
+        <AssignTeacherDrawer
+          studentId={assignTarget.id}
+          studentName={assignTarget.name}
+          onClose={() => setAssignTarget(null)}
+          onAssigned={(warnings) => {
+            setAssignTarget(null);
+            notify(warnings.length ? 'Teacher assigned. Check the warning: the teacher has time off for one of the next classes.' : 'Teacher assigned.', 'success');
+            refresh();
+          }}
         />
       )}
 

@@ -32,6 +32,7 @@ import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import AcademicHistory, { type AcademicView } from './AcademicHistory';
 import StudentProfileStatus from './StudentProfileStatus';
 import StudentFamilySection from './StudentFamilySection';
+import StudentTeacherSection from './StudentTeacherSection';
 
 const historyViewByTab: Partial<Record<StudentRecordTab, AcademicView>> = { overview: 'timeline', classes: 'classes', attendance: 'attendance', homework: 'homework', evaluations: 'evaluations' };
 
@@ -116,6 +117,7 @@ export default function StudentRecordPage({
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [bookingMode, setBookingMode] = useState<'regular' | 'recurring' | null>(null);
+  const [statusKey, setStatusKey] = useState(0);
 
   // Reload when the language changes: the service formats dates and times in the current language.
   useEffect(() => {
@@ -305,7 +307,10 @@ export default function StudentRecordPage({
       )}
 
       {portalRole === 'admin' && role && ['super_admin', 'admin', 'academic_manager'].includes(role) && isUuidLike(currentRecord.id) && (
-        <StudentProfileStatus studentId={currentRecord.id} />
+        <>
+          <StudentProfileStatus key={statusKey} studentId={currentRecord.id} />
+          <StudentTeacherSection studentId={currentRecord.id} studentName={currentRecord.name} onChanged={() => setStatusKey((value) => value + 1)} />
+        </>
       )}
       {portalRole === 'admin' && role && ['super_admin', 'admin', 'academic_manager', 'admissions'].includes(role) && isUuidLike(currentRecord.id) && (
         <StudentFamilySection studentId={currentRecord.id} studentName={currentRecord.name} />

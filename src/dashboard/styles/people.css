@@ -187,7 +187,7 @@
 
 .people-profile-status__grid dt {
   color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+  font-size: 0.86rem;
 }
 
 .people-profile-status__grid dd {
@@ -303,4 +303,85 @@
     align-items: center;
     min-block-size: 44px;
   }
+}
+
+/* Phase 5D: teacher assignment by eligibility ------------------------------------------------------------ */
+.assign-teacher__group {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.assign-teacher__list,
+.assign-teacher__ineligible > ul,
+.assign-teacher__reasons {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assign-teacher__option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-block-size: 44px;
+  cursor: pointer;
+}
+
+.assign-teacher__option input {
+  margin-block-start: var(--space-1);
+}
+
+.assign-teacher__option > span {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.assign-teacher__meta,
+.assign-teacher__note,
+.assign-teacher__reasons {
+  color: var(--color-text-muted);
+}
+
+.assign-teacher__warning {
+  color: var(--c-copper-text);
+}
+
+.assign-teacher__reasons {
+  padding-inline-start: var(--space-4);
+  list-style: disc;
+}
+
+.assign-teacher__ineligible > ul > li {
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--color-border);
+}
+
+@media (max-width: 767px) {
+  .assign-teacher__ineligible summary,
+  .assign-teacher__ineligible a,
+  .student-teacher-section p > a,
+  .student-teacher-section summary {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+  }
+}
+
+/* Phase 5D, safeguard 3: blocking reasons and temporary time-off notes look different. */
+.eligibility-item__kind {
+  font-weight: 600;
+}
+
+.eligibility-item--blocking .eligibility-item__kind {
+  color: var(--c-red-39);
+}
+
+.eligibility-item--temporary .eligibility-item__kind {
+  color: var(--c-copper-text);
 }

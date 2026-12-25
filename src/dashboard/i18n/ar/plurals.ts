@@ -148,6 +148,18 @@ const plurals: Record<string, string> = {
   '{{count}} linked learners|two': 'متعلمان مرتبطان',
   '{{count}} linked learners|few': '{{count}} متعلمين مرتبطين',
   '{{count}} linked learners|many': '{{count}} متعلمًا مرتبطًا',
+  '{{count}} active students|one': 'طالب نشط واحد',
+  '{{count}} active students|two': 'طالبان نشطان',
+  '{{count}} active students|few': '{{count}} طلاب نشطين',
+  '{{count}} active students|many': '{{count}} طالبًا نشطًا',
+  '{{count}} other eligible teachers|one': 'معلم مؤهل آخر واحد',
+  '{{count}} other eligible teachers|two': 'معلمان مؤهلان آخران',
+  '{{count}} other eligible teachers|few': '{{count}} معلمين مؤهلين آخرين',
+  '{{count}} other eligible teachers|many': '{{count}} معلمًا مؤهلًا آخر',
+  "{{count}} of the next two weeks' classes|one": "حصة واحدة من حصص الأسبوعين القادمين",
+  "{{count}} of the next two weeks' classes|two": "حصتان من حصص الأسبوعين القادمين",
+  "{{count}} of the next two weeks' classes|few": "{{count}} حصص من حصص الأسبوعين القادمين",
+  "{{count}} of the next two weeks' classes|many": "{{count}} حصة من حصص الأسبوعين القادمين",
 };
 
 export default plurals;
