@@ -258,6 +258,12 @@
       "phase": "migration",
       "sha256": "dc7c6602fc61cfc1aecc576552d99ae16443f902762aeb79ac313811c9cb642f",
       "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261226120000_teacher_assignment.sql",
+      "phase": "migration",
+      "sha256": "f29df51df6daa598d91ea7d135a33db8b054bb9bdb9349a6ce5a9c8e7f2b2a07",
+      "transaction": true
     }
   ]
 }

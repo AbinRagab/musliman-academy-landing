@@ -8,6 +8,7 @@ import EmptyState from '../../components/EmptyState';
 import ProgramSelect from '../../components/ProgramSelect';
 import StatusBadge from '../../components/StatusBadge';
 import TeacherSetupStatus from '../../components/scheduling/TeacherSetupStatus';
+import TeacherOnboardingGate from './TeacherOnboardingGate';
 import { DashboardText, useDashboardLanguage } from '../../i18n/DashboardLanguageProvider';
 import { ACCOUNT_REASON_MIN_LENGTH } from '../../services/accountReason';
 import type {
@@ -174,7 +175,9 @@ export function StudentActionDrawer({
 }) {
   const { t } = useDashboardLanguage();
   const canWrite = isUuid(row.id);
-  const selectedTeacher = teachers.find((teacher) => teacher.profileId === row.assignedTeacherId);
+  // students.assigned_teacher_id holds teachers.id; the teacher select uses dashboard profile ids.
+  const selectedTeacher = teachers.find((teacher) => teacher.teacherId === row.assignedTeacherId || teacher.profileId === row.assignedTeacherId);
+  const currentTeacherProfileId = selectedTeacher?.profileId || '';
   const selectedProgram = programs.find((program) => program.id === row.programId);
   const attendanceTotal = attendanceRecords.length;
   const attendanceCounts = attendanceRecords.reduce<Record<string, number>>((summary, record) => {
@@ -208,10 +211,11 @@ export function StudentActionDrawer({
   };
   const formId = `student-action-${action}`;
   // Teacher choices follow the server's matching rule: track the chosen teacher and program.
-  const [choice, setChoice] = useState({ teacherProfileId: String(row.assignedTeacherId || ''), programId: String(row.programId || '') });
+  const [choice, setChoice] = useState({ teacherProfileId: currentTeacherProfileId, programId: String(row.programId || '') });
   const [teacherBlocked, setTeacherBlocked] = useState(false);
+  const [onboardingBlocked, setOnboardingBlocked] = useState(false);
   const chosenTeacherId = teachers.find((teacher) => teacher.profileId === choice.teacherProfileId)?.teacherId || '';
-  const teacherChanged = choice.teacherProfileId !== String(row.assignedTeacherId || '');
+  const teacherChanged = choice.teacherProfileId !== currentTeacherProfileId;
   const [scheduleRows, setScheduleRows] = useState<ScheduleDraftRow[]>([createScheduleDraft()]);
   const [scheduleErrors, setScheduleErrors] = useState<string[]>([]);
   const sameDayWarnings = useMemo(() => getSameDayWarnings(scheduleRows), [scheduleRows]);
@@ -447,7 +451,7 @@ export function StudentActionDrawer({
       onClose={onClose}
       footer={(
         <>
-          <ActionButton type="submit" form={formId} variant="copper" disabled={saving || !canWrite || (['complete_setup', 'assign_teacher', 'set_schedule'].includes(action) && teacherBlocked)}>{saving ? 'Saving' : 'Save'}</ActionButton>
+          <ActionButton type="submit" form={formId} variant="copper" disabled={saving || !canWrite || (['complete_setup', 'assign_teacher', 'set_schedule'].includes(action) && (teacherBlocked || (teacherChanged && onboardingBlocked)))}>{saving ? 'Saving' : 'Save'}</ActionButton>
           <ActionButton variant="secondary" onClick={onClose}><DashboardText>Cancel</DashboardText></ActionButton>
         </>
       )}
@@ -465,10 +469,13 @@ export function StudentActionDrawer({
             {(action === 'complete_setup' || action === 'set_schedule') && (
               <ProgramSelect label="Program" name="programId" value={String(row.programId || '')} />
             )}
-            <label><span><DashboardText>Teacher</DashboardText></span><select name="teacherProfileId" defaultValue={String(row.assignedTeacherId || '')} required={action === 'assign_teacher' || action === 'set_schedule'}><option value=""><DashboardText>Unassigned</DashboardText></option>{teachers.map((teacher) => <option key={teacher.teacherId} value={teacher.profileId}>{teacher.full_name}{teacher.email ? `  ${teacher.email}` : ''}</option>)}</select></label>
+            <label><span><DashboardText>Teacher</DashboardText></span><select name="teacherProfileId" defaultValue={currentTeacherProfileId} required={action === 'assign_teacher' || action === 'set_schedule'}><option value=""><DashboardText>Unassigned</DashboardText></option>{teachers.map((teacher) => <option key={teacher.teacherId} value={teacher.profileId}>{teacher.full_name}{teacher.email ? `  ${teacher.email}` : ''}</option>)}</select></label>
             {action === 'assign_teacher' && <label><span><DashboardText>Current program</DashboardText></span><input value={String(row.program)} readOnly /></label>}
             {chosenTeacherId && (teacherChanged || action === 'set_schedule') && (
               <TeacherSetupStatus teacherId={chosenTeacherId} programId={choice.programId || null} learner={{ studentId: String(row.id) }} onBlockedChange={setTeacherBlocked} />
+            )}
+            {chosenTeacherId && teacherChanged && canWrite && (
+              <TeacherOnboardingGate studentId={String(row.id)} teacherId={chosenTeacherId} onBlockedChange={setOnboardingBlocked} />
             )}
           </>
         )}
