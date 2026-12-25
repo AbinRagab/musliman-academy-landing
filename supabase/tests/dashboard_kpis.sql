@@ -473,10 +473,17 @@ select tests.expect_value('F4 payments due within 7 days (overdue included, due 
 reset role; select tests.logout();
 
 -- The Operations "Payments due" list uses the Cairo date, like F4 and its "of N" total.
-select tests.expect_value('academy_ops_overview is the 20261201150000 function with only the Cairo payments-due date changed',
-  $$select md5(replace(prosrc, 'p.next_due_date <= v_today + 7', 'p.next_due_date <= current_date + 7')) || '|' ||
+-- academy_ops_overview has two reviewed changes since 20261201150000: the Cairo payments-due date (1C,
+-- 20261222100000) and the exact enrollment-setup list (Phase 3, 20261223100000). The pin is the 20261223100000
+-- function with the Cairo date mapped back, so any other change still fails. Carriage returns are removed first:
+-- a Windows checkout loads migrations with CRLF, hosted databases with LF.
+select tests.expect_value('academy_ops_overview is the 20261223100000 function: the 20261201150000 function with only the Cairo payments-due date and the exact enrollment list changed',
+  $$select md5(replace(replace(prosrc, chr(13), ''), 'p.next_due_date <= v_today + 7', 'p.next_due_date <= current_date + 7')) || '|' ||
            (length(prosrc) - length(replace(prosrc, 'current_date', '')))::text
-    from pg_proc where oid = 'public.academy_ops_overview()'::regprocedure$$, 'ddebbe30771b2158a116ee97644f7ad7|0');
+    from pg_proc where oid = 'public.academy_ops_overview()'::regprocedure$$, '7b8d1583831cf47c1aa38bbad322a8bf|0');
+select tests.expect_value('academy_ops_overview takes the payments-due date from Cairo and the enrollment list from the exact function',
+  $$select (position('p.next_due_date <= v_today + 7' in prosrc) > 0 and position('public.academy_enrollment_incomplete(100, 0)' in prosrc) > 0)::text
+    from pg_proc where oid = 'public.academy_ops_overview()'::regprocedure$$, 'true');
 insert into public.payments (id, student_id, amount, currency, status, next_due_date) values
   ('c7000000-0000-4000-8000-0000000000d7', 'c4000000-0000-4000-8000-000000000003', 7, 'EGP', 'pending', (now() at time zone 'Africa/Cairo')::date + 7),
   ('c7000000-0000-4000-8000-0000000000d8', 'c4000000-0000-4000-8000-000000000003', 8, 'EGP', 'pending', (now() at time zone 'Africa/Cairo')::date + 8);
