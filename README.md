@@ -38,9 +38,21 @@ Create a local `.env` file with the required public Supabase values. Do not comm
 ```bash
 VITE_SUPABASE_URL=
 VITE_SUPABASE_ANON_KEY=
+# Optional: Cloudflare Turnstile site key for the booking form. Leave unset to render no widget.
+# Locally, use Cloudflare's test key 1x00000000000000000000AA (always passes).
+VITE_TURNSTILE_SITE_KEY=
 ```
 
-Supabase Edge Functions may require additional server-side secrets configured in Supabase, not in the frontend repository.
+The Next.js public site (`apps/public-site`) reads the same values as `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. Set the production Turnstile site key in each Vercel project's Production environment only, never in a committed file.
+
+Supabase Edge Functions may require additional server-side secrets configured in Supabase, not in the frontend repository. `submit-lead` reads `LEAD_BOT_CHECK` (`off`, `monitor` or `enforce`; default `off`), `LEAD_ALLOWED_HOSTS` (exact hostnames, comma-separated), `TURNSTILE_SECRET_KEY`, `LEAD_TURNSTILE_ACTION` (default `submit_lead`) and, for local tests only, `LEAD_TURNSTILE_ALLOW_TESTING_KEYS=true`.
+
+Two further `submit-lead` secrets are **required**:
+
+- `LEAD_ALLOWED_ORIGINS`: the exact browser origins allowed to submit, comma-separated, with no paths or wildcards (production: `https://www.muslimanacademy.com,https://muslimanacademy.com`). Requests from any other origin, or with no `Origin`, are refused with 403 before anything is stored or sent. If the setting is missing or invalid, every submission is refused. This is a browser-context guard, not authentication; scripted submissions are handled by `LEAD_BOT_CHECK=enforce`.
+- `LEAD_ENVIRONMENT`: `production`, `staging` or `local`. The Meta Conversions API runs only where it is `production`. The Sheet relay runs in production, or elsewhere only with `LEAD_SHEET_RELAY_ALLOW_NON_PRODUCTION=true` and that environment's own relay secrets. If the setting is unset or unknown, both stay off.
+
+Without `LEAD_ALLOWED_HOSTS`, the hosts of `LEAD_ALLOWED_ORIGINS` are used for Turnstile and `event_source_url`. A Meta event is sent only when its `event_source_url` is on the request's own origin.
 
 ## Local setup
 

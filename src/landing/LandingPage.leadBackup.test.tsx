@@ -112,14 +112,33 @@ describe('LandingPage booking: production Apps Script backup', { timeout: 20_000
     expect(JSON.parse(appsScriptCalls(fetchMock)[0][1].body)).toMatchObject({ requestType: 'Free Trial', name: 'Synthetic Tester', country: 'Egypt' });
   });
 
-  it('on the live website, the backup alone still confirms the request when submit-lead fails', async () => {
+  it('on the live website, a failed submit-lead call shows the error even though the backup was sent', async () => {
+    // The CRM is the authoritative record. The no-cors backup cannot report success, so it never
+    // turns a failed save into a confirmation; the visitor gets the error and the WhatsApp fallback.
     browser.hostname = 'www.muslimanacademy.com';
     crm.submit.mockRejectedValue(new Error('unreachable'));
     render(<LandingPage />);
 
     fillAndSubmitTrial();
 
-    expect(await screen.findByText(i18n.t('booking.successTitle'))).toBeInTheDocument();
+    const section = document.getElementById('book-trial') as HTMLElement;
+    expect(await within(section).findByText(i18n.t('booking.validation.submitError'))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('booking.successTitle'))).not.toBeInTheDocument();
     expect(appsScriptCalls(fetchMock)).toHaveLength(1);
+  });
+
+  it('on the live website, a filled honeypot skips the backup', async () => {
+    browser.hostname = 'www.muslimanacademy.com';
+    render(<LandingPage />);
+    const form = document.querySelector<HTMLFormElement>('form.booking-form');
+    const trap = form?.querySelector<HTMLInputElement>('input[name="company_website"]');
+    if (!trap) throw new Error('honeypot not rendered');
+    fireEvent.change(trap, { target: { value: 'https://spam.example' } });
+
+    fillAndSubmitTrial();
+
+    expect(await screen.findByText(i18n.t('booking.successTitle'))).toBeInTheDocument();
+    expect(crm.submit).toHaveBeenCalledWith(expect.objectContaining({ company_website: 'https://spam.example' }));
+    expect(appsScriptCalls(fetchMock)).toHaveLength(0);
   });
 });
