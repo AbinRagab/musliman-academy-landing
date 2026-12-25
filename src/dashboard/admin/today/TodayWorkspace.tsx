@@ -24,6 +24,7 @@ import { formatMoney, minutesToHours } from '../../services/sessionTime';
 import EmailBacklogReview from '../EmailBacklogReview';
 import { countryLabel } from '../../i18n/countries';
 import { buildTodayModel, canOpen, GROUP_LABELS, type Issue, type IssueDetail, type ListTotals, type Task } from './tasks';
+import TodayReadiness from './TodayReadiness';
 
 /**
  * Phase 3: one daily workspace under Overview, replacing the separate Dashboard and Operations pages.
@@ -138,6 +139,7 @@ export default function TodayWorkspace() {
   const navigate = useNavigate();
   const { t, language } = useDashboardLanguage();
   const { role } = useAuth();
+  const [readinessKey, setReadinessKey] = useState(0);
   const { state: kpiState, reload: reloadKpis } = useDashboardKpis();
   const [overview, setOverview] = useState<ListState<Row>>({ status: 'loading' });
   const [todayClasses, setTodayClasses] = useState<ListState<AdminDashboardClass[]>>({ status: 'loading' });
@@ -179,6 +181,7 @@ export default function TodayWorkspace() {
   }, [language, seesSchedule, seesFollowUps, loadOverview, loadToday, loadActivity, loadFollowUps]);
 
   function refresh() {
+    setReadinessKey((value) => value + 1);
     loadOverview();
     reloadKpis();
     if (seesSchedule) { loadToday(); loadActivity(); }
@@ -275,6 +278,8 @@ export default function TodayWorkspace() {
       <div className="dashboard-stats-grid today-kpis">
         {TODAY_KPIS.map((id) => <KpiCard key={id} id={id} state={kpiState} onRetry={reloadKpis} />)}
       </div>
+
+      <TodayReadiness refreshKey={readinessKey} />
 
       {overview.status === 'loading' && <p className="dashboard-loading" role="status">{t('Loading tasks')}</p>}
       {overview.status === 'error' && (

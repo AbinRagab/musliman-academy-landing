@@ -5,14 +5,15 @@ import { EMPTY_TEACHER_FILTERS, teacherFilterPlan, toTeacherRow } from '../../se
 import { createTimeline, type AcademicKind } from '../../services/studentAcademicHistoryService';
 import { evidenceText } from '../admissions/duplicateEvidence';
 
-const readyStudent = { status: 'active', programId: 'p1', teachingLanguage: 'ar', assignedTeacherId: 't1', timezone: 'Africa/Cairo', hasSchedule: true };
+const readyStudent = { status: 'active', programId: 'p1', teachingLanguage: 'ar', assignedTeacherId: 't1', timezone: 'Africa/Cairo', hasSchedule: true, learnerType: 'adult', guardianId: null };
 
 describe('Phase 5A student readiness', () => {
-  it('is ready only when program, teaching language, teacher, time zone and a weekly schedule are set', () => {
+  it('is ready only when program, teaching language, learner type, teacher, time zone and a weekly schedule are set', () => {
     expect(studentReadiness(readyStudent).state).toBe('ready');
     for (const [key, patch] of [
       ['program', { programId: null }], ['language', { teachingLanguage: null }], ['teacher', { assignedTeacherId: null }],
-      ['timezone', { timezone: '  ' }], ['schedule', { hasSchedule: false }],
+      ['timezone', { timezone: '  ' }], ['schedule', { hasSchedule: false }], ['learner_type', { learnerType: null }],
+      ['guardian', { learnerType: 'child', guardianId: null }],
     ] as const) {
       const result = studentReadiness({ ...readyStudent, ...patch });
       expect(result.state).toBe('needs_setup');
@@ -21,8 +22,13 @@ describe('Phase 5A student readiness', () => {
   });
 
   it('names the action that fixes each missing item', () => {
-    const result = studentReadiness({ status: 'active', programId: null, teachingLanguage: null, assignedTeacherId: null, timezone: null, hasSchedule: false });
-    expect(result.missing.map((item) => item.fix)).toEqual(['set_program', 'set_language', 'assign_teacher', 'set_timezone', 'set_schedule']);
+    const result = studentReadiness({ status: 'active', programId: null, teachingLanguage: null, assignedTeacherId: null, timezone: null, hasSchedule: false, learnerType: null, guardianId: null });
+    expect(result.missing.map((item) => item.fix)).toEqual(['set_program', 'set_language', 'set_learner_type', 'assign_teacher', 'set_timezone', 'set_schedule']);
+  });
+
+  it('a child with a guardian is ready; an adult never needs one; optional fields are not inputs at all', () => {
+    expect(studentReadiness({ ...readyStudent, learnerType: 'child', guardianId: 'g1' }).state).toBe('ready');
+    expect(studentReadiness({ ...readyStudent, learnerType: 'adult', guardianId: null }).state).toBe('ready');
   });
 
   it('shows inactive students as inactive, not as needing setup', () => {
@@ -46,15 +52,16 @@ describe('Phase 5A server filters', () => {
     expect(safeSearchTerm(' a,b(c)*d%e:f "g". ')).toBe('a b c d e f g');
   });
 
-  it('student "needs setup" uses the same five rules as readiness, including no active schedule', () => {
+  it('student "needs setup" uses the same rules as readiness, including no active schedule and a child without a guardian', () => {
     const plan = studentFilterPlan({ ...EMPTY_STUDENT_FILTERS, readiness: 'needs_setup' });
-    expect(plan.or).toEqual(['program_id.is.null,teaching_language.is.null,assigned_teacher_id.is.null,timezone.is.null,timezone.eq.,class_schedules.is.null']);
+    expect(plan.or).toEqual(['program_id.is.null,teaching_language.is.null,learner_type.is.null,assigned_teacher_id.is.null,timezone.is.null,timezone.eq.,class_schedules.is.null,and(learner_type.eq.child,guardian_id.is.null)']);
     expect(plan.schedule).toBe('missing-or');
   });
 
   it('student "ready" requires every item and an active schedule', () => {
     const plan = studentFilterPlan({ ...EMPTY_STUDENT_FILTERS, readiness: 'ready' });
-    expect(plan.notNull).toEqual(['program_id', 'teaching_language', 'assigned_teacher_id', 'timezone']);
+    expect(plan.notNull).toEqual(['program_id', 'teaching_language', 'learner_type', 'assigned_teacher_id', 'timezone']);
+    expect(plan.or).toEqual(['learner_type.neq.child,guardian_id.not.is.null']);
     expect(plan.schedule).toBe('present');
     expect(plan.blankTimezone).toBe(true);
   });

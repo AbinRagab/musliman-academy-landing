@@ -65,6 +65,10 @@ await must(svc.from('class_schedules').insert({ student_id: ready.id, program_id
 const hist = await must(svc.from('students').insert({ student_name: `${PREFIX} History`, status: 'active', learner_type: 'adult', program_id: programId,
   teaching_language: lang, timezone: 'Africa/Cairo' }).select('id').single(), 'history student');
 
+// A child with no guardian: readiness lists the guardian (5B).
+const child = await must(svc.from('students').insert({ student_name: `${PREFIX} Child`, status: 'active', learner_type: 'child', program_id: programId,
+  teaching_language: lang, timezone: 'Africa/Cairo' }).select('id').single(), 'child student');
+
 // 30 completed classes on distinct past days, each with attendance, homework and an evaluation.
 const N = 30;
 const day = (i) => new Date(Date.UTC(2026, 0, 1) + i * 86_400_000).toISOString().slice(0, 10);
@@ -214,8 +218,9 @@ try {
   await sCtx.close();
 
   // Readiness filter: ready = program, language, teacher, time zone, active schedule.
-  const { data: allStudents } = await svc.from('students').select('id, status, program_id, teaching_language, assigned_teacher_id, timezone, class_schedules(id, status)');
-  const isReady = (s) => s.status === 'active' && s.program_id && s.teaching_language && s.assigned_teacher_id && s.timezone && (s.class_schedules ?? []).some((x) => x.status === 'active');
+  const { data: allStudents } = await svc.from('students').select('id, status, program_id, teaching_language, learner_type, guardian_id, assigned_teacher_id, timezone, class_schedules(id, status)');
+  const isReady = (s) => s.status === 'active' && s.program_id && s.teaching_language && s.learner_type && s.assigned_teacher_id && s.timezone
+    && (s.class_schedules ?? []).some((x) => x.status === 'active') && !(s.learner_type === 'child' && !s.guardian_id);
   const readyCount = allStudents.filter(isReady).length;
   const needsSetup = allStudents.filter((s) => s.status === 'active' && !isReady(s)).length;
   const { context: rCtx, page: rPage } = await open(ADMIN, `${A}/students?readiness=ready`);
@@ -311,6 +316,78 @@ try {
       check(`${user}: ${label} lists 25 + 5 rows of exactly 30`, rows === 25 && rows2 === 5 && r.includes('30'), { rows, rows2, r });
     }
     await context.close();
+  }
+
+  // ---- H. 5B: readiness from the database, profile statuses, Today --------------------------------------------
+  const { error: rpcError } = await svc.rpc('academy_student_readiness_missing', { p_student_id: hist.id });
+  if (rpcError && /Could not find|does not exist/i.test(rpcError.message)) {
+    console.log('H. 5B checks skipped: migration 20261226100000 is not applied to this database.');
+  } else {
+    console.log('H. 5B readiness and profile status');
+    const { data: studentsNow } = await svc.from('students').select('id, status, program_id, teaching_language, learner_type, guardian_id, assigned_teacher_id, timezone, class_schedules(id, status)');
+    const activeNow = studentsNow.filter((s) => s.status === 'active');
+    const needsNow = activeNow.filter((s) => !isReady(s)).length;
+    const childNoGuardian = activeNow.filter((s) => s.learner_type === 'child' && !s.guardian_id).length;
+    {
+      const { context, page: p } = await open(ADMIN, `${A}/students/${hist.id}`);
+      const card = p.locator('.people-profile-status');
+      await card.waitFor();
+      const text = await card.innerText();
+      check('profile card shows readiness and four separate statuses', ['Profile status', 'Needs setup', 'Academic status', 'Subscription', 'Payment', 'Account'].every((w) => text.includes(w)), text.slice(0, 400));
+      const fixes = await card.locator('.people-readiness__fix').allTextContents();
+      check('profile lists exactly the missing teacher and schedule', fixes.length === 2 && fixes.some((f) => f.includes('Assigned teacher')) && fixes.some((f) => f.includes('Weekly schedule')), fixes);
+      check('admin sees payment as its own value ("No payments")', text.includes('No payments') && !text.includes('Visible to finance'), text.slice(0, 400));
+      await card.locator('.people-readiness__fix', { hasText: 'Assigned teacher' }).click();
+      await p.waitForURL(/\/students\?open=.*fix=assign_teacher/);
+      const dialog = p.getByRole('dialog');
+      await dialog.waitFor({ timeout: 20000 }).catch(() => {});
+      check('"Missing: Assigned teacher" opens the assignment drawer for that student', (await dialog.count()) > 0 && (await dialog.first().innerText()).includes(`${PREFIX} History`));
+      await context.close();
+    }
+    {
+      const { context, page: p } = await open(MANAGER, `${A}/students/${hist.id}`);
+      const text = await p.locator('.people-profile-status').innerText();
+      check('academic manager: payment and subscription say who can see them', text.includes('Visible to finance and administrators'), text.slice(0, 300));
+      await context.close();
+    }
+    {
+      const { context, page: p } = await open(ADMIN, `${A}/students/${child.id}`);
+      const fixes = await p.locator('.people-profile-status .people-readiness__fix').allTextContents();
+      check('child without a guardian lists the guardian', fixes.some((f) => f.includes('Guardian')), fixes);
+      await context.close();
+      const { context: c2, page: p2 } = await open(ADMIN, `${A}/students?status=active&readiness=no_guardian`);
+      const total = await totalBecomes(p2, childNoGuardian);
+      check(`"Child without a guardian" filter equals ${childNoGuardian}`, total === childNoGuardian, total);
+      await c2.close();
+    }
+    {
+      const { context, page: p } = await open(ADMIN, '/dashboard/admin');
+      const card = p.locator('.today-readiness');
+      await card.waitFor();
+      await p.waitForFunction(() => /\d+ of \d+ active students/.test(document.querySelector('.today-readiness')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {});
+      const text = await card.innerText();
+      check(`Today: "${needsNow} of ${activeNow.length} active students need setup"`, text.includes(`${needsNow} of ${activeNow.length} active students need setup`), text.slice(0, 300));
+      await card.locator('a', { hasText: 'active students need setup' }).click();
+      await p.waitForURL(/readiness=needs_setup/);
+      const listed = await totalBecomes(p, needsNow);
+      check('the Today count opens a list with the same total', listed === needsNow, listed);
+      await context.close();
+    }
+    {
+      const { context, page: p } = await open(ADMIN, `${A}/teachers/${teacherId}`);
+      await p.locator('.dashboard-main').getByText('Readiness', { exact: true }).first().waitFor().catch(() => {});
+      const text = await p.locator('.dashboard-main').innerText();
+      check('teacher profile shows a readiness card (Ready or Onboarding)', /Readiness/.test(text) && /(Ready|Onboarding)/.test(text));
+      await context.close();
+    }
+    {
+      const { context, page: p } = await open(ADMIN, `${A}/students/${hist.id}`, { language: 'ar' });
+      await p.locator('.people-profile-status').waitFor();
+      const text = await p.locator('.people-profile-status').innerText();
+      check('Arabic profile status has no English labels', !/Profile status|Academic status|Subscription|Missing:|No payments/.test(text), text.slice(0, 300));
+      await axe(p, 'Arabic student profile with status');
+      await context.close();
+    }
   }
 
   // ---- E. Arabic and RTL ----------------------------------------------------------------------------------------

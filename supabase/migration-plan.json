@@ -246,6 +246,12 @@
       "phase": "migration",
       "sha256": "850926172dc8ed30ebd3ffe0673f1cb33e2b5a15f422e5b4575f4f4a29894012",
       "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261226100000_people_readiness.sql",
+      "phase": "migration",
+      "sha256": "ff3bc50603294a4ce00d78f2c4547efe8dcb46fd90d01c17effec21887a009f8",
+      "transaction": true
     }
   ]
 }

@@ -154,6 +154,8 @@
   }
 
   .people-readiness__fix {
+    display: inline-flex;
+    align-items: center;
     min-block-size: 44px;
   }
 
@@ -165,4 +167,56 @@
   .academic-timeline__item bdi {
     grid-column: 1 / -1;
   }
+}
+
+/* Phase 5B: profile status (readiness and the four separate statuses) */
+.people-profile-status__readiness {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-3);
+}
+
+.people-profile-status__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.people-profile-status__grid dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.people-profile-status__grid dd {
+  margin: 0;
+}
+
+/* Phase 5B: readiness totals on Today */
+.today-readiness__rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-4);
+}
+
+.today-readiness__total {
+  font-weight: 600;
+}
+
+.today-readiness__items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-readiness__items a,
+.today-readiness__total {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
 }
