@@ -7,7 +7,7 @@ import { fetchActiveClassSchedulesByStudentIds, getNextClass } from './classSche
 import { getStudentDisplayName } from './displayNameUtils';
 import { resolveTeacherNamesById } from './teachersService';
 
-export type StudentReadinessFilter = 'all' | 'ready' | 'needs_setup' | 'no_program' | 'no_language' | 'no_teacher' | 'no_timezone' | 'no_schedule';
+export type StudentReadinessFilter = 'all' | 'ready' | 'needs_setup' | 'no_program' | 'no_language' | 'no_teacher' | 'no_timezone' | 'no_schedule' | 'no_learner_type' | 'no_guardian';
 export type StudentSort = 'created_desc' | 'created_asc' | 'name_asc';
 
 export type StudentFilters = {
@@ -71,6 +71,9 @@ export function safeSearchTerm(value: string) {
 
 const MISSING_TIMEZONE = 'timezone.is.null,timezone.eq.';
 
+const CHILD_WITHOUT_GUARDIAN = 'and(learner_type.eq.child,guardian_id.is.null)';
+const CHILD_HAS_GUARDIAN = 'learner_type.neq.child,guardian_id.not.is.null';
+
 /** The filters as PostgREST conditions. Exported for unit tests; the same rules as studentReadiness(). */
 export function studentFilterPlan(filters: StudentFilters) {
   const eq: Array<[string, string]> = [];
@@ -86,11 +89,12 @@ export function studentFilterPlan(filters: StudentFilters) {
 
   switch (filters.readiness) {
     case 'ready':
-      notNull.push('program_id', 'teaching_language', 'assigned_teacher_id', 'timezone');
+      notNull.push('program_id', 'teaching_language', 'learner_type', 'assigned_teacher_id', 'timezone');
+      or.push(CHILD_HAS_GUARDIAN);
       schedule = 'present';
       break;
     case 'needs_setup':
-      or.push(`program_id.is.null,teaching_language.is.null,assigned_teacher_id.is.null,${MISSING_TIMEZONE},class_schedules.is.null`);
+      or.push(`program_id.is.null,teaching_language.is.null,learner_type.is.null,assigned_teacher_id.is.null,${MISSING_TIMEZONE},class_schedules.is.null,${CHILD_WITHOUT_GUARDIAN}`);
       schedule = 'missing-or';
       break;
     case 'no_program': isNull.push('program_id'); break;
@@ -98,6 +102,8 @@ export function studentFilterPlan(filters: StudentFilters) {
     case 'no_teacher': isNull.push('assigned_teacher_id'); break;
     case 'no_timezone': or.push(MISSING_TIMEZONE); break;
     case 'no_schedule': schedule = 'missing'; break;
+    case 'no_learner_type': isNull.push('learner_type'); break;
+    case 'no_guardian': eq.push(['learner_type', 'child']); isNull.push('guardian_id'); break;
     default: break;
   }
 
@@ -173,6 +179,8 @@ async function hydrate(rows: StudentDbRow[]): Promise<StudentDirectoryRow[]> {
         assignedTeacherId: row.assigned_teacher_id,
         timezone: row.timezone,
         hasSchedule: own.length > 0,
+        learnerType: row.learner_type,
+        guardianId: row.guardian_id,
       }),
     };
   });
@@ -182,6 +190,14 @@ export async function fetchStudentsPage(filters: StudentFilters, sort: StudentSo
   const { data, error, count } = await sortQuery(buildQuery(filters), sort).range(offset, offset + limit - 1);
   if (error) throw error;
   return { total: count ?? 0, rows: await hydrate((data || []) as StudentDbRow[]) };
+}
+
+/** One student as a directory row (for links that open a fix directly, e.g. ?open=<id>&fix=set_schedule). */
+export async function fetchStudentDirectoryRow(studentId: string): Promise<StudentDirectoryRow | null> {
+  const { data, error } = await buildQuery(EMPTY_STUDENT_FILTERS).eq('id', studentId).limit(1);
+  if (error) throw error;
+  const rows = await hydrate((data || []) as StudentDbRow[]);
+  return rows[0] ?? null;
 }
 
 /** Exact totals for the summary line: every student the caller can see, active, inactive and active needing setup. */
@@ -213,13 +229,15 @@ export async function fetchAllStudents(filters: StudentFilters, sort: StudentSor
   return rows;
 }
 
-/** Teaching language and time zone of one student (fixes two readiness items). Same students policy as the other edits. */
-export async function updateStudentLanguageAndTimezone(studentId: string, input: { teachingLanguage: string | null; timezone: string | null }) {
+/** Learner type, teaching language and time zone of one student (readiness items). Same students policy as the other edits. */
+export async function updateStudentLanguageAndTimezone(studentId: string, input: { teachingLanguage: string | null; timezone: string | null; learnerType?: string | null }) {
+  const changes: Record<string, string | null> = { teaching_language: input.teachingLanguage, timezone: input.timezone };
+  if (input.learnerType !== undefined) changes.learner_type = input.learnerType;
   const { data, error } = await requireSupabase()
     .from('students')
-    .update({ teaching_language: input.teachingLanguage, timezone: input.timezone })
+    .update(changes)
     .eq('id', studentId)
-    .select('id, teaching_language, timezone')
+    .select('id, teaching_language, timezone, learner_type')
     .maybeSingle();
   if (error) throw error;
   if (!data) throw new Error('The student record was not updated. You may not have access to change it.');

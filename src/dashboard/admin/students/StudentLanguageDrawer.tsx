@@ -6,7 +6,7 @@ import { updateStudentLanguageAndTimezone, type StudentDirectoryRow } from '../.
 import { timezoneOptions } from '../../services/sessionTime';
 import type { TeachingLanguage } from '../../services/timetableService';
 
-/** Sets the two readiness items that had no edit screen: the student's teaching language and time zone. */
+/** Sets the readiness items that had no edit screen: learner type, teaching language and time zone. */
 export default function StudentLanguageDrawer({
   student,
   languages,
@@ -21,21 +21,22 @@ export default function StudentLanguageDrawer({
   const { t, language } = useDashboardLanguage();
   const [teachingLanguage, setTeachingLanguage] = useState(student.teachingLanguage || '');
   const [timezone, setTimezone] = useState(student.timezone || '');
+  const [learnerType, setLearnerType] = useState(student.learnerType || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const formId = 'student-language-form';
-  const changed = teachingLanguage !== (student.teachingLanguage || '') || timezone !== (student.timezone || '');
+  const changed = teachingLanguage !== (student.teachingLanguage || '') || timezone !== (student.timezone || '') || learnerType !== (student.learnerType || '');
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!teachingLanguage || !timezone) {
-      setError(t('Choose a teaching language and a time zone.'));
+    if (!learnerType || !teachingLanguage || !timezone) {
+      setError(t('Choose the learner type, a teaching language and a time zone.'));
       return;
     }
     setSaving(true);
     setError('');
     try {
-      await updateStudentLanguageAndTimezone(student.id, { teachingLanguage, timezone });
+      await updateStudentLanguageAndTimezone(student.id, { teachingLanguage, timezone, learnerType });
       onSaved();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : t('Unable to save. Please try again.'));
@@ -45,7 +46,7 @@ export default function StudentLanguageDrawer({
 
   return (
     <DashboardDrawer
-      title="Teaching language and time zone"
+      title="Learner type, teaching language and time zone"
       subtitle={student.name}
       size="md"
       onClose={onClose}
@@ -57,6 +58,17 @@ export default function StudentLanguageDrawer({
       )}
     >
       <form id={formId} className="dashboard-form" onSubmit={save} noValidate>
+        <label>
+          <span>{t('Learner type')}</span>
+          <select value={learnerType} onChange={(event) => setLearnerType(event.target.value)} required aria-invalid={Boolean(error) && !learnerType}>
+            <option value="" disabled>{t('Choose the learner type')}</option>
+            <option value="adult">{t('Adult learner')}</option>
+            <option value="child">{t('Child learner')}</option>
+          </select>
+        </label>
+        {learnerType === 'child' && !student.guardianId && (
+          <p className="academy-note"><DashboardText>A child needs a guardian before the student is ready. Link one in the Family section of the student profile.</DashboardText></p>
+        )}
         <label>
           <span>{t('Teaching language')}</span>
           <select value={teachingLanguage} onChange={(event) => setTeachingLanguage(event.target.value)} required aria-invalid={Boolean(error) && !teachingLanguage}>

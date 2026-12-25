@@ -20,6 +20,7 @@ import {
 import { formatMoney, minutesToHours, monthStart, shiftMonth } from '../services/sessionTime';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import TeacherAvailabilityPanel from '../components/scheduling/TeacherAvailabilityPanel';
+import TeacherReadinessCard from './teachers/TeacherReadinessCard';
 
 export function TeacherMetricsPanel({ teacherId, month }: { teacherId: string; month: string }) {
   const { t } = useDashboardLanguage();
@@ -122,6 +123,8 @@ export default function TeacherProfilePage() {
           <Link className="dashboard-action dashboard-action--ghost" to="/dashboard/admin/teachers">{t('All teachers')}</Link>
         </div>
       )} />
+
+      <TeacherReadinessCard teacherId={teacherId} status={record.status} />
 
       <SectionCard title="Operational metrics" action={(
         <div className="academy-month-picker">

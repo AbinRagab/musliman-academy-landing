@@ -1,8 +1,10 @@
 // Phase 5A: readiness of a student or teacher, computed from the record (never stored).
 // Each missing item names the action that fixes it, so a "not ready" badge is always actionable.
-// The same rules drive the list filters on the server (see studentDirectoryService / teacherDirectoryService).
+// The same rules drive the list filters on the server (see studentDirectoryService / teacherDirectoryService) and the
+// database functions academy_student_readiness_missing / academy_teacher_readiness_missing (migration 20261226100000).
+// Only essential requirements count (owner clarification 2): optional profile fields never affect readiness.
 
-export type StudentFix = 'set_program' | 'set_language' | 'assign_teacher' | 'set_timezone' | 'set_schedule';
+export type StudentFix = 'set_program' | 'set_language' | 'set_learner_type' | 'assign_teacher' | 'set_timezone' | 'set_schedule' | 'link_guardian';
 export type TeacherFix = 'teaching_setup' | 'profile' | 'reactivate';
 
 export type ReadinessItem<Fix extends string> = {
@@ -29,6 +31,9 @@ export type StudentReadinessInput = {
   assignedTeacherId: string | null;
   timezone: string | null;
   hasSchedule: boolean;
+  /** 'adult' | 'child' | null. A child needs a guardian; an unknown type is itself missing. */
+  learnerType: string | null;
+  guardianId: string | null;
 };
 
 export type TeacherReadinessInput = {
@@ -49,14 +54,19 @@ function summarise<Fix extends string>(active: boolean, items: Array<ReadinessIt
   return { state: !active ? 'inactive' : missing.length ? 'needs_setup' : 'ready', items, missing };
 }
 
-/** A student is ready to be taught when program, teaching language, teacher, time zone and a weekly schedule are set. */
+/**
+ * A student is ready to be taught when program, teaching language, learner type, teacher, time zone and an active
+ * weekly schedule are set, and a child has a guardian. Age, level, contact details and payments never count.
+ */
 export function studentReadiness(student: StudentReadinessInput): Readiness<StudentFix> {
   return summarise((student.status || 'active') === 'active', [
     { key: 'program', label: 'Program', ok: present(student.programId), fix: 'set_program', fixLabel: 'Set Program' },
     { key: 'language', label: 'Teaching language', ok: present(student.teachingLanguage), fix: 'set_language', fixLabel: 'Set teaching language' },
+    { key: 'learner_type', label: 'Learner type', ok: present(student.learnerType), fix: 'set_learner_type', fixLabel: 'Set learner type' },
     { key: 'teacher', label: 'Assigned teacher', ok: present(student.assignedTeacherId), fix: 'assign_teacher', fixLabel: 'Assign Teacher' },
     { key: 'timezone', label: 'Time zone', ok: present(student.timezone), fix: 'set_timezone', fixLabel: 'Set time zone' },
     { key: 'schedule', label: 'Weekly schedule', ok: student.hasSchedule, fix: 'set_schedule', fixLabel: 'Set Schedule' },
+    { key: 'guardian', label: 'Guardian', ok: student.learnerType !== 'child' || present(student.guardianId), fix: 'link_guardian', fixLabel: 'Link a guardian' },
   ]);
 }
 

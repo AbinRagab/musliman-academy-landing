@@ -19,6 +19,7 @@ import {
   EMPTY_STUDENT_FILTERS,
   fetchAllStudents,
   fetchStudentCounts,
+  fetchStudentDirectoryRow,
   fetchStudentsPage,
   type StudentCounts,
   type StudentDirectoryRow,
@@ -64,7 +65,10 @@ const STUDENT_READINESS_OPTIONS: Array<{ value: StudentReadinessFilter; label: s
   { value: 'no_teacher', label: 'No teacher' },
   { value: 'no_timezone', label: 'No time zone' },
   { value: 'no_schedule', label: 'No weekly schedule' },
+  { value: 'no_learner_type', label: 'No learner type' },
+  { value: 'no_guardian', label: 'Child without a guardian' },
 ];
+const STUDENT_FIXES: StudentFix[] = ['set_program', 'set_language', 'set_learner_type', 'assign_teacher', 'set_timezone', 'set_schedule', 'link_guardian'];
 
 const SORTS: Array<{ value: StudentSort; label: string }> = [
   { value: 'created_desc', label: 'Newest first' },
@@ -186,8 +190,22 @@ export default function StudentsWorkspace() {
     if (item === 'set_program') openAction(canSetStudentProgram ? 'set_program' : 'complete_setup', row);
     else if (item === 'assign_teacher') openAction('assign_teacher', row);
     else if (item === 'set_schedule') setBookingTarget({ mode: 'recurring', studentId: row.id });
+    else if (item === 'link_guardian') navigate(`/dashboard/admin/students/${row.id}#family`);
     else setLanguageTarget(row);
   }
+
+  // ?open=<student id>&fix=<item>: the student profile links here to open the screen that fixes one readiness item.
+  const openId = params.get('open');
+  const openFix = params.get('fix') as StudentFix | null;
+  useEffect(() => {
+    if (!openId || !isUuid(openId) || !openFix || !STUDENT_FIXES.includes(openFix)) return;
+    let cancelled = false;
+    fetchStudentDirectoryRow(openId)
+      .then((row) => { if (!cancelled && row) fix(row, openFix); })
+      .catch(() => { if (!cancelled) notify('The student could not be loaded.', 'error'); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId, openFix]);
 
   async function submitAction(formData: FormData) {
     if (!selected || !action || !isUuid(selected.id)) {

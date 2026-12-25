@@ -30,6 +30,7 @@ import BookingWizard from '../components/scheduling/BookingWizard';
 import LearnerAvailabilityEditor from '../components/scheduling/LearnerAvailabilityEditor';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
 import AcademicHistory, { type AcademicView } from './AcademicHistory';
+import StudentProfileStatus from './StudentProfileStatus';
 
 const historyViewByTab: Partial<Record<StudentRecordTab, AcademicView>> = { overview: 'timeline', classes: 'classes', attendance: 'attendance', homework: 'homework', evaluations: 'evaluations' };
 
@@ -300,6 +301,10 @@ export default function StudentRecordPage({
       )}
       {bookingMode && (
         <BookingWizard mode={bookingMode} studentId={currentRecord.id} onClose={() => setBookingMode(null)} onDone={() => setBookingMode(null)} />
+      )}
+
+      {portalRole === 'admin' && role && ['super_admin', 'admin', 'academic_manager'].includes(role) && isUuidLike(currentRecord.id) && (
+        <StudentProfileStatus studentId={currentRecord.id} />
       )}
 
       <div className="student-record-tabs" role="tablist" aria-label={t('Student record sections')}>
