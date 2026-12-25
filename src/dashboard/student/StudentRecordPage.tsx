@@ -29,6 +29,9 @@ import { DashboardText } from '../i18n/DashboardLanguageProvider';
 import BookingWizard from '../components/scheduling/BookingWizard';
 import LearnerAvailabilityEditor from '../components/scheduling/LearnerAvailabilityEditor';
 import { useDashboardLanguage } from '../i18n/DashboardLanguageProvider';
+import AcademicHistory, { type AcademicView } from './AcademicHistory';
+
+const historyViewByTab: Partial<Record<StudentRecordTab, AcademicView>> = { overview: 'timeline', classes: 'classes', attendance: 'attendance', homework: 'homework', evaluations: 'evaluations' };
 
 const isUuidLike = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
@@ -274,8 +277,8 @@ export default function StudentRecordPage({
         <div className="dashboard-stats-grid dashboard-stats-grid--record">
           <StatCard label="Assigned Teacher" value={currentRecord.teacher.replace('Ust. ', '')} trend={currentRecord.teacher} icon="teacher" />
           <StatCard label="Next Class" value={currentRecord.nextClass} trend="Calculated by schedule" icon="calendar" />
-          <StatCard label="Attendance" value={currentRecord.attendanceRate} trend="Calculated by system" icon="clipboard" />
-          <StatCard label="Progress" value={currentRecord.progressPercentage} trend="From evaluations" icon="chart" />
+          <StatCard label="Attendance" value={currentRecord.attendanceRate} trend="From every attendance record" icon="clipboard" />
+          <StatCard label="Progress" value={currentRecord.progressPercentage} trend="From every evaluation" icon="chart" />
         </div>
       </SectionCard>
 
@@ -305,12 +308,18 @@ export default function StudentRecordPage({
             key={tab.id}
             className={activeTab === tab.id ? 'is-active' : ''}
             type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
           >
             <DashboardText>{tab.label}</DashboardText>
           </button>
         ))}
       </div>
+
+      {isUuidLike(currentRecord.id) && historyViewByTab[activeTab] && (
+        <AcademicHistory studentId={currentRecord.id} view={historyViewByTab[activeTab] as AcademicView} />
+      )}
 
       <div className="student-record-sections">
         {sections.map((section) => {

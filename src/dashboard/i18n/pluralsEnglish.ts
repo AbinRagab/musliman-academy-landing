@@ -32,4 +32,10 @@ export const englishPlurals: Record<string, string> = {
   'Includes {{count}} linked duplicates|one': 'Includes {{count}} linked duplicate',
   '{{count}} records are linked to this lead as duplicates.|one': '{{count}} record is linked to this lead as a duplicate.',
   '{{count}} minutes apart|one': '{{count}} minute apart',
+  '{{count}} classes|one': '{{count}} class',
+  '{{count}} attendance records|one': '{{count}} attendance record',
+  '{{count}} homework items|one': '{{count}} homework item',
+  '{{count}} evaluations|one': '{{count}} evaluation',
+  '{{count}} students exported.|one': '{{count}} student exported.',
+  '{{count}} teachers exported.|one': '{{count}} teacher exported.',
 };

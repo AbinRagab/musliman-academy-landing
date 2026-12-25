@@ -1,0 +1,168 @@
+/* Phase 5A/5E: Students and Teachers workspaces, readiness, academic history. Tokens only (T1), logical properties (T3). */
+
+.people-workspace {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* Exact totals that double as quick filters */
+.people-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.people-summary button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-block-size: 40px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--dashboard-font-sm);
+  cursor: pointer;
+}
+
+.people-summary button strong {
+  color: var(--color-heading);
+  font-size: var(--dashboard-font-md);
+}
+
+.people-summary button.is-active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-heading);
+}
+
+.people-summary button:focus-visible,
+.people-readiness__fix:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.people-filters {
+  flex-wrap: wrap;
+}
+
+/* Readiness: badge plus one link-style button per missing item */
+.people-readiness {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+}
+
+.people-readiness__missing {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--dashboard-font-sm);
+}
+
+.people-readiness__fix {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-copper-text);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.people-missing {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+/* Programs a teacher teaches, each with its teaching languages */
+.people-teaches {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people-teaches li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
+
+.people-teaches span {
+  color: var(--color-text-muted);
+}
+
+/* Academic history (5E) */
+.academic-history__totals {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--dashboard-font-sm);
+}
+
+.academic-timeline {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.academic-timeline__item {
+  display: grid;
+  grid-template-columns: minmax(120px, max-content) minmax(90px, max-content) 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-inline-start: 4px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.academic-timeline__item--classes { border-inline-start-color: var(--color-brand); }
+.academic-timeline__item--attendance { border-inline-start-color: var(--c-amber-41); }
+.academic-timeline__item--homework { border-inline-start-color: var(--color-accent); }
+.academic-timeline__item--evaluations { border-inline-start-color: var(--c-slate); }
+
+.academic-timeline__item time {
+  color: var(--color-text-muted);
+  font-size: var(--dashboard-font-sm);
+}
+
+.academic-timeline__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block-start: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--dashboard-font-sm);
+}
+
+@media (max-width: 767px) {
+  .people-summary button {
+    min-block-size: 44px;
+  }
+
+  .people-readiness__fix {
+    min-block-size: 44px;
+  }
+
+  .academic-timeline__item {
+    grid-template-columns: 1fr auto;
+  }
+
+  .academic-timeline__item time,
+  .academic-timeline__item bdi {
+    grid-column: 1 / -1;
+  }
+}

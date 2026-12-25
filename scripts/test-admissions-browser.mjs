@@ -337,7 +337,7 @@ try {
     // Duplicate link: evidence shown, reason and confirmation required.
     const candidate = drawer.locator('.lead-duplicate-candidates li', { hasText: `${PREFIX} Dup Family` });
     await candidate.waitFor();
-    check('the candidate shows its evidence', /Same WhatsApp number/.test(await candidate.innerText()) && /Same name/.test(await candidate.innerText()));
+    check('the candidate shows its evidence', /Same WhatsApp number/.test(await candidate.innerText()) && /Same WhatsApp number, same name/.test(await candidate.innerText()));
     await candidate.getByRole('button', { name: 'Link as duplicate of this record' }).click();
     const link = page.getByRole('dialog', { name: /Link as Duplicate/ });
     await axe(page, 'Link as Duplicate dialog');
