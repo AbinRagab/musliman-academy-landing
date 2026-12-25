@@ -264,6 +264,12 @@
       "phase": "migration",
       "sha256": "077be2478c1a26ccbf48592958b57a934c99edce879d02b8cdc63165f4dd325f",
       "transaction": true
+    },
+    {
+      "file": "supabase/migrations/20261226130000_enrollment_assign_later.sql",
+      "phase": "migration",
+      "sha256": "21ec05de7ff23c1e7271ee40d8bb3d2c81986918987fed51d2fda43804ade355",
+      "transaction": true
     }
   ]
 }

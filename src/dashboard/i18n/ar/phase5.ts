@@ -267,6 +267,14 @@ const phase5: Record<string, string> = {
   "This teacher cannot be newly assigned to this student": "لا يمكن تعيين هذا المعلم لهذا الطالب الآن",
   "Temporary": "مؤقت",
   "Blocks assignment": "يمنع التعيين",
+  // Phase 5F enrolment teacher
+  "Warning: teacher onboarding incomplete": "تنبيه: إعداد المعلم غير مكتمل",
+  "Preparation mode allows this enrolment, so this teacher will become the student's teacher. Once the scheduling rules are enforced, new assignments to this teacher are refused until onboarding is complete.": "وضع الإعداد يسمح بهذا التسجيل، لذا سيصبح هذا المعلم معلم الطالب. عند تفعيل قواعد الجدولة، تُرفض التعيينات الجديدة لهذا المعلم حتى يكتمل إعداده.",
+  "Assign later (no teacher yet)": "التعيين لاحقًا (بدون معلم الآن)",
+  "No permanent teacher will be assigned now. The trial teacher is used only if you select them.": "لن يُعيَّن معلم دائم الآن. لا يُستخدم معلم الحصة التجريبية إلا إذا اخترته.",
+  "No permanent teacher will be assigned now.": "لن يُعيَّن معلم دائم الآن.",
+  "Permanent teacher (needed for weekly classes)": "المعلم الدائم (مطلوب للحصص الأسبوعية)",
+  "Choose a permanent teacher before adding weekly classes, or enrol without a schedule.": "اختر معلمًا دائمًا قبل إضافة الحصص الأسبوعية، أو سجّل بدون جدول.",
 };
 
 export default phase5;
