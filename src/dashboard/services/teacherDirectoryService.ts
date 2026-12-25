@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabaseClient';
 import { teacherReadiness, type Readiness, type TeacherFix } from '../admin/people/readiness';
 import { safeSearchTerm } from './studentDirectoryService';
 
-export type TeacherReadinessFilter = 'all' | 'ready' | 'needs_setup' | 'no_programs' | 'no_availability' | 'no_timezone' | 'no_hours';
+export type TeacherReadinessFilter = 'all' | 'ready' | 'needs_setup' | 'no_programs' | 'no_availability' | 'no_timezone' | 'no_account';
 export type TeacherSort = 'name_asc' | 'created_desc';
 
 export type TeacherFilters = {
@@ -55,6 +55,7 @@ type TeacherDbRow = {
   profile: { full_name: string | null; email: string | null; phone: string | null; status: string | null } | null;
   tpl: Array<{ program_id: string; language_code: string; program: { id: string; name: string } | null }> | null;
   twa: Array<{ id: string }> | null;
+  account: { id: string } | null;
   active_students: Count;
   scheduled_trials: Count;
 };
@@ -64,6 +65,8 @@ const COLUMNS = [
   'profile:profile_id(full_name, email, phone, status)',
   'tpl:teacher_program_languages(program_id, language_code, program:program_id(id, name))',
   'twa:teacher_weekly_availability(id)',
+  // Present only when the linked profile is active (filtered below): the "active dashboard account" item.
+  'account:profile_id(id)',
   'active_students:students(count)',
   'scheduled_trials:free_trials(count)',
 ].join(', ');
@@ -89,15 +92,15 @@ export function teacherFilterPlan(filters: TeacherFilters) {
 
   switch (filters.readiness) {
     case 'ready':
-      notNull.push('tpl', 'twa', 'timezone', 'agreed_hours_per_week');
+      notNull.push('account', 'tpl', 'twa', 'timezone');
       break;
     case 'needs_setup':
-      or.push(`tpl.is.null,twa.is.null,${MISSING_TIMEZONE},agreed_hours_per_week.is.null`);
+      or.push(`account.is.null,tpl.is.null,twa.is.null,${MISSING_TIMEZONE}`);
       break;
     case 'no_programs': isNull.push('tpl'); break;
     case 'no_availability': isNull.push('twa'); break;
     case 'no_timezone': or.push(MISSING_TIMEZONE); break;
-    case 'no_hours': isNull.push('agreed_hours_per_week'); break;
+    case 'no_account': isNull.push('account'); break;
     default: break;
   }
 
@@ -110,13 +113,14 @@ export function teacherFilterPlan(filters: TeacherFilters) {
 function buildQuery(filters: TeacherFilters, options: { head?: boolean } = {}): any {
   const plan = teacherFilterPlan(filters);
   // One teacher_program_languages row must match program and language together ("teaches X in Y").
-  const columns = `${options.head ? 'id, tpl:teacher_program_languages(program_id), twa:teacher_weekly_availability(id)' : COLUMNS}${plan.teaches.length ? ', match:teacher_program_languages!inner(program_id, language_code)' : ''}`;
+  const columns = `${options.head ? 'id, account:profile_id(id), tpl:teacher_program_languages(program_id), twa:teacher_weekly_availability(id)' : COLUMNS}${plan.teaches.length ? ', match:teacher_program_languages!inner(program_id, language_code)' : ''}`;
   let query = requireSupabase().from('teachers').select(columns, { count: 'exact', head: options.head });
   plan.eq.forEach(([column, value]) => { query = query.eq(column, value); });
   plan.teaches.forEach(([column, value]) => { query = query.eq(`match.${column}`, value); });
   plan.isNull.forEach((column) => { query = query.is(column, null); });
   plan.notNull.forEach((column) => { query = query.not(column, 'is', null); });
   if (plan.blankTimezone) query = query.neq('timezone', '');
+  query = query.eq('account.status', 'active');
   if (!options.head) {
     query = query.eq('active_students.status', 'active').eq('scheduled_trials.status', 'scheduled');
   }
@@ -159,7 +163,7 @@ export function toTeacherRow(row: TeacherDbRow): TeacherDirectoryRow {
       programLanguageCount: (row.tpl || []).length,
       availabilityCount,
       timezone: row.timezone,
-      agreedHoursPerWeek: Number.isFinite(hours) ? hours : null,
+      hasActiveAccount: Boolean(row.account),
     }),
   };
 }

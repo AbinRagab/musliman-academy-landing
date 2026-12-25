@@ -38,7 +38,8 @@ export type TeacherReadinessInput = {
   /** Weekly availability windows (teacher_weekly_availability rows). */
   availabilityCount: number;
   timezone: string | null;
-  agreedHoursPerWeek: number | null;
+  /** The teacher's dashboard account exists and is active (needed for schedules and the teacher portal). */
+  hasActiveAccount: boolean;
 };
 
 const present = (value: string | null | undefined) => Boolean(value && String(value).trim());
@@ -59,14 +60,18 @@ export function studentReadiness(student: StudentReadinessInput): Readiness<Stud
   ]);
 }
 
-/** A teacher is ready to teach when active with programs and languages, weekly availability, a time zone and agreed weekly hours. */
+/**
+ * A teacher is ready to teach when active with an active dashboard account, programs with teaching languages,
+ * weekly availability and a time zone: the essentials scheduling already relies on. Optional profile fields
+ * (agreed weekly hours, specialization, spoken languages, photo) never affect readiness.
+ */
 export function teacherReadiness(teacher: TeacherReadinessInput): Readiness<TeacherFix> {
   const active = (teacher.status || 'active') === 'active';
   return summarise(active, [
+    { key: 'account', label: 'Active dashboard account', ok: teacher.hasActiveAccount, fix: 'profile', fixLabel: 'Open profile' },
     { key: 'programs', label: 'Programs and teaching languages', ok: teacher.programLanguageCount > 0, fix: 'teaching_setup', fixLabel: 'Open teaching setup' },
     { key: 'availability', label: 'Weekly availability', ok: teacher.availabilityCount > 0, fix: 'teaching_setup', fixLabel: 'Open teaching setup' },
     { key: 'timezone', label: 'Time zone', ok: present(teacher.timezone), fix: 'teaching_setup', fixLabel: 'Open teaching setup' },
-    { key: 'hours', label: 'Agreed weekly hours', ok: teacher.agreedHoursPerWeek !== null && teacher.agreedHoursPerWeek !== undefined, fix: 'profile', fixLabel: 'Open profile' },
   ]);
 }
 

@@ -43,7 +43,7 @@ const TEACHER_READINESS_OPTIONS: Array<{ value: TeacherReadinessFilter; label: s
   { value: 'no_programs', label: 'No programs or languages' },
   { value: 'no_availability', label: 'No weekly availability' },
   { value: 'no_timezone', label: 'No time zone' },
-  { value: 'no_hours', label: 'No agreed weekly hours' },
+  { value: 'no_account', label: 'No active dashboard account' },
 ];
 
 function filtersFromParams(params: URLSearchParams): TeacherFilters {

@@ -31,11 +31,11 @@ describe('Phase 5A student readiness', () => {
 });
 
 describe('Phase 5A teacher readiness', () => {
-  const ready = { status: 'active', programLanguageCount: 2, availabilityCount: 3, timezone: 'Europe/London', agreedHoursPerWeek: 20 };
-  it('needs programs with languages, weekly availability, a time zone and agreed weekly hours', () => {
+  const ready = { status: 'active', programLanguageCount: 2, availabilityCount: 3, timezone: 'Europe/London', hasActiveAccount: true };
+  it('needs an active account, programs with languages, weekly availability and a time zone; optional fields never count', () => {
     expect(teacherReadiness(ready).state).toBe('ready');
-    expect(teacherReadiness({ ...ready, agreedHoursPerWeek: 0 }).state).toBe('ready');
-    expect(teacherReadiness({ ...ready, agreedHoursPerWeek: null }).missing.map((item) => item.fix)).toEqual(['profile']);
+    expect(teacherReadiness({ ...ready, hasActiveAccount: false }).missing.map((item) => item.key)).toEqual(['account']);
+    expect(teacherReadiness(ready).items.map((item) => item.key)).toEqual(['account', 'programs', 'availability', 'timezone']);
     expect(teacherReadiness({ ...ready, programLanguageCount: 0, availabilityCount: 0, timezone: null }).missing.map((item) => item.key)).toEqual(['programs', 'availability', 'timezone']);
     expect(teacherReadiness({ ...ready, status: 'inactive', programLanguageCount: 0 }).state).toBe('inactive');
   });
@@ -70,7 +70,7 @@ describe('Phase 5A server filters', () => {
   it('teacher program and language filters must match one teaching row together', () => {
     const plan = teacherFilterPlan({ ...EMPTY_TEACHER_FILTERS, program: 'p1', language: 'fr' });
     expect(plan.teaches).toEqual([['program_id', 'p1'], ['language_code', 'fr']]);
-    expect(teacherFilterPlan({ ...EMPTY_TEACHER_FILTERS, readiness: 'needs_setup' }).or).toEqual(['tpl.is.null,twa.is.null,timezone.is.null,timezone.eq.,agreed_hours_per_week.is.null']);
+    expect(teacherFilterPlan({ ...EMPTY_TEACHER_FILTERS, readiness: 'needs_setup' }).or).toEqual(['account.is.null,tpl.is.null,twa.is.null,timezone.is.null,timezone.eq.']);
   });
 });
 
@@ -84,7 +84,7 @@ describe('Phase 5A teacher row (B-6.3c: real teaching languages)', () => {
         { program_id: 'p1', language_code: 'ar', program: { id: 'p1', name: 'Arabic Language' } },
         { program_id: 'p2', language_code: 'en', program: { id: 'p2', name: 'Tajweed' } },
       ],
-      twa: [{ id: 'w1' }], active_students: [{ count: 4 }], scheduled_trials: [{ count: 1 }],
+      twa: [{ id: 'w1' }], account: { id: 'u1' }, active_students: [{ count: 4 }], scheduled_trials: [{ count: 1 }],
     });
     expect(row.teaches).toEqual([
       { programId: 'p1', programName: 'Arabic Language', languages: ['ar'] },
