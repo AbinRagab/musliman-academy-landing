@@ -7,7 +7,16 @@ export type EligibilityCode =
   | 'teacher_inactive' | 'account' | 'not_qualified' | 'timezone' | 'availability'
   | 'outside_hours' | 'schedule_conflict' | 'student_context' | 'not_found';
 
-export type EligibilityItem = { code: EligibilityCode | 'time_off'; starts_at?: string; timezone?: string };
+/** blocking: prevents a new assignment. temporary: time off only; the regular hours fit, never blocks. */
+export type EligibilitySeverity = 'blocking' | 'temporary';
+export type EligibilityItem = {
+  code: EligibilityCode | 'time_off';
+  severity?: EligibilitySeverity;
+  starts_at?: string;
+  timezone?: string;
+  /** How many of the student's classes in the next two weeks are affected. */
+  occurrences?: number;
+};
 
 export type TeacherOption = {
   teacher_id: string;
@@ -82,11 +91,28 @@ export async function assignTeacher(studentId: string, teacherId: string | null,
   return data as { student_id: string; from_teacher_id: string | null; to_teacher_id: string | null; warnings: EligibilityItem[] };
 }
 
+/** The reason codes in a TEACHER_NOT_ELIGIBLE error from any assignment path (empty when it is another error). */
+export function ineligibleReasonCodes(error: unknown): EligibilityItem['code'][] {
+  const message = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error ?? '');
+  const match = message.match(/TEACHER_NOT_ELIGIBLE:\s*([a-z_,\s]+)/);
+  if (!match) return [];
+  return match[1].split(',').map((code) => code.trim()).filter((code): code is EligibilityItem['code'] => code in REASON_LABEL);
+}
+
 export function assignmentErrorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error ?? '');
+  const message = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error ?? '');
   if (message.includes('REASON_REQUIRED')) return 'Give a reason of at least 10 characters.';
   if (message.includes('NO_CHANGE')) return 'This teacher is already assigned.';
   if (message.includes('TEACHER_NOT_ELIGIBLE')) return 'This teacher is not eligible for this student. Choose an eligible teacher.';
   if (message.includes('Not allowed')) return 'You do not have permission to assign teachers.';
   return message || 'Unable to save. Please try again.';
+}
+
+/** A translated sentence for a TEACHER_NOT_ELIGIBLE error from any path (enrolment, setup, schedule), or null. */
+export function ineligibleMessage(error: unknown, t: (key: string) => string): string | null {
+  const codes = ineligibleReasonCodes(error);
+  const message = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error ?? '');
+  if (!codes.length && !message.includes('TEACHER_NOT_ELIGIBLE')) return null;
+  const reasons = codes.map((code) => t(REASON_LABEL[code])).join(' · ');
+  return `${t('This teacher cannot be newly assigned to this student')}${reasons ? `: ${reasons}` : ''}. ${t('Existing students and classes are not affected. Choose an eligible teacher.')}`;
 }

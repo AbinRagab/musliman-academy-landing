@@ -17,13 +17,26 @@ import {
 const REASON_MIN = 10;
 const UNASSIGN = '__none__';
 
-/** One reason or warning, with the first affected class time in the schedule's own time zone. */
+/**
+ * One reason or warning. Blocking reasons and temporary time-off warnings are labelled differently, so a short
+ * absence is never mistaken for a clash. Class-time items show the first affected class in the schedule's own time
+ * zone and how many of the next two weeks' classes are affected.
+ */
 export function EligibilityText({ item }: { item: EligibilityItem }) {
   const { t, language } = useDashboardLanguage();
+  const temporary = item.severity === 'temporary' || item.code === 'time_off';
   const label = t(REASON_LABEL[item.code] || item.code);
-  if (!item.starts_at) return <>{label}</>;
-  const when = formatDateTime(item.starts_at, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: item.timezone || undefined }, language);
-  return <>{label} ({t('first: {{when}}', { when })}{item.timezone ? <>, <bdi dir="ltr">{item.timezone}</bdi></> : null})</>;
+  const when = item.starts_at
+    ? formatDateTime(item.starts_at, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: item.timezone || undefined }, language)
+    : null;
+  return (
+    <span className={temporary ? 'eligibility-item eligibility-item--temporary' : 'eligibility-item eligibility-item--blocking'}>
+      <strong className="eligibility-item__kind">{t(temporary ? 'Temporary' : 'Blocks assignment')}</strong>{': '}{label}
+      {when && <> ({t('first: {{when}}', { when })}{item.timezone ? <>, <bdi dir="ltr">{item.timezone}</bdi></> : null}
+        {item.occurrences ? <>; {t('{{count}} of the next two weeks\' classes', { count: item.occurrences })}</> : null})</>}
+      {temporary && <> · {t('Not a conflict: the regular hours fit, and this does not block the assignment.')}</>}
+    </span>
+  );
 }
 
 // Phase 5D: assign a teacher from the eligible list; ineligible teachers are listed with the reasons.
@@ -84,6 +97,9 @@ export default function AssignTeacherDrawer({ studentId, studentName, onClose, o
         <form id={formId} className="dashboard-form assign-teacher" onSubmit={submit} noValidate>
           <p className="dashboard-form__hint dashboard-form__wide">
             {t('Only eligible teachers can be newly assigned: active account, set up for this program and teaching language, time zone and weekly availability, and free at this student\'s class times. Existing classes and sessions are not changed.')}
+          </p>
+          <p className="dashboard-form__hint dashboard-form__wide">
+            {t('"Blocks assignment" reasons make a teacher ineligible. "Temporary" notes (time off) are shown for information and never block.')}
           </p>
           {current && (
             <p className="dashboard-form__wide">

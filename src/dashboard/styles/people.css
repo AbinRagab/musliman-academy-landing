@@ -187,7 +187,7 @@
 
 .people-profile-status__grid dt {
   color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+  font-size: 0.86rem;
 }
 
 .people-profile-status__grid dd {
@@ -371,4 +371,17 @@
     align-items: center;
     min-block-size: 44px;
   }
+}
+
+/* Phase 5D, safeguard 3: blocking reasons and temporary time-off notes look different. */
+.eligibility-item__kind {
+  font-weight: 600;
+}
+
+.eligibility-item--blocking .eligibility-item__kind {
+  color: var(--c-red-39);
+}
+
+.eligibility-item--temporary .eligibility-item__kind {
+  color: var(--c-copper-text);
 }

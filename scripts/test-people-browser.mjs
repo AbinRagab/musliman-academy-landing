@@ -569,6 +569,8 @@ try {
       await drawer(p).locator('.assign-teacher__ineligible summary').click();
       const withReasons = await ineligibleItems.evaluateAll((items) => items.filter((li) => li.querySelectorAll('.assign-teacher__reasons li').length > 0).length);
       check('every ineligible teacher shows at least one reason', withReasons === ineligibleCount, { withReasons, ineligibleCount });
+      const kinds = await drawer(p).locator('.assign-teacher__ineligible .eligibility-item__kind').allInnerTexts();
+      check('ineligible reasons are labelled as blocking, never as temporary', kinds.length > 0 && kinds.every((k) => k.trim() === 'Blocks assignment'), kinds.slice(0, 5));
     } else {
       check('every ineligible teacher shows at least one reason (none listed)', true);
     }

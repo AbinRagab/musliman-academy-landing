@@ -259,6 +259,14 @@ const phase5: Record<string, string> = {
   "You do not have permission to assign teachers.": "ليست لديك صلاحية تعيين المعلمين.",
   "Teacher assigned. Check the warning: the teacher has time off for one of the next classes.": "عُيّن المعلم. انتبه: لدى المعلم إجازة خلال إحدى الحصص القادمة.",
   "Teacher assigned.": "تم تعيين المعلم.",
+  // Phase 5D safeguards
+  "\"Blocks assignment\" reasons make a teacher ineligible. \"Temporary\" notes (time off) are shown for information and never block.": "أسباب «يمنع التعيين» تجعل المعلم غير مؤهل. ملاحظات «مؤقت» (الإجازات) للعلم فقط ولا تمنع التعيين.",
+  "{{count}} of the next two weeks' classes": "{{count}} من حصص الأسبوعين القادمين",
+  "Existing students and classes are not affected. Choose an eligible teacher.": "لا يتأثر الطلاب والحصص الحاليون. اختر معلمًا مؤهلًا.",
+  "Not a conflict: the regular hours fit, and this does not block the assignment.": "ليس تعارضًا: الساعات المعتادة مناسبة، ولا يمنع هذا التعيين.",
+  "This teacher cannot be newly assigned to this student": "لا يمكن تعيين هذا المعلم لهذا الطالب الآن",
+  "Temporary": "مؤقت",
+  "Blocks assignment": "يمنع التعيين",
 };
 
 export default phase5;

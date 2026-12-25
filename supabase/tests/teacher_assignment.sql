@@ -18,7 +18,7 @@ select tests.expect_value('public functions are security definer; anon cannot ex
     where proname in ('get_student_teacher_options', 'assign_student_teacher')$$, 'true|false');
 select tests.expect_value('internal helpers are not executable by API roles',
   $$select bool_or(has_function_privilege('authenticated', oid, 'execute'))::text from pg_proc
-    where proname in ('academy_student_teacher_eligibility', 'academy_students_log_teacher_change')$$, 'false');
+    where proname in ('academy_student_teacher_eligibility', 'academy_students_teacher_record_change')$$, 'false');
 
 -- Fixtures ---------------------------------------------------------------------------------------------------
 create temporary table p5d_ctx on commit drop as
@@ -162,6 +162,15 @@ select tests.login('f5d00000-0000-4000-8000-000000000001');
 select tests.expect_value('a teacher on time off for one of the next classes stays eligible with a warning',
   $$select (e ->> 'eligible') || '|' || (e -> 'warnings' -> 0 ->> 'code')
     from jsonb_array_elements(public.get_student_teacher_options('f5d30000-0000-4000-8000-000000000001') -> 'teachers') e where e ->> 'full_name' = 'P5D Narrow'$$, 'true|time_off');
+select tests.expect_value('time off is marked temporary with the affected classes; it is not a reason',
+  $$select (e -> 'warnings' -> 0 ->> 'severity') || '|' || (e -> 'warnings' -> 0 ->> 'occurrences') || '|' || jsonb_array_length(e -> 'reasons')::text
+    from jsonb_array_elements(public.get_student_teacher_options('f5d30000-0000-4000-8000-000000000001') -> 'teachers') e where e ->> 'full_name' = 'P5D Narrow'$$, 'temporary|1|0');
+select tests.expect_value('a clash is marked blocking with the number of affected classes (two Mondays in two weeks)',
+  $$select (r ->> 'severity') || '|' || (r ->> 'occurrences') from jsonb_array_elements(public.get_student_teacher_options('f5d30000-0000-4000-8000-000000000001') -> 'teachers') e,
+      jsonb_array_elements(e -> 'reasons') r where e ->> 'full_name' = 'P5D Busy'$$, 'blocking|2');
+select tests.expect_value('teacher-level reasons are blocking too',
+  $$select string_agg(distinct r ->> 'severity', ',') from jsonb_array_elements(public.get_student_teacher_options('f5d30000-0000-4000-8000-000000000001') -> 'teachers') e,
+      jsonb_array_elements(e -> 'reasons') r$$, 'blocking');
 select tests.expect_ok('the manager unassigns with a reason',
   $$select public.assign_student_teacher('f5d30000-0000-4000-8000-000000000001', null, 'Teacher leaving the program')$$);
 select tests.expect_value('unassigning is recorded',
@@ -169,18 +178,64 @@ select tests.expect_value('unassigning is recorded',
     where s.id = 'f5d30000-0000-4000-8000-000000000001' group by s.assigned_teacher_id$$, 'true|2');
 reset role; select tests.logout();
 
--- Other paths are recorded, not blocked -------------------------------------------------------------------------
-update public.students set assigned_teacher_id = 'f5d10000-0000-4000-8000-000000000015' where id = 'f5d30000-0000-4000-8000-000000000002';
-select tests.expect_value('a change from another path is recorded with source other',
-  $$select source || '|' || (to_teacher_id = 'f5d10000-0000-4000-8000-000000000015')::text || '|' || coalesce(reason, '-')
-    from public.student_teacher_assignments where student_id = 'f5d30000-0000-4000-8000-000000000002'$$, 'other|true|-');
-insert into public.students (id, student_name, status, learner_type, program_id, teaching_language, timezone, assigned_teacher_id) values
-  ('f5d30000-0000-4000-8000-000000000004', 'P5D Enrolled With Teacher', 'active', 'adult', (select program_id from p5d_ctx), 'en', 'Africa/Cairo', 'f5d10000-0000-4000-8000-000000000011');
+-- Every other assignment path applies the same rule (safeguard 1) ---------------------------------------------------
+select tests.login('f5d00000-0000-4000-8000-000000000001');
+select tests.expect_denied('a direct update (Complete Setup) to an ineligible teacher is refused with the reasons', 'TEACHER_NOT_ELIGIBLE: availability',
+  $$update public.students set assigned_teacher_id = 'f5d10000-0000-4000-8000-000000000012' where id = 'f5d30000-0000-4000-8000-000000000002'$$, array['22023']);
+select tests.expect_denied('a direct update to a teacher who clashes with the student''s class is refused', 'TEACHER_NOT_ELIGIBLE: schedule_conflict',
+  $$update public.students set assigned_teacher_id = 'f5d10000-0000-4000-8000-000000000015' where id = 'f5d30000-0000-4000-8000-000000000001'$$, array['22023']);
+select tests.expect_ok('a direct update to an eligible teacher is allowed',
+  $$update public.students set assigned_teacher_id = 'f5d10000-0000-4000-8000-000000000015' where id = 'f5d30000-0000-4000-8000-000000000002'$$);
+select tests.expect_value('it is recorded with the actor and source other',
+  $$select source || '|' || (to_teacher_id = 'f5d10000-0000-4000-8000-000000000015')::text || '|' || (actor_id = 'f5d00000-0000-4000-8000-000000000001')::text
+    from public.student_teacher_assignments where student_id = 'f5d30000-0000-4000-8000-000000000002'$$, 'other|true|true');
+reset role; select tests.logout();
+update public.academy_scheduling_mode set mode = 'enforced' where id;
+select tests.login('f5d00000-0000-4000-8000-000000000001');
+select tests.expect_denied('enforced scheduling: a new student saved with an ineligible teacher (enrolment) is refused', 'TEACHER_NOT_ELIGIBLE: account',
+  $$insert into public.students (student_name, status, learner_type, program_id, teaching_language, timezone, assigned_teacher_id)
+    values ('P5D Enrolled Ineligible', 'active', 'adult', (select program_id from p5d_ctx), 'en', 'Africa/Cairo', 'f5d10000-0000-4000-8000-000000000014')$$, array['22023']);
+reset role; select tests.logout();
+update public.academy_scheduling_mode set mode = 'prepare' where id;
+select tests.login('f5d00000-0000-4000-8000-000000000001');
+select tests.expect_ok('Preparation Mode: enrolment with an incompletely set-up teacher is still accepted, as before',
+  $$insert into public.students (id, student_name, status, learner_type, program_id, teaching_language, timezone, assigned_teacher_id)
+    values ('f5d30000-0000-4000-8000-000000000005', 'P5D Enrolled In Preparation', 'active', 'adult', (select program_id from p5d_ctx), 'en', 'Africa/Cairo', 'f5d10000-0000-4000-8000-000000000012')$$);
+select tests.expect_denied('Preparation Mode: Complete Setup to an ineligible teacher is still refused', 'TEACHER_NOT_ELIGIBLE: availability',
+  $$update public.students set assigned_teacher_id = 'f5d10000-0000-4000-8000-000000000012' where id = 'f5d30000-0000-4000-8000-000000000002'$$, array['22023']);
+select tests.expect_ok('a new student saved with an eligible teacher is allowed',
+  $$insert into public.students (id, student_name, status, learner_type, program_id, teaching_language, timezone, assigned_teacher_id) values
+    ('f5d30000-0000-4000-8000-000000000004', 'P5D Enrolled With Teacher', 'active', 'adult', (select program_id from p5d_ctx), 'en', 'Africa/Cairo', 'f5d10000-0000-4000-8000-000000000011')$$);
 select tests.expect_value('a student saved with a teacher is recorded as enrolment',
   $$select source from public.student_teacher_assignments where student_id = 'f5d30000-0000-4000-8000-000000000004'$$, 'enrolment');
-update public.students set student_name = 'P5D Renamed' where id = 'f5d30000-0000-4000-8000-000000000004';
+reset role; select tests.logout();
+-- Booked weekly classes follow the booking rules (safeguard 2): Preparation Mode behaves exactly as before.
+update public.academy_scheduling_mode set mode = 'prepare' where id;
+select tests.login('f5d00000-0000-4000-8000-000000000001');
+select tests.expect_ok('Preparation Mode: Set Schedule with a teacher whose hours are not set up is still saved, as before',
+  $$select public.replace_student_class_schedules('f5d30000-0000-4000-8000-000000000003', (select program_id from p5d_ctx), 'f5d00000-0000-4000-8000-000000000012',
+      'Africa/Cairo', '[{"dayOfWeek":"Tuesday","startTime":"11:00","durationMinutes":30}]'::jsonb, current_date, current_date + 14, 'en')$$);
+select tests.expect_value('the booked teacher is recorded on the student, with the actor',
+  $$select (s.assigned_teacher_id = 'f5d10000-0000-4000-8000-000000000012')::text || '|' || a.source || '|' || (a.actor_id = 'f5d00000-0000-4000-8000-000000000001')::text
+    from public.students s join public.student_teacher_assignments a on a.student_id = s.id where s.id = 'f5d30000-0000-4000-8000-000000000003'$$, 'true|other|true');
+reset role; select tests.logout();
+update public.academy_scheduling_mode set mode = 'enforced' where id;
+select tests.login('f5d00000-0000-4000-8000-000000000001');
+select tests.expect_denied('enforced scheduling: the booking rules still refuse that teacher, as before', 'AVAILABILITY|availability|hours|not set up|TEACHER',
+  $$select public.replace_student_class_schedules('f5d30000-0000-4000-8000-000000000004', (select program_id from p5d_ctx), 'f5d00000-0000-4000-8000-000000000012',
+      'Africa/Cairo', '[{"dayOfWeek":"Wednesday","startTime":"11:00","durationMinutes":30}]'::jsonb, current_date, current_date + 14, 'en')$$, array['22023', 'P0001']);
+reset role; select tests.logout();
+update public.academy_scheduling_mode set mode = (select (mode_before::jsonb ->> 'mode') from p5d_ctx) where id;
+select tests.login('f5d00000-0000-4000-8000-000000000001');
+select tests.expect_ok('updating other fields never re-checks an existing assignment',
+  $$update public.students set student_name = 'P5D Renamed', assigned_teacher_id = assigned_teacher_id where id = 'f5d30000-0000-4000-8000-000000000004'$$);
 select tests.expect_value('changes that do not touch the teacher add nothing',
   $$select count(*)::text from public.student_teacher_assignments where student_id = 'f5d30000-0000-4000-8000-000000000004'$$, '1');
+reset role; select tests.logout();
+update public.students set assigned_teacher_id = 'f5d10000-0000-4000-8000-000000000014' where id = 'f5d30000-0000-4000-8000-000000000003';
+select tests.expect_value('database owner maintenance (no signed-in user) is recorded, not checked',
+  $$select source || '|' || (actor_id is null)::text from public.student_teacher_assignments where student_id = 'f5d30000-0000-4000-8000-000000000003'
+    order by created_at desc limit 1$$, 'other|true');
 
 -- Roles -------------------------------------------------------------------------------------------------------
 select tests.login('f5d00000-0000-4000-8000-000000000002');

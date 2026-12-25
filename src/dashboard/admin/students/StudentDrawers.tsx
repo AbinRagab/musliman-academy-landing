@@ -451,7 +451,7 @@ export function StudentActionDrawer({
       onClose={onClose}
       footer={(
         <>
-          <ActionButton type="submit" form={formId} variant="copper" disabled={saving || !canWrite || (['complete_setup', 'assign_teacher', 'set_schedule'].includes(action) && (teacherBlocked || (teacherChanged && onboardingBlocked)))}>{saving ? 'Saving' : 'Save'}</ActionButton>
+          <ActionButton type="submit" form={formId} variant="copper" disabled={saving || !canWrite || ((action === 'set_schedule' && teacherBlocked) || (action === 'complete_setup' && teacherChanged && onboardingBlocked))}>{saving ? 'Saving' : 'Save'}</ActionButton>
           <ActionButton variant="secondary" onClick={onClose}><DashboardText>Cancel</DashboardText></ActionButton>
         </>
       )}
@@ -471,10 +471,12 @@ export function StudentActionDrawer({
             )}
             <label><span><DashboardText>Teacher</DashboardText></span><select name="teacherProfileId" defaultValue={currentTeacherProfileId} required={action === 'assign_teacher' || action === 'set_schedule'}><option value=""><DashboardText>Unassigned</DashboardText></option>{teachers.map((teacher) => <option key={teacher.teacherId} value={teacher.profileId}>{teacher.full_name}{teacher.email ? `  ${teacher.email}` : ''}</option>)}</select></label>
             {action === 'assign_teacher' && <label><span><DashboardText>Current program</DashboardText></span><input value={String(row.program)} readOnly /></label>}
-            {chosenTeacherId && (teacherChanged || action === 'set_schedule') && (
+            {/* Set Schedule books weekly classes: the booking rules and Preparation Mode apply, as before (safeguard 2).
+                Complete Setup with a new teacher is an assignment: the database eligibility rule applies (Phase 5D). */}
+            {chosenTeacherId && action === 'set_schedule' && (
               <TeacherSetupStatus teacherId={chosenTeacherId} programId={choice.programId || null} learner={{ studentId: String(row.id) }} onBlockedChange={setTeacherBlocked} />
             )}
-            {chosenTeacherId && teacherChanged && canWrite && (
+            {chosenTeacherId && teacherChanged && action === 'complete_setup' && canWrite && (
               <TeacherOnboardingGate studentId={String(row.id)} teacherId={chosenTeacherId} onBlockedChange={setOnboardingBlocked} />
             )}
           </>

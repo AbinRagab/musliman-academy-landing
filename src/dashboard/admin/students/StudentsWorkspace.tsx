@@ -53,6 +53,7 @@ import { StudentActionDrawer, type StudentRecordDrawerTab } from './StudentDrawe
 import StudentLanguageDrawer from './StudentLanguageDrawer';
 import AddStudentDrawer from './AddStudentDrawer';
 import AssignTeacherDrawer from './AssignTeacherDrawer';
+import { ineligibleMessage } from '../../services/teacherAssignmentService';
 
 const PAGE_SIZES = [25, 50, 100];
 const studentProgramManagerRoles: AuthRole[] = ['super_admin', 'admin', 'academic_manager'];
@@ -277,7 +278,7 @@ export default function StudentsWorkspace() {
         update_level: 'Failed to update student level. Please try again.',
         deactivate_student: 'Failed to deactivate student. Please try again.',
       };
-      notify(errorByAction[action] || 'Unable to complete action. Please try again.', 'error');
+      notify(ineligibleMessage(error, t) || errorByAction[action] || 'Unable to complete action. Please try again.', 'error');
     } finally {
       setSaving(false);
     }

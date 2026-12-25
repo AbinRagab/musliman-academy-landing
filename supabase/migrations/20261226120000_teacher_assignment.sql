@@ -9,23 +9,42 @@
 --       (academy_teacher_readiness_missing, Phase 5B);
 --     - for every active weekly class of the student, the next two weeks fall inside the teacher's hours and do not
 --       overlap another of the teacher's classes, trials or weekly schedules (academy_schedule_occurrence_issues,
---       which converts each slot from the schedule's time zone). Time off inside those two weeks is a warning only.
---   Each failed rule is returned as a reason code with its detail, so the screen can explain why.
+--       which converts each slot from the schedule's time zone).
+--   Each failed rule is a reason (severity 'blocking') with its code, the first affected class and the number of
+--   affected classes. Time off inside those two weeks is never a reason: it is a warning (severity 'temporary')
+--   with the same details, because it ends by itself and the teacher's regular hours still fit.
 --   The student's program and teaching language are required; without them no teacher is offered.
 --
 -- Assignment (assign_student_teacher)
 --   Academic roles only (super admin, admin, academic manager). A reason of at least 10 characters is required.
 --   Ineligible teachers are refused with TEACHER_NOT_ELIGIBLE and the reasons. Unassigning is allowed with a reason.
 --   Only students.assigned_teacher_id changes: existing class schedules, classes, trials and sessions are never
---   changed or cancelled (clarification 4). The existing teacher guard trigger, booking rules and Preparation Mode
---   (academy_scheduling_mode, academy_scheduling_enforced) are untouched; this is not a global restriction: other
---   existing paths keep their current rules, and every change from any path is recorded below.
+--   changed or cancelled (clarification 4).
+--
+-- Every other path that newly assigns or changes a student's teacher (safeguard 1)
+--   The trigger academy_students_teacher_record_change runs after any insert or update that sets a different,
+--   non-empty assigned_teacher_id: enrolment (enroll_learner), Complete Setup (direct update) and any other direct
+--   update. When the change is made by a signed-in user (auth.uid() is set), it applies the same eligibility function
+--   and refuses an ineligible teacher with TEACHER_NOT_ELIGIBLE and the reasons. assign_student_teacher has already
+--   checked, so it is not checked twice. Its name sorts after academy_students_teacher_match, so the existing teacher
+--   guard still answers first with its own errors.
+--   Preparation Mode keeps its tested behaviour (safeguard 2), in two places only:
+--     - booked weekly classes: when the new teacher already holds the student's active weekly schedule (Set Schedule
+--       through replace_student_class_schedules, which applies the booking rules and Preparation Mode), recording that
+--       teacher on the student is not re-checked;
+--     - enrolment (a new student saved with a teacher) while scheduling is in Preparation Mode: an incompletely set-up
+--       teacher is still accepted, as the onboarding release defined. With scheduling enforced, enrolment is checked.
+--   Every other path (the assignment drawer, Complete Setup, any direct update) is checked in both modes.
+--   Changes without a signed-in user (database owner maintenance, migrations) are recorded but not checked.
+--   Not covered, deliberately: the teacher of a single session (reassign_session_teacher) and of a trial, which follow
+--   the booking rules, and a lead's preferred teacher, which is not an assignment. Booking rules, the existing teacher
+--   guard trigger and Preparation Mode (academy_scheduling_mode, academy_scheduling_enforced) are untouched.
+--   Existing assignments are never re-checked: only a change of teacher is validated (clarification 4).
 --
 -- History (student_teacher_assignments)
---   Append-only for API roles. A trigger on students records every change of assigned_teacher_id from any path
---   (this function, enrolment, setup, schedule changes) with the actor, and the reason and source when the writing
---   function provides them (transaction-local settings academy.teacher_assign_reason / academy.teacher_assign_source).
---   Rows that existed before this migration are not back-filled.
+--   Append-only for API roles. The same trigger records every change of assigned_teacher_id from any path with the
+--   actor, and the reason and source when the writing function provides them (transaction-local settings
+--   academy.teacher_assign_reason / academy.teacher_assign_source). Rows that existed before are not back-filled.
 
 -- Table ------------------------------------------------------------------------------------------------------
 create table public.student_teacher_assignments (
@@ -46,10 +65,10 @@ revoke all on public.student_teacher_assignments from public, anon, authenticate
 grant select on public.student_teacher_assignments to authenticated;
 create policy student_teacher_assignments_read on public.student_teacher_assignments
   for select to authenticated
-  using ((select public.academy_has_role(array['super_admin', 'admin', 'academic_manager']))));
+  using ((select public.academy_has_role(array['super_admin', 'admin', 'academic_manager'])));
 
--- History trigger --------------------------------------------------------------------------------------------
-create or replace function public.academy_students_log_teacher_change()
+-- Validation and history trigger -----------------------------------------------------------------------------
+create or replace function public.academy_students_teacher_record_change()
 returns trigger
 language plpgsql
 security definer
@@ -58,9 +77,23 @@ as $$
 declare
   v_old uuid := case when tg_op = 'UPDATE' then old.assigned_teacher_id end;
   v_source text := nullif(current_setting('academy.teacher_assign_source', true), '');
+  v_check jsonb;
 begin
   if new.assigned_teacher_id is not distinct from v_old then
     return null;
+  end if;
+  -- Same rule on every path (safeguard 1): a signed-in user may only give a student an eligible teacher.
+  if new.assigned_teacher_id is not null and auth.uid() is not null and v_source is distinct from 'assignment'
+     -- Enrolment in Preparation Mode keeps its tested behaviour.
+     and not (tg_op = 'INSERT' and not public.academy_scheduling_enforced())
+     -- The teacher of the student's booked weekly classes: the booking rules and Preparation Mode already applied.
+     and not exists (select 1 from public.class_schedules cs join public.teachers t on t.profile_id = cs.teacher_profile_id
+                     where cs.student_id = new.id and cs.status = 'active' and t.id = new.assigned_teacher_id) then
+    v_check := public.academy_student_teacher_eligibility(new.id, new.assigned_teacher_id);
+    if not (v_check ->> 'eligible')::boolean then
+      raise exception 'TEACHER_NOT_ELIGIBLE: %', (select string_agg(r ->> 'code', ', ') from jsonb_array_elements(v_check -> 'reasons') r)
+        using errcode = '22023', hint = (v_check -> 'reasons')::text;
+    end if;
   end if;
   insert into public.student_teacher_assignments (student_id, from_teacher_id, to_teacher_id, actor_id, reason, source)
   values (new.id, v_old, new.assigned_teacher_id, auth.uid(),
@@ -71,9 +104,9 @@ begin
 end;
 $$;
 
-create trigger academy_students_log_teacher_change
+create trigger academy_students_teacher_record_change
   after insert or update of assigned_teacher_id on public.students
-  for each row execute function public.academy_students_log_teacher_change();
+  for each row execute function public.academy_students_teacher_record_change();
 
 -- Eligibility ------------------------------------------------------------------------------------------------
 -- One teacher for one student: {eligible, reasons: [{code, ...}], warnings: [{code, ...}]}. Internal.
@@ -103,20 +136,20 @@ begin
   end if;
 
   if v_teacher.status is distinct from 'active' then
-    v_reasons := v_reasons || jsonb_build_object('code', 'teacher_inactive');
+    v_reasons := v_reasons || jsonb_build_object('code', 'teacher_inactive', 'severity', 'blocking');
   end if;
   v_missing := coalesce(public.academy_teacher_readiness_missing(p_teacher_id), array[]::text[]);
   if 'account' = any(v_missing) then
-    v_reasons := v_reasons || jsonb_build_object('code', 'account');
+    v_reasons := v_reasons || jsonb_build_object('code', 'account', 'severity', 'blocking');
   end if;
   if not public.academy_teacher_qualified(p_teacher_id, v_student.program_id, v_student.teaching_language) then
-    v_reasons := v_reasons || jsonb_build_object('code', 'not_qualified');
+    v_reasons := v_reasons || jsonb_build_object('code', 'not_qualified', 'severity', 'blocking');
   end if;
   if 'timezone' = any(v_missing) then
-    v_reasons := v_reasons || jsonb_build_object('code', 'timezone');
+    v_reasons := v_reasons || jsonb_build_object('code', 'timezone', 'severity', 'blocking');
   end if;
   if 'availability' = any(v_missing) then
-    v_reasons := v_reasons || jsonb_build_object('code', 'availability');
+    v_reasons := v_reasons || jsonb_build_object('code', 'availability', 'severity', 'blocking');
   end if;
 
   -- Relevant availability: the student's active weekly classes over the next two weeks, in each schedule's zone.
@@ -130,18 +163,20 @@ begin
       group by 1
     loop
       for v_issue in
-        select distinct on (i.problem) i.problem, i.starts_at, i.conflict_starts_at
+        select distinct on (i.problem) i.problem, i.starts_at, count(*) over (partition by i.problem) as occurrences
         from public.academy_schedule_occurrence_issues(p_student_id, p_teacher_id, v_tz.tz, v_tz.slots, current_date, current_date + 13) i
         where i.problem in ('TEACHER_CONFLICT', 'OUTSIDE_TEACHER_HOURS', 'TEACHER_TIME_OFF')
         order by i.problem, i.starts_at
       loop
         if v_issue.problem = 'TEACHER_TIME_OFF' then
-          v_warnings := v_warnings || jsonb_build_object('code', 'time_off', 'starts_at', v_issue.starts_at, 'timezone', v_tz.tz);
+          -- Temporary: the regular weekly hours fit; only time off covers these classes. Never blocks.
+          v_warnings := v_warnings || jsonb_build_object('code', 'time_off', 'severity', 'temporary',
+            'starts_at', v_issue.starts_at, 'timezone', v_tz.tz, 'occurrences', v_issue.occurrences);
         elsif not exists (select 1 from jsonb_array_elements(v_reasons) r
                           where r ->> 'code' = case v_issue.problem when 'TEACHER_CONFLICT' then 'schedule_conflict' else 'outside_hours' end) then
           v_reasons := v_reasons || jsonb_build_object(
             'code', case v_issue.problem when 'TEACHER_CONFLICT' then 'schedule_conflict' else 'outside_hours' end,
-            'starts_at', v_issue.starts_at, 'timezone', v_tz.tz);
+            'severity', 'blocking', 'starts_at', v_issue.starts_at, 'timezone', v_tz.tz, 'occurrences', v_issue.occurrences);
         end if;
       end loop;
     end loop;
@@ -244,7 +279,7 @@ end;
 $$;
 
 -- Privileges -------------------------------------------------------------------------------------------------
-revoke all on function public.academy_students_log_teacher_change() from public, anon, authenticated;
+revoke all on function public.academy_students_teacher_record_change() from public, anon, authenticated;
 revoke all on function public.academy_student_teacher_eligibility(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.get_student_teacher_options(uuid) from public, anon;
 revoke all on function public.assign_student_teacher(uuid, uuid, text) from public, anon;
