@@ -95,6 +95,11 @@ export default function EnrollLearnerModal({ lead, trialId, onClose, onEnrolled 
       .catch(() => setTrial(null));
   }, [lead.id, trialId]);
 
+  // The trial teacher is offered as its own explicit choice (never applied silently).
+  const trialTeacher = trial?.teacher_id
+    ? teachers.find((teacher) => teacher.id === trial.teacher_id) || { id: trial.teacher_id, full_name: trial.teacher_name || t('Trial teacher') }
+    : null;
+
   const missing = useMemo(() => {
     const list: string[] = [];
     if (!form.student_name.trim()) list.push('Student name');
@@ -104,8 +109,10 @@ export default function EnrollLearnerModal({ lead, trialId, onClose, onEnrolled 
     if (learnerType === 'child' && !form.guardian_name.trim()) list.push('Guardian name');
     if (learnerType === 'child' && !form.guardian_email.trim() && !form.guardian_phone.trim()) list.push('Guardian email or phone');
     if (learnerType === 'adult' && !form.student_email.trim() && !form.student_phone.trim()) list.push('Student email or phone');
+    // "Assign later" never falls back to the trial teacher, so weekly classes need a teacher chosen here.
+    if (!form.teacher_id && schedule.some((row) => row.startTime)) list.push('Permanent teacher (needed for weekly classes)');
     return list;
-  }, [form, learnerType]);
+  }, [form, learnerType, schedule]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -231,10 +238,12 @@ export default function EnrollLearnerModal({ lead, trialId, onClose, onEnrolled 
             <label>
               <span>{t('Permanent teacher')}</span>
               <select value={form.teacher_id} onChange={(event) => set('teacher_id')(event.target.value)}>
-                <option value="">{t('Assign later')}</option>
-                {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.full_name}{teacher.id === trial?.teacher_id ? ` (${t('trial teacher')})` : ''}</option>)}
+                <option value="">{t('Assign later (no teacher yet)')}</option>
+                {trialTeacher && <option value={trialTeacher.id}>{t('Trial teacher')}: {trialTeacher.full_name}</option>}
+                {teachers.filter((teacher) => teacher.id !== trialTeacher?.id).map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.full_name}</option>)}
               </select>
             </label>
+            {!form.teacher_id && <p className="dashboard-form__hint convert-form-grid__wide" role="note">{t(trialTeacher ? 'No permanent teacher will be assigned now. The trial teacher is used only if you select them.' : 'No permanent teacher will be assigned now.')}</p>}
             {form.teacher_id && <div className="convert-form-grid__wide"><TeacherSetupStatus teacherId={form.teacher_id} programId={form.program_id || null} learner={{ leadId: lead.id }} onBlockedChange={setTeacherBlocked} newAssignment /></div>}
             <label><span>{t('Meeting link')}</span><input type="url" value={form.meeting_link} onChange={(event) => set('meeting_link')(event.target.value)} placeholder="https://zoom.us/j/..." /></label>
           </div>

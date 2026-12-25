@@ -69,6 +69,16 @@ export default function TeacherSetupStatus({ teacherId, programId, language, lea
       </div>
     );
   }
+  // Enrolment in preparation mode (owner, 2026-12-25): still allowed, but warned clearly.
+  if (newAssignment) {
+    return (
+      <div className="academy-warning teacher-setup-warning" role="alert">
+        <strong>{t('Warning: teacher onboarding incomplete')}</strong>: {items}.
+        {' '}{t('Preparation mode allows this enrolment, so this teacher will become the student\'s teacher. Once the scheduling rules are enforced, new assignments to this teacher are refused until onboarding is complete.')}
+        {' '}<Link to={`/dashboard/admin/teachers/${teacherId}#availability`}>{t('Open teacher profile')}</Link>
+      </div>
+    );
+  }
   return status.mode === 'prepare' ? (
     <div className="unconfirmed-panel" role="note">
       <strong>{t('Teacher setup incomplete')}</strong>: {t('Unconfirmed')}: {items}.

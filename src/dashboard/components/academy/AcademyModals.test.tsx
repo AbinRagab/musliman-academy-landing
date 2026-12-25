@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as ops from '../../services/academyOpsService';
+import * as timetable from '../../services/timetableService';
 import BookTrialModal from './BookTrialModal';
 import EnrollLearnerModal from './EnrollLearnerModal';
 import JoinSessionButton from './JoinSessionButton';
@@ -25,7 +26,17 @@ vi.mock('../../services/academyOpsService', async (importOriginal) => {
   };
 });
 
+vi.mock('../../services/timetableService', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/timetableService')>();
+  return {
+    ...actual,
+    getTeacherSetupStatus: vi.fn().mockResolvedValue({ mode: 'prepare', missing: [] }),
+    getLearnerSchedulingProfile: vi.fn().mockResolvedValue({ program_id: 'prog-1', teaching_language: 'ar' }),
+  };
+});
+
 const mocked = vi.mocked(ops);
+const mockedTimetable = vi.mocked(timetable);
 const teacher = { id: 'teacher-1', profile_id: 'p', full_name: 'Teacher Bilal', gender: null, specialization: 'Quran', languages: ['Arabic'], availability: 'Weekdays', availability_json: {}, timezone: 'Asia/Riyadh', active_students: 3, upcoming_trials: 1 };
 const lead = { id: 'lead-1', full_name: 'Sara Sibling', whatsapp: '+15550000005', country: 'Canada', student_age: '8', program_id: 'prog-1', programName: 'Quran Reading', email: null };
 
@@ -81,6 +92,7 @@ describe('academy booking and enrollment forms', () => {
     fill('Start date', '2026-12-10');
     fill('Local start time', '17:00');
     fill('Agreed amount', '60');
+    fill('Permanent teacher', 'teacher-1');
     fireEvent.click(screen.getByRole('button', { name: 'Enroll' }));
     await waitFor(() => expect(mocked.enrollLearner).toHaveBeenCalledTimes(1));
     const [leadId, , payload] = mocked.enrollLearner.mock.calls[0];
@@ -89,6 +101,7 @@ describe('academy booking and enrollment forms', () => {
       learner_type: 'child',
       guardian: { full_name: 'Huda Parent', email: 'family@example.test' },
       level: 'Qaidah',
+      teacher_id: 'teacher-1',
       schedule: [{ dayOfWeek: 'Monday', startTime: '17:00', durationMinutes: 30 }],
       package: { amount: 60, currency: 'USD', payment_status: 'pending', sessions: 8 },
     });
@@ -106,6 +119,61 @@ describe('academy booking and enrollment forms', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enroll' }));
     await waitFor(() => expect(mocked.enrollLearner).toHaveBeenCalledTimes(1));
     expect(mocked.enrollLearner.mock.calls[0][2]).toMatchObject({ learner_type: 'adult', student_email: 'adam@example.test', guardian: undefined });
+  });
+
+  it('offers the trial teacher as an explicit choice, and "Assign later" sends no teacher (never the trial teacher)', async () => {
+    mocked.getLeadOperations.mockResolvedValue({ lead_id: 'lead-1', email: null, converted_student_id: null, student_account_status: null, follow_up_owner: null,
+      trials: [{ trial_id: 'trial-1', stage: 'awaiting_decision', teacher_id: 'teacher-2', teacher_name: 'Teacher Trial', recommended_level: 'A1' }] } as never);
+    mocked.enrollLearner.mockResolvedValue({ student_id: 'student-3', created: true });
+    render(<MemoryRouter><EnrollLearnerModal lead={{ ...lead, full_name: 'Adam Adult', student_age: '34' }} trialId="trial-1" onClose={vi.fn()} onEnrolled={vi.fn()} /></MemoryRouter>);
+    const trialOption = await screen.findByRole('option', { name: 'Trial teacher: Teacher Trial' });
+    expect((screen.getByLabelText('Permanent teacher') as HTMLSelectElement).value).toBe('teacher-2');
+    expect(trialOption).toBeInTheDocument();
+    fill('Permanent teacher', '');
+    expect(screen.getByRole('option', { name: 'Assign later (no teacher yet)' })).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent('The trial teacher is used only if you select them.');
+    fill('Student email', 'adam@example.test');
+    fill('Start date', '2026-12-10');
+    fireEvent.click(screen.getByRole('button', { name: 'Enroll' }));
+    await waitFor(() => expect(mocked.enrollLearner).toHaveBeenCalledTimes(1));
+    const payload = mocked.enrollLearner.mock.calls[0][2] as Record<string, unknown>;
+    expect(payload).toHaveProperty('teacher_id', null);
+  });
+
+  it('asks for a teacher before weekly classes when "Assign later" is chosen', async () => {
+    render(<MemoryRouter><EnrollLearnerModal lead={{ ...lead, full_name: 'Adam Adult', student_age: '34' }} onClose={vi.fn()} onEnrolled={vi.fn()} /></MemoryRouter>);
+    await screen.findByRole('option', { name: /Teacher Bilal/ });
+    fill('Student email', 'adam@example.test');
+    fill('Approved level', 'A1');
+    fill('Start date', '2026-12-10');
+    fill('Local start time', '17:00');
+    expect(screen.getByText(/Still needed/)).toHaveTextContent('Permanent teacher (needed for weekly classes)');
+    expect(screen.getByRole('button', { name: 'Enroll' })).toBeDisabled();
+  });
+
+  it('warns clearly, without blocking, when an incompletely set-up teacher is chosen in preparation mode', async () => {
+    mockedTimetable.getTeacherSetupStatus.mockResolvedValue({ mode: 'prepare', missing: ['hours'] } as never);
+    render(<MemoryRouter><EnrollLearnerModal lead={{ ...lead, full_name: 'Adam Adult', student_age: '34' }} onClose={vi.fn()} onEnrolled={vi.fn()} /></MemoryRouter>);
+    await screen.findByRole('option', { name: /Teacher Bilal/ });
+    fill('Permanent teacher', 'teacher-1');
+    const warning = await screen.findByText('Warning: teacher onboarding incomplete');
+    expect(warning.closest('[role="alert"]')).toHaveTextContent('this teacher will become the student\'s teacher');
+    fill('Student email', 'adam@example.test');
+    fill('Approved level', 'A1');
+    fill('Start date', '2026-12-10');
+    expect(screen.getByRole('button', { name: 'Enroll' })).toBeEnabled();
+  });
+
+  it('blocks an incompletely set-up teacher at enrolment once the scheduling rules are enforced', async () => {
+    mockedTimetable.getTeacherSetupStatus.mockResolvedValue({ mode: 'enforced', missing: ['hours'] } as never);
+    render(<MemoryRouter><EnrollLearnerModal lead={{ ...lead, full_name: 'Adam Adult', student_age: '34' }} onClose={vi.fn()} onEnrolled={vi.fn()} /></MemoryRouter>);
+    await screen.findByRole('option', { name: /Teacher Bilal/ });
+    fill('Permanent teacher', 'teacher-1');
+    expect(await screen.findByText('Teacher onboarding incomplete')).toBeInTheDocument();
+    fill('Student email', 'adam@example.test');
+    fill('Approved level', 'A1');
+    fill('Start date', '2026-12-10');
+    expect(screen.getByRole('button', { name: 'Enroll' })).toBeDisabled();
   });
 
   it('opens an already-enrolled lead as its existing student record', async () => {
