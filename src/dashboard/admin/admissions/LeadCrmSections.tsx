@@ -10,6 +10,7 @@ import {
   type LeadRecord,
 } from '../../services/leadsService';
 import { CHANNEL_LABELS, OUTCOME_LABELS } from './ContactDialogs';
+import { evidenceText } from './duplicateEvidence';
 import { CAIRO } from './followUp';
 import { STATUS_LABELS } from './queues';
 
@@ -37,7 +38,7 @@ export default function LeadCrmSections({
   onUnlinkDuplicate: () => void;
   onOpenLead: (leadId: string) => void;
 }) {
-  const { t } = useDashboardLanguage();
+  const { t, language } = useDashboardLanguage();
   const [attempts, setAttempts] = useState<Load<ContactAttempt[]>>({ status: 'loading' });
   const [candidates, setCandidates] = useState<Load<DuplicateCandidate[]>>({ status: 'loading' });
 
@@ -123,7 +124,7 @@ export default function LeadCrmSections({
                         <li key={row.lead_id}>
                           <button type="button" className="dashboard-link-button" onClick={() => onOpenLead(row.lead_id)}><bdi>{row.full_name}</bdi></button>
                           <span> · {t(STATUS_LABELS[row.status])} · {cairo(row.created_at)}</span>
-                          <span className="lead-duplicate-candidates__evidence">{evidence.join(t(', '))}</span>
+                          <span className="lead-duplicate-candidates__evidence">{evidenceText(evidence as string[], language)}</span>
                           {canManage && !row.duplicate_of && lead.status !== 'enrolled' && !lead.converted_student_id && linkedHere.length === 0 && (
                             <Button variant="ghost" size="sm" onClick={() => onLinkDuplicate(row)}>{t('Link as duplicate of this record')}</Button>
                           )}

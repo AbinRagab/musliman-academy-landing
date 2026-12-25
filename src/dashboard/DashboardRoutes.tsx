@@ -23,11 +23,14 @@ import './styles/timetable.css';
 import './styles/navigation.css';
 import './styles/design-system.css';
 import './styles/admissions.css';
+import './styles/people.css';
 
 const AccountsRolesPage = lazy(() => import('./admin/AccountsRolesPage'));
 const AdminCompliancePage = lazy(() => import('./admin/AdminCompliancePage'));
 const TodayWorkspace = lazy(() => import('./admin/today/TodayWorkspace'));
 const AdminSectionPage = lazy(() => import('./admin/AdminSectionPage'));
+const StudentsWorkspace = lazy(() => import('./admin/students/StudentsWorkspace'));
+const TeachersWorkspace = lazy(() => import('./admin/teachers/TeachersWorkspace'));
 const AdmissionsPage = lazy(() => import('./admin/admissions/AdmissionsPage'));
 const SessionDetailPage = lazy(() => import('./admin/SessionDetailPage'));
 const PayrollPage = lazy(() => import('./admin/PayrollPage'));
@@ -208,7 +211,7 @@ export default function DashboardRoutes() {
                 path="students"
                 element={
                   <ProtectedPage allowedRoles={[...adminAreaAccess.students]}>
-                    <AdminSectionPage section="students" />
+                    <StudentsWorkspace />
                   </ProtectedPage>
                 }
               />
@@ -232,7 +235,7 @@ export default function DashboardRoutes() {
                 path="teachers"
                 element={
                   <ProtectedPage allowedRoles={[...adminAreaAccess.teachers]}>
-                    <AdminSectionPage section="teachers" />
+                    <TeachersWorkspace />
                   </ProtectedPage>
                 }
               />

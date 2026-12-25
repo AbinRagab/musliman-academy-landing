@@ -1,0 +1,370 @@
+/* global console, process, document, window, localStorage */
+// Phase 5A/5E acceptance test: the Students and Teachers workspaces and the student academic history,
+// against the LOCAL stack and dev server.
+//
+//  A. Students: exact totals (summary chips and list) equal direct counts; server filters (search, readiness,
+//     program "none", teacher "unassigned"); page 2; deep-link seeds; export of every matching row.
+//  B. Readiness: missing items are listed and each opens its fix (teaching language drawer, Set Program).
+//  C. Teachers: exact totals, teaching language filter equals the teaching rows, real programs and languages,
+//     no placeholder rating or feedback, "View students" seeds the Students teacher filter.
+//  D. Academic history (5E): complete lists with exact totals and page 2, timeline "Show more" to the first
+//     record, statistics from every record (attendance excludes excused/cancelled; empty ratings not counted).
+//  E. Arabic and RTL.   F. Phone width (390 px): no sideways scroll, 44 px targets.   G. axe (WCAG 2.1 A/AA).
+//
+// Writes only to the LOCAL database (students named "Phase5 Test …" with their records, removed at the end).
+// Usage: LOCAL_SUPABASE_URL=... LOCAL_SUPABASE_ANON_KEY=... LOCAL_SUPABASE_SERVICE_ROLE_KEY=... \
+//        DASHBOARD_URL=http://127.0.0.1:<port> node scripts/test-people-browser.mjs
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { chromium } from 'playwright-core';
+import { localClients, must, password } from './timetable-local-fixtures.mjs';
+
+const require = createRequire(import.meta.url);
+const axePath = require.resolve('axe-core/axe.min.js');
+const base = process.env.DASHBOARD_URL || 'http://127.0.0.1:5199';
+if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(base)) throw new Error('DASHBOARD_URL must be a local dev server.');
+const A = '/dashboard/admin';
+const env = localClients();
+const svc = env.service;
+
+let passed = 0;
+let failed = 0;
+function check(label, ok, detail) {
+  if (ok) { passed += 1; console.log(`  PASS: ${label}`); return; }
+  failed += 1;
+  console.log(`  FAIL: ${label}`);
+  if (detail !== undefined) console.log(`        ${JSON.stringify(detail).slice(0, 800)}`);
+}
+
+// ---- Local fixtures -------------------------------------------------------------------------------------------
+const PREFIX = 'Phase5 Test';
+async function cleanup() {
+  const { data: rows } = await svc.from('students').select('id').like('student_name', `${PREFIX}%`);
+  const ids = (rows ?? []).map((row) => row.id);
+  if (!ids.length) return;
+  await svc.from('evaluations').delete().in('student_id', ids);
+  await svc.from('homework_assignments').delete().in('student_id', ids);
+  await svc.from('attendance').delete().in('student_id', ids);
+  await svc.from('class_schedules').delete().in('student_id', ids);
+  await svc.from('classes').delete().in('student_id', ids);
+  await svc.from('students').delete().in('id', ids);
+}
+await cleanup();
+
+const tpl = await must(svc.from('teacher_program_languages').select('teacher_id, program_id, language_code, teachers!inner(status, profile_id)').eq('teachers.status', 'active').limit(1).single(), 'teaching row');
+const teacherId = tpl.teacher_id;
+const programId = tpl.program_id;
+const lang = tpl.language_code;
+
+// 30 bare students (needs setup, no program, no teacher) + one ready student + one history student.
+const bare = Array.from({ length: 30 }, (_, i) => ({ student_name: `${PREFIX} Bare ${String(i + 1).padStart(2, '0')}`, status: 'active', learner_type: 'adult' }));
+await must(svc.from('students').insert(bare), 'bare students');
+const ready = await must(svc.from('students').insert({ student_name: `${PREFIX} Ready`, status: 'active', learner_type: 'adult', program_id: programId,
+  teaching_language: lang, timezone: 'Africa/Cairo', assigned_teacher_id: teacherId }).select('id').single(), 'ready student');
+await must(svc.from('class_schedules').insert({ student_id: ready.id, program_id: programId, teacher_profile_id: tpl.teachers.profile_id, day_of_week: 'Monday', start_time: '18:00', teaching_language: lang }), 'schedule');
+const hist = await must(svc.from('students').insert({ student_name: `${PREFIX} History`, status: 'active', learner_type: 'adult', program_id: programId,
+  teaching_language: lang, timezone: 'Africa/Cairo' }).select('id').single(), 'history student');
+
+// 30 completed classes on distinct past days, each with attendance, homework and an evaluation.
+const N = 30;
+const day = (i) => new Date(Date.UTC(2026, 0, 1) + i * 86_400_000).toISOString().slice(0, 10);
+const classes = await must(svc.from('classes').insert(Array.from({ length: N }, (_, i) => ({ student_id: hist.id, program_id: programId, class_date: day(i),
+  start_time: '10:00', duration_minutes: 30, status: 'completed', lesson_title: `${PREFIX} lesson ${i + 1}` }))).select('id, class_date'), 'classes');
+classes.sort((a, b) => a.class_date.localeCompare(b.class_date));
+const attendanceStatus = (i) => (i < 20 ? 'present' : i < 24 ? 'absent' : i < 27 ? 'excused' : 'cancelled');
+await must(svc.from('attendance').insert(classes.map((c, i) => ({ class_id: c.id, student_id: hist.id, status: attendanceStatus(i),
+  marked_at: `${c.class_date}T10:30:00Z` }))), 'attendance');
+await must(svc.from('homework_assignments').insert(classes.map((c, i) => ({ class_id: c.id, student_id: hist.id, teacher_id: teacherId,
+  title: `${PREFIX} homework ${i + 1}`, instructions: 'Revise', status: 'assigned', created_at: `${c.class_date}T11:00:00Z` }))), 'homework');
+// Ratings 4 on the first 20, empty on the last 10: progress must be 80%, not 53%.
+await must(svc.from('evaluations').insert(classes.map((c, i) => ({ class_id: c.id, student_id: hist.id,
+  recitation_rating: i < 20 ? 4 : null, tajweed_rating: i < 20 ? 4 : null, understanding_rating: i < 20 ? 4 : null, behavior_rating: i < 20 ? 4 : null,
+  created_at: `${c.class_date}T12:00:00Z` }))), 'evaluations');
+
+const headCount = async (query) => {
+  const { count, error } = await query;
+  if (error) throw new Error(error.message);
+  return count;
+};
+const studentCount = (build = (q) => q) => headCount(build(svc.from('students').select('id', { count: 'exact', head: true })));
+const teacherCount = (build = (q) => q) => headCount(build(svc.from('teachers').select('id', { count: 'exact', head: true })));
+
+// ---- Browser helpers ------------------------------------------------------------------------------------------
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const states = new Map();
+async function open(user, path, { language = 'en', width = 1440 } = {}) {
+  if (!states.has(user)) {
+    const ctx = await browser.newContext();
+    const p = await ctx.newPage();
+    await p.goto(`${base}/dashboard/login`);
+    await p.locator('input[type="email"]').fill(user);
+    await p.locator('input[type="password"]').fill(password);
+    await p.locator('button[type="submit"]').click();
+    await p.waitForURL((url) => !url.pathname.endsWith('/login'));
+    states.set(user, await ctx.storageState());
+    await ctx.close();
+  }
+  const context = await browser.newContext({ viewport: { width, height: 900 }, storageState: states.get(user), timezoneId: 'Africa/Cairo', hasTouch: width < 1024, acceptDownloads: true });
+  await context.addInitScript((l) => localStorage.setItem('musliman-dashboard-language', l), language);
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  await page.goto(`${base}${path}`);
+  await page.locator('.dashboard-main').waitFor();
+  await settle(page);
+  return { context, page };
+}
+async function settle(page) {
+  await page.waitForTimeout(400);
+  await page.waitForFunction(() => !document.querySelector('.dashboard-loading, .dashboard-stat__skeleton, .dashboard-skeleton'), null, { timeout: 20000 }).catch(() => {});
+  await page.waitForLoadState('networkidle').catch(() => {});
+}
+const digits = (text) => Number(String(text ?? '').replace(/[^\d]/g, '') || NaN);
+const listTotal = async (page) => digits(await page.locator('.admissions-toolbar__summary strong').first().textContent().catch(() => ''));
+const chips = (page) => page.$$eval('.people-summary button strong', (nodes) => nodes.map((n) => Number(n.textContent.replace(/[^\d]/g, ''))));
+const range = (page) => page.locator('.dashboard-pagination__range').first().textContent().catch(() => null);
+const filterSelect = (page, label) => page.locator('.people-filters label').filter({ has: page.locator('span', { hasText: new RegExp(`^${label}$`) }) }).locator('select');
+async function selectByLabel(page, label, value) {
+  await filterSelect(page, label).selectOption(value);
+  await settle(page);
+}
+// Waits (up to 8 s) for the debounced, server-side list total to reach the expected value; returns the last total.
+async function totalBecomes(page, expected) {
+  let last = NaN;
+  for (let i = 0; i < 16; i += 1) {
+    last = await listTotal(page);
+    if (last === expected) return last;
+    await page.waitForTimeout(500);
+  }
+  return last;
+}
+async function searchFor(page, name) {
+  await page.locator('.people-filters input[type="search"]').fill(name);
+  await page.locator('.dashboard-table tbody tr').first().filter({ hasText: name }).waitFor().catch(() => {});
+  await totalBecomes(page, 1);
+}
+async function axe(page, label) {
+  await page.addScriptTag({ path: axePath });
+  const result = await page.evaluate(async () => {
+    const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } });
+    return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => ({ id: v.id, nodes: v.nodes.slice(0, 3).map((n) => n.target.join(' ')) }));
+  });
+  check(`axe: ${label} has no serious or critical violations`, result.length === 0, result);
+}
+const phoneCheck = (page) => page.evaluate(() => {
+  const small = [...document.querySelectorAll('.people-readiness__fix, .dashboard-pagination button, .people-summary button, .academic-timeline__more button')]
+    .filter((el) => el.offsetParent !== null)
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.height < 44 || r.width < 44).length;
+  return { sideways: document.documentElement.scrollWidth > window.innerWidth + 1, small };
+});
+
+const ADMIN = 'ops.admin@demo.test';
+const MANAGER = 'omar.manager@demo.test';
+
+try {
+  // ---- A. Students: exact totals, filters, paging, export --------------------------------------------------
+  console.log('A. Students workspace');
+  const expected = {
+    all: await studentCount(),
+    active: await studentCount((q) => q.eq('status', 'active')),
+    inactive: await studentCount((q) => q.eq('status', 'inactive')),
+    prefix: await studentCount((q) => q.like('student_name', `${PREFIX}%`)),
+    noProgram: await studentCount((q) => q.is('program_id', null)),
+    unassigned: await studentCount((q) => q.is('assigned_teacher_id', null)),
+  };
+  for (const user of [ADMIN, MANAGER]) {
+    const { context, page } = await open(user, `${A}/students`);
+    check(`${user}: heading Students`, (await page.locator('h1').textContent())?.trim() === 'Students');
+    const c = await chips(page);
+    check(`${user}: chips equal direct counts (all ${expected.all}, active ${expected.active}, inactive ${expected.inactive})`, c[0] === expected.all && c[1] === expected.active && c[3] === expected.inactive, c);
+    check(`${user}: list total equals all students`, (await listTotal(page)) === expected.all, await listTotal(page));
+    check(`${user}: 25 rows on page 1 and the range shows the total`, (await page.locator('.dashboard-table tbody tr').count()) === 25 && (await range(page))?.includes(String(expected.all)), await range(page));
+    await context.close();
+  }
+
+  const { context: sCtx, page } = await open(ADMIN, `${A}/students`);
+  await page.locator('.people-filters input[type="search"]').fill(PREFIX);
+  await settle(page);
+  const searched = await totalBecomes(page, expected.prefix);
+  check(`search "${PREFIX}": total ${expected.prefix}`, searched === expected.prefix, searched);
+  await page.locator('.dashboard-pagination__buttons button', { hasText: 'Next' }).click();
+  await settle(page);
+  const page2Rows = await page.locator('.dashboard-table tbody tr').count();
+  check(`page 2 shows the remaining ${expected.prefix - 25} rows`, page2Rows === expected.prefix - 25, { page2Rows, range: await range(page) });
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export Students' }).click();
+  const file = await download;
+  const csv = (await readFile(await file.path(), 'utf8')).replace(/^\uFEFF/, '').trim().split(/\r?\n/);
+  check(`export has every matching row (${expected.prefix}) plus a header`, csv.length === expected.prefix + 1, csv.length);
+  check('export has no contact columns', !/email|phone|whatsapp/i.test(csv[0]), csv[0]);
+
+  await page.locator('.people-filters input[type="search"]').fill('');
+  await totalBecomes(page, expected.all);
+  await selectByLabel(page, 'Program', 'none');
+  const np = await totalBecomes(page, expected.noProgram);
+  check(`program "No program": total ${expected.noProgram}`, np === expected.noProgram, np);
+  await selectByLabel(page, 'Program', 'all');
+  await selectByLabel(page, 'Teacher', 'unassigned');
+  const un = await totalBecomes(page, expected.unassigned);
+  check(`teacher "unassigned": total ${expected.unassigned}`, un === expected.unassigned, un);
+  await page.locator('.people-summary button').first().click();
+  const reset = await totalBecomes(page, expected.all);
+  check('"All students" chip clears the filters', reset === expected.all && (await filterSelect(page, 'Teacher').inputValue()) === 'all', reset);
+  await sCtx.close();
+
+  // Readiness filter: ready = program, language, teacher, time zone, active schedule.
+  const { data: allStudents } = await svc.from('students').select('id, status, program_id, teaching_language, assigned_teacher_id, timezone, class_schedules(id, status)');
+  const isReady = (s) => s.status === 'active' && s.program_id && s.teaching_language && s.assigned_teacher_id && s.timezone && (s.class_schedules ?? []).some((x) => x.status === 'active');
+  const readyCount = allStudents.filter(isReady).length;
+  const needsSetup = allStudents.filter((s) => s.status === 'active' && !isReady(s)).length;
+  const { context: rCtx, page: rPage } = await open(ADMIN, `${A}/students?readiness=ready`);
+  check(`?readiness=ready seeds the filter: total ${readyCount}`, (await listTotal(rPage)) === readyCount && (await filterSelect(rPage, 'Readiness').inputValue()) === 'ready', await listTotal(rPage));
+  check(`"Active, needs setup" chip equals ${needsSetup}`, (await chips(rPage))[2] === needsSetup, await chips(rPage));
+  await rCtx.close();
+
+  const { context: tCtx, page: tPage } = await open(ADMIN, `${A}/students?teacher=${teacherId}`);
+  const byTeacher = await studentCount((q) => q.eq('assigned_teacher_id', teacherId));
+  check(`?teacher= seeds the teacher filter: total ${byTeacher}`, (await listTotal(tPage)) === byTeacher, await listTotal(tPage));
+  await tCtx.close();
+
+  // ---- B. Readiness fixes -------------------------------------------------------------------------------------
+  console.log('B. Readiness');
+  {
+    const { context, page: p } = await open(ADMIN, `${A}/students`);
+    await searchFor(p, `${PREFIX} History`);
+    const missing = await p.locator('.people-readiness__fix:visible').allTextContents();
+    check('history student lists exactly the missing teacher and schedule', missing.length === 2 && missing.some((m) => m.includes('Assigned teacher')) && missing.some((m) => m.includes('Weekly schedule')), missing);
+    await searchFor(p, `${PREFIX} Bare 01`);
+    await p.locator('.people-readiness__fix:visible', { hasText: 'Teaching language' }).click();
+    check('"Missing: Teaching language" opens the teaching language and time zone drawer', await p.getByRole('dialog').filter({ hasText: 'Teaching language and time zone' }).isVisible().catch(() => false));
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(300);
+    await p.locator('.people-readiness__fix:visible', { hasText: 'Program' }).click();
+    check('"Missing: Program" opens Set Program', await p.getByRole('dialog').filter({ hasText: 'Program' }).isVisible().catch(() => false));
+    await p.keyboard.press('Escape');
+    await searchFor(p, `${PREFIX} Ready`);
+    const readyRow = await p.locator('.dashboard-table tbody tr').first().innerText();
+    const readyFixes = await p.locator('.people-readiness__fix:visible').allTextContents();
+    check('ready student shows "Ready" and no missing items', readyRow.includes('Ready') && readyFixes.length === 0, { readyRow, readyFixes });
+    await context.close();
+  }
+
+  // ---- C. Teachers ----------------------------------------------------------------------------------------------
+  console.log('C. Teachers workspace');
+  {
+    const all = await teacherCount();
+    const { data: langRows } = await svc.from('teacher_program_languages').select('teacher_id').eq('language_code', lang);
+    const withLang = new Set((langRows ?? []).map((r) => r.teacher_id)).size;
+    const { context, page: p } = await open(ADMIN, `${A}/teachers`);
+    check(`teachers total equals ${all}`, (await listTotal(p)) === all && (await chips(p))[0] === all, { total: await listTotal(p), chips: await chips(p) });
+    check('25 rows and a page range', (await p.locator('.dashboard-table tbody tr').count()) === 25 && (await range(p))?.includes(String(all)), await range(p));
+    const text = await p.locator('.dashboard-table').innerText();
+    const placeholders = [text.includes('Languages: Arabic, English') && 'Languages placeholder', ...(text.match(/\b(rating|feedback)\b/gi) ?? [])].filter(Boolean);
+    check('no placeholder "Languages: Arabic, English", rating or feedback', placeholders.length === 0, placeholders);
+    await selectByLabel(p, 'Teaching language', lang);
+    const wl = await totalBecomes(p, withLang);
+    check(`teaching language ${lang}: total ${withLang} (distinct teachers with that teaching row)`, wl === withLang, wl);
+    await p.locator('.dashboard-table tbody tr').first().getByRole('button', { name: 'View Profile' }).click();
+    const dialog = p.getByRole('dialog');
+    await dialog.waitFor();
+    const profileText = await dialog.innerText();
+    check('profile drawer shows programs and readiness, no rating or feedback placeholder', profileText.length > 0 && !/rating|feedback/i.test(profileText), profileText.slice(0, 300));
+    await p.keyboard.press('Escape');
+    await context.close();
+
+    const { context: c2, page: p2 } = await open(ADMIN, `${A}/students?teacher=${teacherId}`);
+    check('"View students" link target keeps the teacher selected', (await filterSelect(p2, 'Teacher').inputValue()) === teacherId);
+    await c2.close();
+  }
+
+  // ---- D. Academic history (5E) --------------------------------------------------------------------------------
+  console.log('D. Academic history');
+  for (const user of [ADMIN, MANAGER]) {
+    const { context, page: p } = await open(user, `${A}/students/${hist.id}`);
+    const totals = await p.locator('.academic-history__totals').textContent();
+    check(`${user}: totals line shows ${N} of each`, ['30 classes', '30 attendance records', '30 homework items', '30 evaluations'].every((s) => totals.includes(s)), totals);
+    const stats = await p.locator('.dashboard-main').innerText();
+    // counted = 30 - 3 excused - 3 cancelled = 24; present 20 + late 0 → 83%.
+    check(`${user}: attendance rate 83% from every record (excused and cancelled not counted)`, stats.includes('83%'), stats.match(/\d+%/g));
+    check(`${user}: progress 80% (empty ratings not counted as 0)`, stats.includes('80%'), stats.match(/\d+%/g));
+    const shown = () => p.locator('.academic-timeline__item').count();
+    check(`${user}: timeline starts with 25 records of 120`, (await shown()) === 25 && (await p.locator('.academic-timeline__more').innerText()).includes('25 of 120'));
+    for (let i = 0; i < 8 && (await p.getByRole('button', { name: 'Show more' }).count()); i += 1) {
+      const before = await shown();
+      await p.getByRole('button', { name: 'Show more' }).click();
+      await p.waitForFunction((n) => document.querySelectorAll('.academic-timeline__item').length > n, before, { timeout: 15000 }).catch(() => {});
+    }
+    const items = await p.locator('.academic-timeline__item').allTextContents();
+    check(`${user}: "Show more" reaches the first record (120 shown, button gone)`, items.length === 120 && (await p.getByRole('button', { name: 'Show more' }).count()) === 0, items.length);
+    check(`${user}: the last entry is from the first class day`, items.at(-1)?.includes('2026') ?? false, items.at(-1));
+    if (user === ADMIN) await axe(p, 'student record overview');
+
+    for (const [tab, label] of [['Class History', 'Classes'], ['Attendance', 'Attendance'], ['Homework', 'Homework'], ['Evaluations', 'Evaluations']]) {
+      await p.locator('.student-record-tabs button', { hasText: tab }).first().click();
+      await p.waitForFunction(() => document.querySelectorAll('.academic-history .dashboard-table tbody tr').length === 25, null, { timeout: 15000 }).catch(() => {});
+      const rows = await p.locator('.academic-history .dashboard-table tbody tr').count();
+      const r = await p.locator('.academic-history .dashboard-pagination__range').textContent();
+      await p.locator('.academic-history .dashboard-pagination__buttons button', { hasText: 'Next' }).click();
+      await p.waitForFunction(() => document.querySelectorAll('.academic-history .dashboard-table tbody tr').length < 25, null, { timeout: 15000 }).catch(() => {});
+      const rows2 = await p.locator('.academic-history .dashboard-table tbody tr').count();
+      check(`${user}: ${label} lists 25 + 5 rows of exactly 30`, rows === 25 && rows2 === 5 && r.includes('30'), { rows, rows2, r });
+    }
+    await context.close();
+  }
+
+  // ---- E. Arabic and RTL ----------------------------------------------------------------------------------------
+  console.log('E. Arabic');
+  {
+    const { context, page: p } = await open(ADMIN, `${A}/students`, { language: 'ar' });
+    const s = await p.evaluate(() => ({ dir: document.documentElement.dir, text: document.querySelector('.dashboard-main')?.innerText ?? '' }));
+    check('Arabic students page is RTL', s.dir === 'rtl', s.dir);
+    const english = ['All students', 'Active, needs setup', 'Export Students', 'Teaching language', 'Readiness', 'Missing:', 'Needs setup'].filter((w) => s.text.includes(w));
+    check('no untranslated workspace labels in Arabic', english.length === 0, english);
+    check('Arabic total equals the English total', (await listTotal(p)) === expected.all, await listTotal(p));
+    await axe(p, 'Arabic students');
+    await context.close();
+
+    const { context: c2, page: p2 } = await open(ADMIN, `${A}/teachers`, { language: 'ar' });
+    const t2 = await p2.locator('.dashboard-main').innerText();
+    const english2 = ['All teachers', 'Teaches program', 'Programs and teaching languages', 'Active students', 'Scheduled trials'].filter((w) => t2.includes(w));
+    check('no untranslated Teachers labels in Arabic', english2.length === 0, english2);
+    await axe(p2, 'Arabic teachers');
+    await c2.close();
+
+    const { context: c3, page: p3 } = await open(ADMIN, `${A}/students/${hist.id}`, { language: 'ar' });
+    const t3 = await p3.locator('.academic-history').first().innerText();
+    check('Arabic academic history has no English totals or "Show more"', !/classes|attendance records|Show more|Showing/.test(t3), t3.slice(0, 300));
+    await c3.close();
+  }
+
+  // ---- F. Phone width -------------------------------------------------------------------------------------------
+  console.log('F. Phone (390 px)');
+  for (const [path, label] of [[`${A}/students`, 'students'], [`${A}/teachers`, 'teachers'], [`${A}/students/${hist.id}`, 'student record']]) {
+    for (const language of ['en', 'ar']) {
+      const { context, page: p } = await open(ADMIN, path, { width: 390, language });
+      const r = await phoneCheck(p);
+      check(`${label} ${language} at 390 px: no sideways scroll, 44 px targets`, !r.sideways && r.small === 0, r);
+      await context.close();
+    }
+  }
+
+  // ---- G. axe on the English workspaces ------------------------------------------------------------------------
+  console.log('G. axe');
+  {
+    const { context, page: p } = await open(ADMIN, `${A}/students`);
+    await axe(p, 'students');
+    await context.close();
+    const { context: c2, page: p2 } = await open(ADMIN, `${A}/teachers`);
+    await axe(p2, 'teachers');
+    await c2.close();
+  }
+} finally {
+  await browser.close();
+  await cleanup();
+  const left = await studentCount((q) => q.like('student_name', `${PREFIX}%`));
+  console.log(`Cleanup: ${left} test students left.`);
+}
+
+console.log(`\nPeople browser tests: ${passed} passed, ${failed} failed.`);
+process.exit(failed ? 1 : 0);

@@ -6,6 +6,7 @@ import {
   replaceStudentClassSchedules,
 } from './classSchedulesService';
 import { getStudentDisplayName } from './displayNameUtils';
+import { fetchAcademicSummary, fetchNextClass } from './studentAcademicHistoryService';
 import { fetchPrograms } from '../../shared/services/programsService';
 import { fetchActiveTeacherOptions, resolveOperationalTeacherId, resolveTeacherNamesById, resolveTeacherProfileId } from './teachersService';
 import { getAcademyTodayDate, getNowIso } from './dateUtils';
@@ -862,34 +863,25 @@ export async function fetchStudentRecord(studentId?: string | null) {
     return emptyStudentRecord;
   }
 
-  const [teacherNames, classes, attendance, homeworkAssignments, evaluations, payments, messages] = await Promise.all([
+  // Phase 5E: statistics cover every record (exact counts), and "latest" values read one row each.
+  // Before, they were computed from the 20 most recent rows of each kind, without saying so.
+  const latest = <T,>(query: PromiseLike<{ data: T[] | null }>) => Promise.resolve(query).then((result) => (result.data || [])[0]);
+  const [teacherNames, summary, upcoming, latestReport, latestPlan, latestAttendance, latestHomework, latestEvaluation, latestPayment, latestMessage] = await Promise.all([
     data.assigned_teacher_id ? resolveTeacherNamesById([data.assigned_teacher_id]) : Promise.resolve(new Map<string, string>()),
-    client.from('classes').select('id, class_date, start_time, status, lesson_covered, homework, next_lesson_plan').eq('student_id', studentId).order('class_date', { ascending: false }).limit(20),
-    client.from('attendance').select('id, status, notes, marked_at').eq('student_id', studentId).order('marked_at', { ascending: false }).limit(20),
-    client.from('homework_assignments').select('id, title, status, due_at').eq('student_id', studentId).order('created_at', { ascending: false }).limit(20),
-    client.from('evaluations').select('id, recitation_rating, tajweed_rating, understanding_rating, behavior_rating, progress_feedback, teacher_notes, created_at').eq('student_id', studentId).order('created_at', { ascending: false }).limit(20),
-    client.from('payments').select('id, currency, amount, status, sessions_included, sessions_remaining, next_due_date, notes').eq('student_id', studentId).order('created_at', { ascending: false }).limit(20),
-    data.profile_id ? client.from('messages').select('id, subject, body, read_at, created_at').or(`sender_id.eq.${data.profile_id},receiver_id.eq.${data.profile_id}`).order('created_at', { ascending: false }).limit(10) : Promise.resolve({ data: [] }),
+    fetchAcademicSummary(studentId),
+    fetchNextClass(studentId),
+    latest(client.from('classes').select('lesson_covered').eq('student_id', studentId).not('lesson_covered', 'is', null).neq('lesson_covered', '').order('class_date', { ascending: false }).limit(1)),
+    latest(client.from('classes').select('next_lesson_plan').eq('student_id', studentId).not('next_lesson_plan', 'is', null).neq('next_lesson_plan', '').order('class_date', { ascending: false }).limit(1)),
+    latest(client.from('attendance').select('status, notes').eq('student_id', studentId).order('marked_at', { ascending: false, nullsFirst: false }).limit(1)),
+    latest(client.from('homework_assignments').select('title, status').eq('student_id', studentId).order('created_at', { ascending: false }).limit(1)),
+    latest(client.from('evaluations').select('recitation_rating, tajweed_rating, understanding_rating, behavior_rating, progress_feedback, teacher_notes').eq('student_id', studentId).order('created_at', { ascending: false }).limit(1)),
+    latest(client.from('payments').select('status, sessions_included, sessions_remaining, next_due_date, notes').eq('student_id', studentId).order('created_at', { ascending: false }).limit(1)),
+    data.profile_id ? latest(client.from('messages').select('subject').or(`sender_id.eq.${data.profile_id},receiver_id.eq.${data.profile_id}`).order('created_at', { ascending: false }).limit(1)) : Promise.resolve(undefined),
   ]);
 
-  const classRows = classes.data || [];
-  const attendanceRows = attendance.data || [];
-  const evaluationRows = evaluations.data || [];
-  const paymentRows = payments.data || [];
-  const activeAttendance = attendanceRows.filter((record) => !['excused', 'cancelled'].includes(String(record.status)));
-  const presentCount = activeAttendance.filter((record) => record.status === 'present' || record.status === 'late').length;
-  const attendanceRate = activeAttendance.length ? `${Math.round((presentCount / activeAttendance.length) * 100)}%` : '0%';
-  const completedClasses = classRows.filter((record) => record.status === 'completed');
-  const ratingValues = evaluationRows.flatMap((evaluation) => [
-    evaluation.recitation_rating,
-    evaluation.tajweed_rating,
-    evaluation.understanding_rating,
-    evaluation.behavior_rating,
-  ]).map(Number).filter((value) => Number.isFinite(value));
-  const progressPercentage = ratingValues.length ? `${Math.round((ratingValues.reduce((sum, value) => sum + value, 0) / (ratingValues.length * 5)) * 100)}%` : '0%';
-  const nextClass = classRows.find((record) => ['scheduled', 'live', 'rescheduled'].includes(String(record.status)));
-  const latestPayment = paymentRows[0];
-  const latestEvaluation = evaluationRows[0];
+  const attendanceRate = summary.attendance.rate === null ? '0%' : `${summary.attendance.rate}%`;
+  const progressPercentage = summary.progress === null ? '0%' : `${summary.progress}%`;
+  const nextClass = upcoming;
   const program = Array.isArray(data.programs) ? data.programs[0] : data.programs;
   const profile = Array.isArray(data.profiles) ? data.profiles[0] : data.profiles;
   const teacherName = data.assigned_teacher_id ? teacherNames.get(data.assigned_teacher_id) || 'No teacher assigned' : 'No teacher assigned';
@@ -909,21 +901,21 @@ export async function fetchStudentRecord(studentId?: string | null) {
     trial_status: 'See trials tab',
     trial_feedback: latestEvaluation?.teacher_notes || '',
     recommended_level: data.level || '',
-    class_attendance: `${completedClasses.length} completed classes`,
-    class_report: classRows.find((record) => record.lesson_covered)?.lesson_covered || 'No class report recorded',
-    next_lesson_plan: classRows.find((record) => record.next_lesson_plan)?.next_lesson_plan || '',
-    attendance: attendanceRows[0]?.status || 'No attendance records',
-    attendance_note: attendanceRows[0]?.notes || '',
+    class_attendance: `${summary.completedClasses} completed classes`,
+    class_report: latestReport?.lesson_covered || 'No class report recorded',
+    next_lesson_plan: latestPlan?.next_lesson_plan || '',
+    attendance: latestAttendance?.status || 'No attendance records',
+    attendance_note: latestAttendance?.notes || '',
     attendance_rate: attendanceRate,
-    homework: homeworkAssignments.data?.[0]?.title || 'No homework assigned',
-    homework_status: homeworkAssignments.data?.[0]?.status || 'No homework status',
+    homework: latestHomework?.title || 'No homework assigned',
+    homework_status: latestHomework?.status || 'No homework status',
     recitation_rating: String(latestEvaluation?.recitation_rating || ''),
     tajweed_rating: String(latestEvaluation?.tajweed_rating || ''),
     understanding_rating: String(latestEvaluation?.understanding_rating || ''),
     behavior_rating: String(latestEvaluation?.behavior_rating || ''),
     progress_feedback: latestEvaluation?.progress_feedback || '',
     teacher_notes: latestEvaluation?.teacher_notes || '',
-    completed_lessons: String(completedClasses.length),
+    completed_lessons: String(summary.completedClasses),
     overall_progress: progressPercentage,
     package_name: latestPayment?.notes || 'No package record',
     payment_status: latestPayment?.status || 'No payment record',
@@ -931,7 +923,7 @@ export async function fetchStudentRecord(studentId?: string | null) {
     sessions_remaining: String(latestPayment?.sessions_remaining ?? ''),
     next_due_date: latestPayment?.next_due_date || '',
     invoice_notes: latestPayment?.notes || '',
-    latest_message: messages.data?.[0]?.subject || 'No messages',
+    latest_message: latestMessage?.subject || 'No messages',
     preferred_language: profile?.preferred_language || '',
     preferred_class_time: profile?.preferred_class_time || '',
   };
