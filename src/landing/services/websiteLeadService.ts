@@ -17,6 +17,8 @@ export type WebsiteLeadPayload = MarketingAttribution & {
   event_source_url?: string;
   fbp?: string;
   fbc?: string;
+  turnstile_token?: string;
+  company_website?: string;
 };
 
 async function getFunctionErrorMessage(error: unknown) {

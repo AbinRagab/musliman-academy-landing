@@ -23,6 +23,10 @@ export type RelayState = {
   cache: Map<string, string>;
   emails: Array<{ to: string; subject: string; htmlBody?: string; body: string }>;
   mailFails: boolean;
+  // The message is handed to Gmail, then MailApp throws anyway (delivered, but reported as failed).
+  mailDeliveredThenThrows: boolean;
+  // The script dies after the email and before its status is written (e.g. execution time exceeded).
+  failStatusWrite: boolean;
   lockBusy: boolean;
   failAppend: boolean;
   urlFetch: (request: UrlFetchRequest) => UrlFetchResponse;
@@ -40,6 +44,8 @@ export function createRelayRuntime(properties: Record<string, string>) {
     cache: new Map(),
     emails: [],
     mailFails: false,
+    mailDeliveredThenThrows: false,
+    failStatusWrite: false,
     lockBusy: false,
     failAppend: false,
     urlFetch: () => { throw new Error('Exception: DNS error'); },
@@ -62,7 +68,12 @@ export function createRelayRuntime(properties: Record<string, string>) {
           getValue: () => rows[row - 1]?.[column - 1] ?? '',
           getValues: () => Array.from({ length: numRows }, (_, r) =>
             Array.from({ length: numColumns }, (_, c) => rows[row - 1 + r]?.[column - 1 + c] ?? '')),
-          setValue: (value: unknown) => { rows[row - 1][column - 1] = String(value); },
+          setValue: (value: unknown) => {
+            if (state.failStatusWrite && ['sent', 'failed', 'skipped'].includes(String(value))) {
+              throw new Error('Exceeded maximum execution time');
+            }
+            rows[row - 1][column - 1] = String(value);
+          },
           createTextFinder(text: string) {
             let entire = false;
             const finder = {
@@ -117,6 +128,7 @@ export function createRelayRuntime(properties: Record<string, string>) {
       sendEmail: (message: RelayState['emails'][number]) => {
         if (state.mailFails) throw new Error('Service invoked too many times for one day: email.');
         state.emails.push(message);
+        if (state.mailDeliveredThenThrows) throw new Error('Service error: Gmail');
       },
     },
     UrlFetchApp: {

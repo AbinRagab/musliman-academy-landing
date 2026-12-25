@@ -1260,11 +1260,45 @@ a.language-switcher__option:focus-visible {
   font-weight: 800;
 }
 
+/* Honeypot: invisible to people and assistive technology, still a form field for naive bots.
+   Clipped in place rather than moved off-screen, so right-to-left pages gain no horizontal scroll. */
+.booking-form__hp {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.booking-form__turnstile {
+  display: flex;
+  justify-content: center;
+  width: min(440px, 100%);
+  margin: 20px auto 0;
+}
+
+.booking-form__turnstile:empty {
+  display: none;
+}
+
 .booking-form__error {
   margin-top: 14px;
   color: #b42318;
   font-weight: 800;
   text-align: center;
+}
+
+.booking-form__error p {
+  margin: 0;
+}
+
+/* Shown only when the lead was not saved: the visitor can send the same details on WhatsApp. */
+.booking-form__error .whatsapp-btn {
+  display: inline-flex;
+  margin-top: 12px;
 }
 
 .form-grid__full {
